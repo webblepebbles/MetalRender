@@ -2241,6 +2241,10 @@ public class CustomChunkMesher {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
 
+        if (lodTier >= 2) {
+            downsample2x(paddedBlockStates);
+        }
+
         long centerBlockLightHash = 0L;
         long centerSkyLightHash = 0L;
         if (blockLightLayers != null && skyLightLayers != null) {
