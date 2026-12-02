@@ -665,7 +665,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             gpuLabel = gpuLabel.substring(0, Math.min(gpuLabel.length(), 14)) + "\u2026";
         }
 
-        int dotsW = 10 + font.width("Sodium") + 14 + 10 + font.width("Metal") + 14
+        int dotsW = 10 + font.width("Metal") + 14
                 + 10 + font.width(gpuLabel) + 8;
         int maxTitleW = pw - (tx - px) - 18 - dotsW;
         if (maxTitleW < 60) {
