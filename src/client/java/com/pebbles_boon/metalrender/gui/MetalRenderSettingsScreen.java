@@ -694,8 +694,6 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         int dotY = py + HDR_H - 18;
         int dotX = px + pw - 18;
         boolean metalOk = MetalRenderClient.isMetalAvailable();
-        boolean sodiumOk = MetalRenderClient.isSodiumLoaded();
-        dotX = drawStatusDot(ctx, font, dotX, dotY, sodiumOk ? C_GLASS_DOT_ON : C_GLASS_DOT_OFF, "Sodium");
         dotX = drawStatusDot(ctx, font, dotX, dotY, metalOk ? C_GLASS_DOT_ON : C_GLASS_DOT_OFF, "Metal");
         dotX = drawStatusDot(ctx, font, dotX, dotY, gpuOk ? C_GLASS_DOT_ON : C_GLASS_DOT_OFF, gpuLabel);
         int div = activeTheme.isLight ? 0x14000000 : 0x14FFFFFF;
