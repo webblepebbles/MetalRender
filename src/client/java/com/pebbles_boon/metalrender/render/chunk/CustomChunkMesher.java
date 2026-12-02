@@ -1818,6 +1818,11 @@ public class CustomChunkMesher {
         Arrays.fill(paddedBlockStates, 0);
         boolean hasAnyBlock = false;
         boolean far = lodTier >= 1;
+        if (far) {
+            Arrays.fill(paddedOcclusion, (byte) 0);
+            Arrays.fill(paddedShade, (byte) 255);
+            Arrays.fill(paddedEmission, (byte) 0);
+        }
         int effR = 1;
         int effMin = PADDED_RADIUS - effR;
         int effMax = PADDED_RADIUS + SECTION_SIZE + effR;
