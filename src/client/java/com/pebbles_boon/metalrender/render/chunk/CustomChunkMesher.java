@@ -2540,6 +2540,13 @@ public class CustomChunkMesher {
         return mask;
     }
 
+    private static boolean shouldMerge(int lodTier) {
+        MetalRenderConfig cfg = MetalRenderClient.getConfig();
+        if (lodTier == 0) return true;
+        if (cfg == null) return false;
+        return lodTier == 1 ? cfg.enableGreedyMid : cfg.enableGreedyFar;
+    }
+
     private void doMeshBuild(int chunkX, int chunkY, int chunkZ,
             SectionSnapshot snapshot, long key, long generation, long globalGeneration,
             MeshBuildContext context, int lodTier, long contentEpochAtSubmit) {
@@ -2568,7 +2575,7 @@ public class CustomChunkMesher {
 
             builder.build();
 
-            if (lodTier == 0 && tiersNow) {
+            if (tiersNow && shouldMerge(lodTier)) {
                 builder.opaqueQuadCount = QuadTiers.mergeFullDetail(vertexHolder.buf, builder.opaqueQuadCount);
             }
 
