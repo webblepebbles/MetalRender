@@ -342,10 +342,6 @@ FOLLOW AGENTS.MD!!*/
         return worldRenderer;
     }
 
-    public static boolean isSodiumLoaded() {
-        return FabricLoader.getInstance().isModLoaded("sodium");
-    }
-
     private static void logStartDiag(Minecraft mc) {
         try {
             var o = mc.options;
