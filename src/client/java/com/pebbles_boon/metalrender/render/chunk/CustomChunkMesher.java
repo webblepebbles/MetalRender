@@ -1818,6 +1818,11 @@ public class CustomChunkMesher {
         Arrays.fill(paddedBlockStates, 0);
         boolean hasAnyBlock = false;
         boolean far = lodTier >= 1;
+        if (far) {
+            Arrays.fill(paddedOcclusion, (byte) 0);
+            Arrays.fill(paddedShade, (byte) 255);
+            Arrays.fill(paddedEmission, (byte) 0);
+        }
         int effR = 1;
         int effMin = PADDED_RADIUS - effR;
         int effMax = PADDED_RADIUS + SECTION_SIZE + effR;
@@ -2240,6 +2245,10 @@ public class CustomChunkMesher {
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
+        
+        if (!hasAnyBlock) {
+            return new SectionSnapshot(true, true, null, null, null, null, null, null);
+        }
 
         long centerBlockLightHash = 0L;
         long centerSkyLightHash = 0L;
@@ -2540,6 +2549,13 @@ public class CustomChunkMesher {
         return mask;
     }
 
+    private static boolean shouldMerge(int lodTier) {
+        MetalRenderConfig cfg = MetalRenderClient.getConfig();
+        if (lodTier == 0) return true;
+        if (cfg == null) return false;
+        return lodTier == 1 ? cfg.enableGreedyMid : cfg.enableGreedyFar;
+    }
+
     private void doMeshBuild(int chunkX, int chunkY, int chunkZ,
             SectionSnapshot snapshot, long key, long generation, long globalGeneration,
             MeshBuildContext context, int lodTier, long contentEpochAtSubmit) {
@@ -2568,7 +2584,7 @@ public class CustomChunkMesher {
 
             builder.build();
 
-            if (lodTier == 0 && tiersNow) {
+            if (tiersNow && shouldMerge(lodTier)) {
                 builder.opaqueQuadCount = QuadTiers.mergeFullDetail(vertexHolder.buf, builder.opaqueQuadCount);
             }
 
