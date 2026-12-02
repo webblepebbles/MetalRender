@@ -144,7 +144,6 @@ final class MetalRenderSettings {
         controls.info("GPU", MetalHardwareChecker.getDeviceName());
         controls.info("Metal", MetalRenderClient.isMetalAvailable() ? "Supported" : "Not Available");
         controls.info("Apple Silicon", MetalHardwareChecker.appleSilicon() ? "yuh" : "nah");
-        controls.info("Sodium", MetalRenderClient.isSodiumLoaded() ? "exists" : "Not exists");
         controls.info("Mesh Shaders", MetalHardwareChecker.supportsMeshShaders() ? "Supported" : "Not Available");
     }
 
