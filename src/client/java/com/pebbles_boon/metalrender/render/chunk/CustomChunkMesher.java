@@ -2242,6 +2242,9 @@ public class CustomChunkMesher {
             }
         }
 
+        if (lodTier >= 2) {
+            downsample2x(paddedBlockStates, biomeTints);
+        }
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
