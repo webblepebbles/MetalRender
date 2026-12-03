@@ -371,12 +371,17 @@ bool ensure_pipelines() {
       return false;
     }
   }
-  id<MTLFunction> vs = [lib newFunctionWithName:@"far_vs"];
+  MTLFunctionConstantValues *vcv = [[MTLFunctionConstantValues alloc] init];
+  bool extOff = false;
+  [vcv setConstantValue:&extOff type:MTLDataTypeBool atIndex:1];
+  id<MTLFunction> vs = [lib newFunctionWithName:@"far_vs" constantValues:vcv error:&err];
+  [vcv release];
   NSString *frags[3] = {@"far_fs_solid", @"far_fs_cutout", @"far_fs_water"};
   for (int m = 0; m < 2; m++) {
     MTLFunctionConstantValues *cv = [[MTLFunctionConstantValues alloc] init];
     bool masked = m == 1;
     [cv setConstantValue:&masked type:MTLDataTypeBool atIndex:0];
+    [cv setConstantValue:&extOff type:MTLDataTypeBool atIndex:1];
     for (int k = 0; k < 3; k++) {
       id<MTLFunction> fs = [lib newFunctionWithName:frags[k] constantValues:cv error:&err];
       if (!vs || !fs) {
@@ -764,8 +769,14 @@ static void far_bind(id<MTLRenderCommandEncoder> enc, int slot) {
   (void)slot;
 }
 
+static uintptr_t g_ovr[3] = {0, 0, 0};
+
 static void far_draw_list(id<MTLRenderCommandEncoder> enc, int slot, uint32_t li, id<MTLRenderPipelineState> pso) {
-  [enc setRenderPipelineState:mr_host_ext_pso(pso)];
+  uintptr_t o = g_ovr[li % 3];
+  if (o)
+    [enc setRenderPipelineState:(id<MTLRenderPipelineState>)o];
+  else
+    [enc setRenderPipelineState:mr_host_ext_pso(pso)];
   [enc setVertexBuffer:g_lists[slot] offset:(NSUInteger)li * g_listCap[slot] * 8 atIndex:0];
   [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                    indexType:MTLIndexTypeUInt16
@@ -807,6 +818,180 @@ void mr_far_encode_water(id<MTLRenderCommandEncoder> enc) {
   far_bind(enc, slot);
   far_draw_list(enc, slot, 2, g_pso[2]);
   far_draw_list(enc, slot, 5, g_pso[5]);
+}
+
+void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout, uintptr_t water) {
+  g_ovr[0] = opaque;
+  g_ovr[1] = cutout;
+  g_ovr[2] = water;
+}
+
+static id<MTLFunction> g_extVs = nil;
+static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, const float *P, float shadowDistance,
+                              id<MTLRenderPipelineState> pso) {
+  if (!g_ready || !enc || !pso || !g_quads || !g_tiles || !g_looks || !mr_host_quad_index() || shadowDistance <= 0.0f)
+    return;
+  float M[16];
+  for (int c = 0; c < 4;c++)
+    for (int r = 0; r < 4; r++) {
+      float v = 0;
+      for (int k = 0; k < 4; k++)
+        v += P[k * 4 + r] * V[c * 4 + k];
+      M[c * 4 + r] = v;
+    }
+  float pl[6][4];
+  for (int i = 0; i< 3; i++)
+    for (int s = 0; s < 2; s++) {
+      float sg = s ? -1.0f : 1.0f;
+      for (int j = 0; j < 4; j++)
+        pl[i * 2+ s][j] = M[j * 4 + 3] + sg * M[j * 4 +i];
+    }
+  int nPlanes = 4;
+  CullFrame frame;
+  mr_host_fill_cull_frame(&frame, sizeof(frame));
+  std::vector<uint32_t> entries;
+  std::vector<uint32_t> perDir;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const TileRec *recs = (const TileRec *)[g_tiles contents];
+    for (auto &e : g_liveTiles) {
+      const TileRec &r = recs[e.second.slot];
+      if (r.fadeOut != 0)
+        continue;
+      float size = (float)(32u << r.level);
+      float lo[3] = {(float)(r.ox - frame.camBlock[0]) - frame.camFrac[0],
+                     (float)(r.yLo - frame.camBlock[1]) - frame.camFrac[1],
+                     (float)(r.oz - frame.camBlock[2]) - frame.camFrac[2]};
+      float hi[3] = {lo[0] + size, (float)(r.yHi - frame.camBlock[1]) - frame.camFrac[1], lo[2] + size};
+      float nx = std::max(std::max(lo[0], -hi[0]), 0.0f);
+      float nz = std::max(std::max(lo[2], -hi[2]), 0.0f);
+      if (nx * nx + nz * nz > shadowDistance * shadowDistance)
+        continue;
+      bool out = false;
+      for (int i = 0; i < nPlanes && !out; i++) {
+        float x = pl[i][0] >= 0 ? hi[0] : lo[0];
+        float y = pl[i][1] >= 0 ? hi[1] : lo[1];
+        float z = pl[i][2] >= 0 ? hi[2] : lo[2];
+        if (pl[i][0] * x + pl[i][1] * y + pl[i][2] * z + pl[i][3] < 0)
+          out = true;
+      }
+      if (out)
+        continue;
+      for (uint32_t ra = 0; ra < kRanges; ra++) {
+        uint32_t cls = ra % 3;
+        uint32_t count = r.counts[ra];
+        if (cls == 2 || count == 0)
+          continue;
+        uint32_t first = r.quadBase + r.starts[ra];
+        for (uint32_t k = 0; k * 32 < count; k++) {
+          uint32_t n = std::min(32u, count - k * 32);
+          entries.push_back(first + k * 32);
+          entries.push_back((e.second.slot << 5) | (n - 1));
+        }
+      }
+    }
+  }
+  uint32_t instances = (uint32_t)(entries.size() / 2);
+  if (!instances)
+    return;
+  id<MTLBuffer> list = [g_dev newBufferWithBytes:entries.data()
+                                          length:entries.size() * 4
+                                         options:MTLResourceStorageModeShared];
+  if (!list)
+    return;
+  DrawParams dp;
+  memcpy(dp.camBlock, frame.camBlock, sizeof(dp.camBlock));
+  memcpy(dp.camFrac, frame.camFrac, sizeof(dp.camFrac));
+  dp.depthPush = 0.0f;
+  dp.reverseZ = 0;
+  dp.nowMs = far_now_ms();
+  dp.fadeMs = 0;
+  dp.seaY = (int32_t)((g_opts >> 8) & 0xFFFu) - 512;
+  dp.pad[0] = dp.pad[1] = dp.pad[2] = 0;
+  [enc setRenderPipelineState:pso];
+  [enc setCullMode:MTLCullModeNone];
+  [enc setVertexBytes:P length:64 atIndex:1];
+  [enc setVertexBytes:V length:64 atIndex:2];
+  [enc setVertexBytes:&dp length:sizeof(dp) atIndex:4];
+  [enc setVertexBuffer:list offset:0 atIndex:0];
+  [enc setVertexBuffer:g_quads offset:0 atIndex:5];
+  [enc setVertexBuffer:g_tiles offset:0 atIndex:6];
+  [enc setVertexBuffer:g_looks offset:0 atIndex:7];
+  [enc setVertexBuffer:g_tints offset:0 atIndex:8];
+  [enc setFragmentBuffer:mr_host_sprites() offset:0 atIndex:8];
+  [enc setFragmentBuffer:g_looks offset:0 atIndex:9];
+  [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                  indexCount:192
+                   indexType:MTLIndexTypeUInt16
+                 indexBuffer:mr_host_quad_index()
+           indexBufferOffset:0
+               instanceCount:instances];
+  mr_host_count_draw();
+}
+
+#define FAR_JNI2(name) Java_com_pebbles_1boon_metalrender_render_far_FarShaderNative_##name
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarSetPipelineOverride)(JNIEnv *, jclass, jlong opaque, jlong cutout,
+                                                                      jlong water) {
+  mr_far_set_pipeline_override((uintptr_t)opaque, (uintptr_t)cutout, (uintptr_t)water);
+}
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalDrawEx)(JNIEnv *, jclass, jlong encoder, jint width, jint height,
+                                                                 jlong opaque, jlong cutout) {
+  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc)
+    return;
+  @autoreleasepool {
+    uintptr_t w = g_ovr[2];
+    mr_far_set_pipeline_override((uintptr_t)opaque, (uintptr_t)cutout, w);
+    MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
+    [enc setViewport:vp];
+    mr_far_encode(enc);
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalWaterDrawEx)(JNIEnv *, jclass, jlong encoder, jint width,
+                                                                      jint height, jlong water) {
+  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc)
+    return;
+  @autoreleasepool {
+    g_ovr[2] = (uintptr_t)water;
+    MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
+    [enc setViewport:vp];
+    mr_far_encode_water(enc);
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarShadowDraw)(JNIEnv *env, jclass, jlong encoder, jfloatArray lightView,
+                                                             jfloatArray lightProj, jfloat shadowDistance,
+                                                             jlong pipeline) {
+  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc || !pipeline || !lightView || !lightProj || env->GetArrayLength(lightView) < 16 ||
+      env->GetArrayLength(lightProj) < 16)
+    return;
+  float V[16], P[16];
+  env->GetFloatArrayRegion(lightView, 0, 16, V);
+  env->GetFloatArrayRegion(lightProj, 0, 16, P);
+  @autoreleasepool {
+    far_shadow_encode(enc, V, P, shadowDistance, (id<MTLRenderPipelineState>)(uintptr_t)pipeline);
+  }
+}
+
+extern "C" JNIEXPORT jlong JNICALL FAR_JNI2(nFarExtVertexFunction)(JNIEnv *, jclass) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  if (g_extVs)
+    return (jlong)(uintptr_t)g_extVs;
+  id<MTLLibrary> lib = mr_host_library();
+  if (!lib)
+    return 0;
+  MTLFunctionConstantValues *cv = [[MTLFunctionConstantValues alloc] init];
+  bool on = true;
+  [cv setConstantValue:&on type:MTLDataTypeBool atIndex:1];
+  NSError *err = nil;
+  g_extVs = [lib newFunctionWithName:@"far_vs" constantValues:cv error:&err];
+  [cv release];
+  if (!g_extVs)
+    NSLog(@"metalrender far: ext vertex function failed %@", err);
+  return (jlong)(uintptr_t)g_extVs;
 }
 
 #define FAR_JNI(name) Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_##name

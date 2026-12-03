@@ -34,5 +34,6 @@ bool mr_far_has_near_mask();
 bool mr_far_near_column(int32_t cx, int32_t cz);
 void mr_far_encode(id<MTLRenderCommandEncoder> enc);
 void mr_far_encode_water(id<MTLRenderCommandEncoder> enc);
+void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout, uintptr_t water);
 
 #endif
