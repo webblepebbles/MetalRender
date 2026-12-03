@@ -194,6 +194,51 @@ public final class FarTerrainManager {
         return Math.max(base + 64.0f, total);
     }
 
+    public float farDistanceBlocks(int renderDistanceChunks) {
+        return totalBlocks(renderDistanceChunks);
+    }
+
+    public float farFogEnd(int renderDistanceChunks) {
+        return fogBlocks(renderDistanceChunks);
+    }
+
+    public float farFogStart(int renderDistanceChunks) {
+        float end = fogBlocks(renderDistanceChunks);
+        return Math.min(end, Math.max(renderDistanceChunks * 16.0f, end * 0.75f));
+    }
+
+    public void drawExternalEx(long encoder, int width, int height, long opaque, long cutout) {
+        if (isRunning()) {
+            FarShaderNative.nFarExternalDrawEx(encoder, width, height, opaque, cutout);
+        }
+    }
+    public void drawWaterEx(long encoder, int width, int height, long water) {
+        if (isRunning()) {
+            FarShaderNative.nFarExternalWaterDrawEx(encoder, width, height, water);
+        }
+    }
+
+    public void drawShadow(com.pebbles_boon.metalrender.api.ShadowContext ctx, long encoder) {
+        com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi.getShaderHost();
+        if (host == null || ctx == null || !isRunning() || !host.wantsShadowPass()) {
+            return;
+        }
+        long pso = host.farTerrainPipelineOverride(3);
+        if (pso == 0L) {
+            pso = host.farTerrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE);
+        }
+        float dist = 0.0f;
+        float[] cb = ctx.cascadeBounds();
+        if (cb != null) {
+            for (float f : cb) {
+                dist = Math.max(dist, f);
+            }
+        }
+        if (pso != 0L && dist > 0.0f) {
+            FarShaderNative.nFarShadowDraw(encoder, ctx.lightView(), ctx.lightProjection(), dist, pso);
+        }
+    }
+
     private void updateCoverage(int rd) {
         float reach = rd * 16.0f;
         int total = 0;
