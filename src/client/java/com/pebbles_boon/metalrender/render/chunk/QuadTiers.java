@@ -1080,6 +1080,31 @@ public final class QuadTiers {
         s.unitCount = unitCount;
     }
 
+    public static ByteBuffer buildHostStream(Section s, long[] opaqueMeta, int opaqueCount, long[] waterMeta,
+            int waterCount) {
+        int quadTotal = opaqueCount + waterCount;
+        ByteBuffer ext = ByteBuffer.allocateDirect(Math.max(8, s.quadBytes / 2)).order(ByteOrder.nativeOrder());
+        int[] next = { 0, s.tierA, s.tierA + 2 * s.tierB };
+        for (int p = 0; p < quadTotal; p++) {
+            int idx = s.sortedSource(p);
+            int tier = s.qTier[idx];
+            long[] src = idx < opaqueCount ? opaqueMeta : waterMeta;
+            int si = idx < opaqueCount ? idx : idx - opaqueCount;
+            long meta = src != null && si < src.length ? src[si] : 0L;
+            int at = next[tier];
+            next[tier] += tier == TIER_A ? 1 : tier == TIER_B ? 2 : 4;
+            int stateId = (int) meta;
+            int local = (int) (meta >>> 32);
+            int off = at * 8;
+            ext.putShort(off, (short) CustomChunkMesher.hostBlockId(stateId));
+            ext.put(off + 2, (byte) ((local & 15) | (((local >> 4) & 15) << 4)));
+            ext.put(off + 3, (byte) ((local >> 8) & 15));
+        }
+        ext.position(0);
+        ext.limit(Math.max(8, s.quadBytes / 2));
+        return ext;
+    }
+
     private static int packQuadBox(Quad q) {
         return packBox(q.minX, q.minY, q.minZ, q.maxX, q.maxY, q.maxZ);
     }
