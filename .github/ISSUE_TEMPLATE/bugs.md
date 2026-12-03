@@ -1,5 +1,5 @@
 ---
-name: Bug report
+name: bugs
 about: create a report of a bug here!!!
 title: ''
 labels: ''
