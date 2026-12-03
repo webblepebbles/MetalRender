@@ -2241,13 +2241,17 @@ public class CustomChunkMesher {
                 }
             }
         }
-
+        
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
         
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
+        }
+
+        if (lodTier >= 2) {
+            downsample2x(paddedBlockStates, biomeTints);
         }
 
         long centerBlockLightHash = 0L;
@@ -2262,6 +2266,78 @@ public class CustomChunkMesher {
                 centerBlockLightHash, centerSkyLightHash);
     }
 
+    private static void downsample2x(int[] states, int[] tints) {
+        int[] ids = new int[8];
+        int[] tintAt = new int[8];
+        for (int y = 0; y < SECTION_SIZE; y += 2) {
+            for (int z = 0; z < SECTION_SIZE; z += 2) {
+                for (int x = 0; x < SECTION_SIZE; x += 2) {
+                    int n = 0;
+                    int solid = 0;
+                    for (int dy = 0; dy < 2; dy++) {
+                        for (int dz = 0; dz < 2; dz++) {
+                            for (int dx = 0; dx < 2; dx++) {
+                                int id = states[pIdx(x + dx, y + dy, z + dz)];
+                                tintAt[n] = ((y + dy) * 256 + (z + dz) * 16 + (x + dx)) * BIOME_TINT_SLOTS;
+                                ids[n++] = id;
+                                if (id != 0) {
+                                    solid++;
+                                }
+                            }
+                        }
+                    }
+                    int pick = solid >= 4 ? mostCommonNonZero(ids) : 0;
+                    int src = -1;
+                    if (pick != 0) {
+                        for (int i = 0; i < 8; i++) {
+                            if (ids[i] == pick) {
+                                src = tintAt[i];
+                                break;
+                            }
+                        }
+                    }
+                    n = 0;
+                    for (int dy = 0; dy < 2; dy++) {
+                        for (int dz = 0; dz < 2; dz++) {
+                            for (int dx = 0; dx < 2; dx++) {
+                                states[pIdx(x + dx, y + dy, z + dz)] = pick;
+                                int dst = tintAt[n++];
+                                for (int s = 0; s < BIOME_TINT_SLOTS; s++) {
+                                    tints[dst + s] = src >= 0 ? tints[src + s] : 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static int pIdx(int x, int y, int z) {
+        return ((y + PADDED_RADIUS) * PADDED_SIZE + (z + PADDED_RADIUS)) * PADDED_SIZE + (x + PADDED_RADIUS);
+    }
+
+    private static int mostCommonNonZero(int[] ids) {
+        int best = 0;
+        int bestCount = 0;
+        for (int i = 0; i < 8; i++) {
+            if (ids[i] == 0) {
+                continue;
+            }
+            int count = 0;
+            for (int j = 0; j < 8; j++) {
+                if (ids[j] == ids[i]) {
+                    count++;
+                }
+            }
+            if (count > bestCount) {
+                bestCount = count;
+                best = ids[i];
+            }
+        }
+        return best;
+    }
+    
     private static final class SnapshotPalette {
         final java.util.HashMap<BlockState, Integer> index = new java.util.HashMap<>(128);
         final java.util.ArrayList<BlockState> states = new java.util.ArrayList<>(64);
