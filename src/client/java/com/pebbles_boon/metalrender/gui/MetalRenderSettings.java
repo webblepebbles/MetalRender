@@ -14,26 +14,7 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 final class MetalRenderSettings {
-    interface Controls {
-        void section(String label);
-
-        void toggle(String label, BooleanSupplier value, Consumer<Boolean> setter);
-
-        void choice(String label, List<String> choices, String value, Consumer<String> setter);
-
-        void info(String label, Supplier<String> value);
-
-        default void info(String label, String value) {
-            //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
-            info(label, () -> value);
-        }
-
-        void slider(String label, float min, float max, float step, float value,
-                Consumer<Float> setter, Function<Float, Component> formatter);
-
-        default void slider(String label, float min, float max, float step, float value, Consumer<Float> setter) {
-            slider(label, min, max, step, value, setter, null);
-        }
+    interface Controls extends com.pebbles_boon.metalrender.api.SettingsControls {
     }
 
     final MetalRenderConfig config;
