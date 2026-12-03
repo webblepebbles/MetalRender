@@ -403,6 +403,27 @@ public class CustomChunkMesher {
     private static final java.util.concurrent.atomic.AtomicInteger TIER_VERIFIED = new java.util.concurrent.atomic.AtomicInteger();
     private static volatile boolean arenaReady;
 
+    private static volatile int[] hostBlockIdTable;
+    private static volatile CustomChunkMesher hostInstance;
+
+    public static void setBlockIdTable(int[] stateIdToBlockId) {
+        hostBlockIdTable = stateIdToBlockId;
+        CustomChunkMesher m = hostInstance;
+        if (m != null) {
+            m.markAllDirty();
+        }
+    }
+
+    public static int hostBlockId(int stateId) {
+        int[] t = hostBlockIdTable;
+        return t != null && stateId >= 0 && stateId < t.length ? t[stateId] & 0xFFFF : 0;
+    }
+
+    public static boolean hostStreamWanted() {
+        com.pebbles_boon.metalrender.api.ShaderHost h = com.pebbles_boon.metalrender.api.MetalRenderApi.getShaderHost();
+        return h != null && h.isActive() && hostBlockIdTable != null;
+    }
+
     public static boolean tiersActive() {
         return arenaReady && MetalRenderClient.isBackendMode();
     }
@@ -579,6 +600,7 @@ public class CustomChunkMesher {
     }
 
     public CustomChunkMesher() {
+        hostInstance = this;
         this.meshCache = new Long2ObjectOpenHashMap<>();
         this.dirtyGeneration.defaultReturnValue(0L);
         this.builtBlockLightHashByKey.defaultReturnValue(0L);
@@ -2660,7 +2682,7 @@ public class CustomChunkMesher {
 
             builder.build();
 
-            if (tiersNow && shouldMerge(lodTier)) {
+            if (tiersNow && shouldMerge(lodTier) && !builder.hostStream) {
                 builder.opaqueQuadCount = QuadTiers.mergeFullDetail(vertexHolder.buf, builder.opaqueQuadCount);
             }
 
@@ -2680,12 +2702,13 @@ public class CustomChunkMesher {
             int opaqueBytesUncompressed = opaqueQuadCount * 4 * VERTEX_STRIDE;
             ByteBuffer vertexBuffer = vertexHolder.buf;
             vertexBuffer.flip();
-            int[] facingQuadCounts = bucketQuadsByFacing(vertexHolder, opaqueQuadCount, waterQuadCount);
+            int[] facingQuadCounts = bucketQuadsByFacing(vertexHolder, opaqueQuadCount, waterQuadCount, builder.opaqueMeta);
 
             boolean tiered = false;
             int tierPayloadBytes = 0;
             QuadTiers.Section tierSection = null;
             int arenaWaterQuads = 0;
+            ByteBuffer hostExt = null;
             if (tiersNow) {
                 tiered = true;
                 arenaWaterQuads = arenaWater ? waterQuadCount : 0;
@@ -2700,6 +2723,10 @@ public class CustomChunkMesher {
                     QuadTiers.build(tierSection, vertexHolder.buf, facingQuadCounts, opaqueQuadCount, waterSrc,
                             arenaWaterQuads, true, verify);
                     tierPayloadBytes = tierSection.quadBytes;
+                    if (builder.hostStream) {
+                        hostExt = QuadTiers.buildHostStream(tierSection, builder.opaqueMeta, opaqueQuadCount,
+                                builder.waterMeta, arenaWaterQuads);
+                    }
                 }
             }
             int legacyWaterQuads = waterQuadCount - arenaWaterQuads;
@@ -2815,6 +2842,10 @@ public class CustomChunkMesher {
                             ? NativeBridge.nArenaPublish(chunkX, chunkY, chunkZ, lodTier, tierSection.quads,
                                     tierSection.quadBytes, tierSection.units, tierSection.unitCount, opaqueQuadCount + arenaWaterQuads)
                             : NativeBridge.nArenaPublish(chunkX, chunkY, chunkZ, lodTier, null, 0, null, 0, 0);
+                    if (published && hostExt != null && !NativeBridge.nArenaPublishExt(chunkX, chunkY, chunkZ, hostExt,
+                            hostExt.remaining())) {
+                        markDirtyWithReason(chunkX, chunkY, chunkZ, "host_stream_retry");
+                    }
                     if (!published) {
                         if (bufferHandle != 0) {
                             NativeBridge.nDestroyBuffer(bufferHandle);
@@ -2893,6 +2924,29 @@ public class CustomChunkMesher {
         int opaqueQuadCount = 0;
         int waterQuadCount = 0;
         boolean arenaWater;
+        final boolean hostStream = hostStreamWanted();
+        long curMeta;
+        long[] opaqueMeta = hostStream ? new long[256] : null;
+        long[] waterMeta = hostStream ? new long[64] : null;
+
+        private void noteQuad(boolean water) {
+            if (!hostStream) {
+                return;
+            }
+            if (water) {
+                int n = waterQuadCount - 1;
+                if (n >= waterMeta.length) {
+                    waterMeta = Arrays.copyOf(waterMeta, Math.max(n + 1, waterMeta.length * 2));
+                }
+                waterMeta[n] = curMeta;
+            } else {
+                int n = opaqueQuadCount - 1;
+                if (n >= opaqueMeta.length) {
+                    opaqueMeta = Arrays.copyOf(opaqueMeta, Math.max(n + 1, opaqueMeta.length * 2));
+                }
+                opaqueMeta[n] = curMeta;
+            }
+        }
         private long[] fluidTops;
         private int fluidTopCount;
         private final float[] cornerHeights = new float[4];
@@ -2961,6 +3015,7 @@ public class CustomChunkMesher {
                             continue;
 
                         pos.set(chunkX * 16 + x, chunkY * 16 + y, chunkZ * 16 + z);
+                        curMeta = (stateId & 0xFFFFFFFFL) | ((long) (x | (y << 4) | (z << 8)) << 32);
 
                         if (!isEnclosedCube(stateId, x, y, z)
                                 && state.getRenderShape() == net.minecraft.world.level.block.RenderShape.MODEL) {
@@ -3567,6 +3622,7 @@ public class CustomChunkMesher {
                     emitVertex(solidBuffer, px, py, pz, su, sv, r, g, b, a, light, normalIndex);
                 }
                 opaqueQuadCount++;
+                noteQuad(false);
                 greedyMergedQuads++;
             } catch (Exception ignored) {
             }
@@ -3982,6 +4038,7 @@ public class CustomChunkMesher {
                         emitVertex(waterBuffer, px1, py, pz1, u1, v1, r, g, b, a, light, (byte) 1);
                         emitVertex(waterBuffer, px1, py, pz0, u1, v0, r, g, b, a, light, (byte) 1);
                         waterQuadCount++;
+                        noteQuad(true);
                         if (w * d > 1) {
                             greedyMergedQuads++;
                         }
@@ -4147,6 +4204,7 @@ public class CustomChunkMesher {
             emitVertex(target, px1, py2, pz1, u2, v2, r, g, b, a, light, (byte) 1);
             emitVertex(target, px1, py1, pz0, u3, v3, r, g, b, a, light, (byte) 1);
             waterQuadCount++;
+            noteQuad(true);
         }
 
         private void renderFluidSide(int lx, int ly, int lz, Direction dir, float[] heights, byte r, byte g, byte b,
@@ -4209,6 +4267,7 @@ public class CustomChunkMesher {
             emitVertex(target, x1, pyBase, z1, uRight, vBottom, r, g, b, a, light, normal);
             emitVertex(target, x1, py1, z1, uRight, vTop1, r, g, b, a, light, normal);
             waterQuadCount++;
+            noteQuad(true);
         }
 
         private void renderFluidBottom(int lx, int ly, int lz, byte r, byte g, byte b, byte a, byte light,
@@ -4231,6 +4290,7 @@ public class CustomChunkMesher {
             emitVertex(target, px1, py, pz0, u1, v0, r, g, b, a, light, (byte) 0);
             emitVertex(target, px1, py, pz1, u1, v1, r, g, b, a, light, (byte) 0);
             waterQuadCount++;
+            noteQuad(true);
         }
 
         private void emitBakedQuad(BakedQuad quad, int lx, int ly, int lz,
@@ -4363,8 +4423,10 @@ public class CustomChunkMesher {
             }
             if (water || translucentLayer) {
                 waterQuadCount++;
+                noteQuad(true);
             } else {
                 opaqueQuadCount++;
+                noteQuad(false);
             }
         }
 
@@ -4657,7 +4719,7 @@ public class CustomChunkMesher {
     }
 
     private static int[] bucketQuadsByFacing(GrowableStagingBuffer solidHolder, int opaqueQuadCount,
-            int waterQuadCount) {
+            int waterQuadCount, long[] meta) {
         ByteBuffer vertexBuffer = solidHolder.buf;
         int[] facingQuadCounts = new int[14];
         int totalQuads = Math.min(vertexBuffer.limit() / (4 * VERTEX_STRIDE),
@@ -4684,6 +4746,7 @@ public class CustomChunkMesher {
             running += facingQuadCounts[i];
         }
         int[] bucketOffsets = Arrays.copyOf(bucketStarts, bucketStarts.length);
+        long[] sortedMeta = meta != null ? new long[boundedOpaqueQuadCount] : null;
         for (int i = 0; i < boundedOpaqueQuadCount; i++) {
             int nIdx = readNormalIndex(vertexBuffer, i);
             if (nIdx < 0 || nIdx >= 7) {
@@ -4691,7 +4754,13 @@ public class CustomChunkMesher {
             }
             bucketBuffer.put(bucketOffsets[nIdx] * quadBytes, vertexBuffer,
                     i * quadBytes, quadBytes);
+            if (meta != null && sortedMeta != null) {
+                sortedMeta[bucketOffsets[nIdx]] = meta[i];
+            }
             bucketOffsets[nIdx]++;
+        }
+        if (sortedMeta != null) {
+            System.arraycopy(sortedMeta, 0, meta, 0, boundedOpaqueQuadCount);
         }
         vertexBuffer.put(0, bucketBuffer, 0, opaqueBytes);
         return facingQuadCounts;
