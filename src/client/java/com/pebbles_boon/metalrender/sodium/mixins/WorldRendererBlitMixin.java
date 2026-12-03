@@ -50,6 +50,7 @@ public class WorldRendererBlitMixin {
         metalrender$frameActive = false;
         metalrender$activeRenderer = null;
         DeltaTracker tickCounter = Minecraft.getInstance().getDeltaTracker();
+        metalrender$notifyHost(cameraRenderState, tickCounter);
         if ((MetalRenderClient.isBackendMode() && !MetalWorldRenderer.legacyTerrainEnabled())
                 || !MetalRenderClient.isEnabled()) {
             return;
@@ -113,6 +114,32 @@ public class WorldRendererBlitMixin {
     }
 
     @Unique
+    private void metalrender$notifyHost(CameraRenderState cameraRenderState, DeltaTracker tickCounter) {
+        com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi
+                .getShaderHost();
+        if (host == null || !host.isActive() || cameraRenderState == null
+                || cameraRenderState.projectionMatrix == null || cameraRenderState.viewRotationMatrix == null) {
+            return;
+        }
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            Vec3 pos = cameraRenderState.pos;
+            if (pos == null) {
+                return;
+            }
+            float[] mv = new float[16];
+            float[] pr = new float[16];
+            new Matrix4f(cameraRenderState.viewRotationMatrix).get(mv);
+            new Matrix4f(cameraRenderState.projectionMatrix).get(pr);
+            host.onFrameBegin(new com.pebbles_boon.metalrender.api.FrameContext(mv, pr, pos.x, pos.y, pos.z,
+                    tickCounter.getGameTimeDeltaPartialTick(true), mc.getWindow().getWidth(),
+                    mc.getWindow().getHeight()));
+        } catch (Exception e) {
+            MetalLogger.error("[blitmix] host frame begin failed: %s", e.getMessage());
+        }
+    }
+
+    @Unique
     private static final boolean metalrender$SKIP_IDLE_OUTLINE = com.pebbles_boon.metalrender.config.MetalRenderConfig
             .getBool("metalrender.skipIdleOutlineBlit", true);
 
@@ -132,6 +159,23 @@ public class WorldRendererBlitMixin {
     private void metalrender$skipIdleOutline(CallbackInfo ci) {
         if (metalrender$SKIP_IDLE_OUTLINE && !metalrender$anyOutline && MetalRenderClient.isBackendMode()) {
             ci.cancel();
+        }
+    }
+
+    @Inject(method = "render", at = @At("RETURN"), require = 0)
+    private void metalrender$notifyHostFrameEnd(
+            GraphicsResourceAllocator allocator, boolean renderBlockOutline,
+            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, Vector4f fogColor,
+            boolean renderEntityOutline, boolean extra,
+            CallbackInfo ci) {
+        com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi
+                .getShaderHost();
+        if (host != null && host.isActive()) {
+            try {
+                host.onFrameEnd();
+            } catch (Exception e) {
+                MetalLogger.error("[blitmix] host frame end failed: %s", e.getMessage());
+            }
         }
     }
 
