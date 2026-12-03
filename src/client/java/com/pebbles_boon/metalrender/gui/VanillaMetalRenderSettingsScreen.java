@@ -41,6 +41,34 @@ public final class VanillaMetalRenderSettingsScreen extends OptionsSubScreen imp
         settings.addAdvanced(this);
         settings.addFarTerrain(this);
         addThemeOptions();
+        for (var tab : com.pebbles_boon.metalrender.api.SettingsTabRegistry.getTabs()) {
+            if (tab.onOpen() != null)
+                tab.onOpen().run();
+            section(tab.title());
+            tab.builder().accept(this);
+        }
+    }
+
+    @Override
+    public void button(String label, Runnable action) {
+        list.addBig(Button.builder(Component.literal(label), b -> {
+            action.run();
+            refreshWidgets();
+        }).build());
+    }
+
+    @Override
+    public void list(String label, List<com.pebbles_boon.metalrender.api.SettingsControls.ListItem> items) {
+        section(label);
+        for (var item : items) {
+            button((item.selected() ? "\u25CF " : "\u25CB ") + item.name(), item.onSelect());
+        }
+    }
+
+    @Override
+    public void nested(String title, Consumer<com.pebbles_boon.metalrender.api.SettingsControls> builder) {
+        section(title);
+        builder.accept(this);
     }
 
     @Override
