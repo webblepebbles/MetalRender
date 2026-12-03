@@ -600,6 +600,9 @@ kernel void far_cull_finish(
     atomic_store_explicit(&args[tid * 5u + 1u], count, memory_order_relaxed);
 }
 
+constant bool kFarExt [[function_constant(1)]];
+constant bool kFarExtOn = is_function_constant_defined(kFarExt) && kFarExt;
+
 struct FarVOut {
     float4 position [[position]];
     float3 local;
@@ -610,6 +613,10 @@ struct FarVOut {
     uint   look [[flat]];
     uint   level [[flat]];
     float2 fade [[flat]];
+    float3 extNormal [[function_constant(kFarExtOn)]];
+    float3 extRel [[function_constant(kFarExtOn)]];
+    float3 extMid [[function_constant(kFarExtOn)]];
+    uint   extBlockId [[flat, function_constant(kFarExtOn)]];
 };
 
 constant uint kFarBayer[16] = {0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u};
@@ -638,6 +645,12 @@ vertex FarVOut far_vs(
     out.look = 0u;
     out.level = 0u;
     out.fade = float2(1.0f, 0.0f);
+    if (kFarExtOn) {
+        out.extNormal = float3(0.0f, 1.0f, 0.0f);
+        out.extRel = float3(0.0f);
+        out.extMid = float3(0.0f);
+        out.extBlockId = 0u;
+    }
     uint q = vid >> 2;
     uint corner = vid & 3u;
     uint2 entry = list[iid];
@@ -744,6 +757,21 @@ vertex FarVOut far_vs(
     out.face = dir;
     out.look = look;
     out.level = rec.level;
+    if (kFarExtOn) {
+        float3 n = float3(0.0f, 1.0f, 0.0f);
+        if (dir == 0u) { n = float3(0.0f, -1.0f, 0.0f); }
+        else if (dir == 2u) { n = float3(0.0f, 0.0f, -1.0f); }
+        else if (dir == 3u) { n = float3(0.0f, 0.0f, 1.0f); }
+        else if (dir == 4u) { n = float3(-1.0f, 0.0f, 0.0f); }
+        else if (dir == 5u) { n = float3(1.0f, 0.0f, 0.0f); }
+        out.extNormal = n;
+        out.extRel = rel;
+        float cell = float(1u << rec.level);
+        float3 inside = p - n * (0.01f * cell);
+        float3 centre = (floor(inside / cell) + 0.5f) * cell;
+        out.extMid = (centre - p) * 64.0f;
+        out.extBlockId = look;
+    }
     return out;
 }
 

@@ -301,6 +301,38 @@ struct TerrainVOut {
     uint   quadAddr [[flat]];
 };
 
+#ifdef MR_TERRAIN_HOST_EXT
+struct TerrainHostVOut {
+    float4 position [[position]];
+    half4  color;
+    half2  lightUV;
+    float2 tile;
+    uint   quadAddr [[flat]];
+    float3 normal;
+    float4 tangent;
+    float3 worldPos;
+    uint   blockId [[flat]];
+    uchar4 blockLocal [[flat]];
+};
+constant float3 kTerrainFaceNormals[6] = {
+    float3(0, -1, 0), float3(0, 1, 0), float3(0, 0, -1), float3(0, 0, 1), float3(-1, 0, 0), float3(1, 0, 0)};
+inline float3 terrain_host_normal(uint normalIndex) { return kTerrainFaceNormals[min(normalIndex, 5u)]; }
+inline float4 terrain_host_tangent(uint normalIndex) {
+    float3 n = terrain_host_normal(normalIndex);
+    float3 t = abs(n.y) > 0.5 ? float3(1, 0, 0) : normalize(cross(float3(0, 1, 0), n));
+    return float4(t, 1.0);
+}
+inline void terrain_host_extras(device const uchar* ext, uint quadAddr, thread uint& blockId,
+                                thread uchar4& blockLocal) {
+    device const uchar* p = ext + quadAddr * 8u;
+    blockId = uint(p[0]) | (uint(p[1]) << 8);
+    blockLocal = uchar4(p[2] & 15u, p[2] >> 4, p[3] & 15u, p[3] >> 4);
+}
+inline float3 terrain_host_mid_block(uchar4 blockLocal, float3 vertexInSection) {
+    return (float3(blockLocal.xyz) + 0.5 - vertexInSection) * 64.0;
+}
+#endif
+
 struct TerrainVOutSlim {
     float4 position [[position]];
     float2 texCoord;
