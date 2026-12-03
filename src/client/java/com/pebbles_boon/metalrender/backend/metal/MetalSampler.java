@@ -13,6 +13,7 @@ public final class MetalSampler implements GpuSampler {
     private final int maxAnisotropy;
     private final OptionalDouble maxLod;
     private final long handle;
+    private int compareFunction = -1;
     private boolean closed;
 
     MetalSampler(long handle, AddressMode addressModeU, AddressMode addressModeV,
@@ -24,6 +25,17 @@ public final class MetalSampler implements GpuSampler {
         this.magFilter = magFilter;
         this.maxAnisotropy = maxAnisotropy;
         this.maxLod = maxLod;
+    }
+
+    public static long createNative(long device, int addressU, int addressV, int addressW,
+            int minFilter, int magFilter, int mipFilter, int maxAnisotropy, float lodMin,
+            float lodMax, int compareFunction, int borderColor) {
+        return MetalNative.nSamplerCreateEx(device, addressU, addressV, addressW, minFilter,
+                magFilter, mipFilter, maxAnisotropy, lodMin, lodMax, compareFunction, borderColor);
+    }
+
+    public int compareFunction() {
+        return compareFunction;
     }
 
     long handle() {

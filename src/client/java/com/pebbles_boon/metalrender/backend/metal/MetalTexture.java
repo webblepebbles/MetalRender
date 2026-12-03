@@ -12,18 +12,25 @@ public final class MetalTexture extends BaseGpuTexture {
 
     MetalTexture(MetalDeviceBackend device, int usage, String label, GpuFormat format, int width,
             int height, int depthOrLayers, int mipLevels) {
+        this(device, usage, label, format, width, height, depthOrLayers, mipLevels, false, 0);
+    }
+
+    public MetalTexture(MetalDeviceBackend device, int usage, String label, GpuFormat format, int width,
+            int height, int depthOrLayers, int mipLevels, boolean volume, int extraMetalUsage) {
         super(usage, label, format, width, height, depthOrLayers, mipLevels);
         this.pixelFormat = pixelFormat(format);
         boolean cube = (usage & GpuTexture.USAGE_CUBEMAP_COMPATIBLE) != 0;
-        if (cube) {
+        if (volume) {
+            this.textureType = MetalNative.TEXTURE_3D;
+        } else if (cube) {
             this.textureType = MetalNative.TEXTURE_CUBE;
         } else if (depthOrLayers > 1) {
             this.textureType = MetalNative.TEXTURE_2D_ARRAY;
         } else {
             this.textureType = MetalNative.TEXTURE_2D;
         }
-        this.layers = cube ? 6 : Math.max(1, depthOrLayers);
-        int metalUsage = MetalNative.USAGE_PIXEL_FORMAT_VIEW;
+        this.layers = volume ? 1 : cube ? 6 : Math.max(1, depthOrLayers);
+        int metalUsage = MetalNative.USAGE_PIXEL_FORMAT_VIEW | extraMetalUsage;
         if ((usage & GpuTexture.USAGE_TEXTURE_BINDING) != 0) {
             metalUsage |= MetalNative.USAGE_SHADER_READ;
         }
@@ -31,9 +38,10 @@ public final class MetalTexture extends BaseGpuTexture {
         if (attachment) {
             metalUsage |= MetalNative.USAGE_RENDER_TARGET;
         }
-        int storage = attachment ? MetalNative.STORAGE_PRIVATE : MetalNative.STORAGE_SHARED;
-        this.handle = MetalNative.nTextureCreate(device.deviceHandle(), textureType, pixelFormat,
-                width, height, depthOrLayers, mipLevels, metalUsage, storage);
+        int storage = attachment || (extraMetalUsage & MetalNative.USAGE_RENDER_TARGET) != 0 ? MetalNative.STORAGE_PRIVATE : MetalNative.STORAGE_SHARED;
+        this.handle = MetalNative.nTextureCreateEx(device.deviceHandle(), textureType, pixelFormat,
+                width, height, volume ? Math.max(1, depthOrLayers) : 1, layers, mipLevels,
+                metalUsage, storage);
         if (handle == 0) {
             throw new IllegalStateException("Metal texture creation failed for " + label + ": "
                     + MetalNative.nLastError());
@@ -82,6 +90,9 @@ public final class MetalTexture extends BaseGpuTexture {
             case RGBA32_UINT -> 123;
             case RGBA32_SINT -> 124;
             case RGBA32_FLOAT -> 125;
+            case RGB10A2_UNORM -> 90;
+            case RGB10A2_UINT -> 91;
+            case RG11B10_FLOAT -> 92;
             case D32_FLOAT -> MetalNative.PIXEL_DEPTH32;
             default -> throw new IllegalArgumentException("Unsupported texture format " + format);
         };
