@@ -13,11 +13,55 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-final class SpirvTranslation {
+public final class SpirvTranslation {
     private static final int[] FREE_BUFFER_SLOTS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31};
     private static final int MAX_TEXTURE_SLOT = 14;
     private static final int KIND_BUFFER = 0;
     private static final int KIND_TEXTURE = 1;
+    private static final int KIND_SAMPLER = 2;
+    private static final int EXTENDED_MAX_TEXTURE_SLOT = 30;
+    private static final int EXTENDED_MAX_BUFFER_SLOT = 30;
+
+    public record SamplerBindingInfo(String name, int set, int binding, int kind) {
+    }
+
+    public record ReflectedBinding(String name, int set, int binding, int kind, int slot) {
+    }
+
+    public record ShaderPackResult(String msl, int[] bindingTable, List<ReflectedBinding> reflection) {
+    }
+
+    public static ShaderPackResult translateForShaderPack(int[] spirvWords, int stage, boolean fixupClip,
+            boolean flipY, SamplerBindingInfo... resources) {
+        int[] nextSlot = new int[3];
+        List<Integer> table = new ArrayList<>();
+        List<ReflectedBinding> reflection = new ArrayList<>();
+        for (SamplerBindingInfo info : resources) {
+            int kind = info.kind();
+            if (kind < 0 || kind > KIND_SAMPLER) {
+                throw new IllegalArgumentException("bad binding kind " + kind + " for " + info.name());
+            }
+            int limit = kind == KIND_BUFFER ? EXTENDED_MAX_BUFFER_SLOT : EXTENDED_MAX_TEXTURE_SLOT;
+            int slot = nextSlot[kind]++;
+            if (slot > limit) {
+                throw new IllegalArgumentException("too many resources of kind " + kind);
+            }
+            table.add(info.set());
+            table.add(info.binding());
+            table.add(kind);
+            table.add(slot);
+            reflection.add(new ReflectedBinding(info.name(), info.set(), info.binding(), kind, slot));
+        }
+        int[] bindingTable = toArray(table);
+        ByteBuffer spv = ByteBuffer.allocateDirect(spirvWords.length * 4).order(ByteOrder.nativeOrder());
+        spv.asIntBuffer().put(spirvWords);
+        String msl = MetalNative.nSpirvToMsl(spv, spirvWords.length * 4, stage, fixupClip, flipY, true,
+                bindingTable);
+        if (msl == null) {
+            throw new IllegalStateException("spirv translation failed: " + MetalNative.nLastError());
+        }
+        return new ShaderPackResult(msl, bindingTable, reflection);
+    }
 
     private final long vertexLibrary;
     private final long fragmentLibrary;
@@ -67,7 +111,7 @@ final class SpirvTranslation {
 
         Map<String, Integer> bufferSlots = new HashMap<>();
         Map<String, Integer> textureSlots = new HashMap<>();
-        if (!assignSlots(create, bufferSlots, textureSlots)) {
+        if (!assignSlots(create, bufferSlots, textureSlots, false)) {
             return null;
         }
         List<Integer> vertexTable = new ArrayList<>();
@@ -102,19 +146,20 @@ final class SpirvTranslation {
     }
 
     private static boolean assignSlots(BackendRenderPipeline.CreateInfo create,
-            Map<String, Integer> bufferSlots, Map<String, Integer> textureSlots) {
+            Map<String, Integer> bufferSlots, Map<String, Integer> textureSlots, boolean extendedBindings) {
         int nextFree = 0;
-        boolean[] usedTextures = new boolean[MAX_TEXTURE_SLOT + 1];
+        int maxTextureSlot = extendedBindings ? EXTENDED_MAX_TEXTURE_SLOT : MAX_TEXTURE_SLOT;
+        boolean[] usedTextures = new boolean[maxTextureSlot + 1];
         for (BindGroupLayout.UniformDescription uniform : create.uniforms()) {
             String name = uniform.name();
             if (uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER) {
                 int known = MetalBindings.textureSlot(name, -1);
-                if (known >= 0 && known <= MAX_TEXTURE_SLOT) {
+                if (known >= 0 && known <= maxTextureSlot) {
                     textureSlots.put(name, known);
                     usedTextures[known] = true;
                 }
             } else if (uniform.type() == UniformType.UNIFORM_BUFFER) {
-                int known = MetalBindings.bufferSlot(name);
+                int known = extendedBindings ? -1 : MetalBindings.bufferSlot(name);
                 if (known >= 0) {
                     bufferSlots.put(name, known);
                 }
@@ -129,18 +174,27 @@ final class SpirvTranslation {
         }
         for (BindGroupLayout.UniformDescription uniform : create.uniforms()) {
             String name = uniform.name();
-            if (uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER && !textureSlots.containsKey(name)) {
+            boolean image = uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER;
+            if (image && !textureSlots.containsKey(name)) {
                 int slot = 0;
-                while (slot <= MAX_TEXTURE_SLOT && usedTextures[slot]) {
+                while (slot <= maxTextureSlot && usedTextures[slot]) {
                     slot++;
                 }
-                if (slot > MAX_TEXTURE_SLOT) {
+                if (slot > maxTextureSlot) {
                     MetalLogger.warn("pass %s has too many textures", create.name());
                     return false;
                 }
                 usedTextures[slot] = true;
                 textureSlots.put(name, slot);
             } else if (uniform.type() == UniformType.UNIFORM_BUFFER && !bufferSlots.containsKey(name)) {
+                if (extendedBindings) {
+                    if (nextFree > EXTENDED_MAX_BUFFER_SLOT) {
+                        MetalLogger.warn("pass %s has too many buffers", create.name());
+                        return false;
+                    }
+                    bufferSlots.put(name, nextFree++);
+                    continue;
+                }
                 if (nextFree >= FREE_BUFFER_SLOTS.length) {
                     MetalLogger.warn("pass %s has too many uniform blocks", create.name());
                     return false;
