@@ -1068,9 +1068,18 @@ public class MetalWorldRenderer {
         if (ib == 0 || !metalActive() || levelLoading()) {
             return;
         }
+        final com.pebbles_boon.metalrender.api.ShaderHost host = activeHost();
+        if (host != null) {
+            host.beforeTerrainOpaque();
+        }
         drawInBackendPass("metalrender_terrain", existing, (encoder, width, height) -> {
             long drawPrepStart = System.nanoTime();
-            int drawn = NativeBridge.nTerrainExternalDraw(encoder, ib, width, height);
+            long pso = host != null ? host.terrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE) : 0L;
+            if (host != null) {
+                host.onTerrainEncoder(encoder, com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE, width, height);
+            }
+            int drawn = pso != 0L ? NativeBridge.nTerrainExternalDrawEx(encoder, ib, width, height, pso)
+                    : NativeBridge.nTerrainExternalDraw(encoder, ib, width, height);
             long nativeNs = System.nanoTime() - drawPrepStart;
             lastNativeDrawPrepMs = nativeNs / 1_000_000.0;
             MetalRenderProfiler.getInstance().recordNativeDrawPrepTime(nativeNs);
@@ -1083,13 +1092,45 @@ public class MetalWorldRenderer {
         if (FarTerrainManager.get().isRunning()) {
             drawInBackendPass("metalrender_far_terrain", existing, NativeBridge::nFarExternalDraw);
         }
+        if (host != null) {
+            host.afterTerrainOpaque();
+        }
+    }
+
+    private static com.pebbles_boon.metalrender.api.ShaderHost activeHost() {
+        com.pebbles_boon.metalrender.api.ShaderHost h = com.pebbles_boon.metalrender.api.MetalRenderApi.getShaderHost();
+        return h != null && h.isActive() ? h : null;
+    }
+
+    public int renderShadowTerrain(com.pebbles_boon.metalrender.api.ShadowContext ctx, long nativeEncoder) {
+        com.pebbles_boon.metalrender.api.ShaderHost host = activeHost();
+        if (host == null || ctx == null || nativeEncoder == 0 || !metalActive() || levelLoading()) {
+            return 0;
+        }
+        long pso = host.terrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE);
+        return NativeBridge.nTerrainShadowDraw(nativeEncoder, ctx.lightView(), ctx.lightProjection(), pso);
     }
 
     public void renderTerrainTranslucent(com.mojang.renderpearl.api.commands.RenderPass existing) {
         if (externalIndexBuffer == 0 || !metalActive() || levelLoading()) {
             return;
         }
-        drawInBackendPass("metalrender_water", existing, NativeBridge::nWaterExternalDraw);
+        final com.pebbles_boon.metalrender.api.ShaderHost host = activeHost();
+        if (host == null) {
+            drawInBackendPass("metalrender_water", existing, NativeBridge::nWaterExternalDraw);
+            return;
+        }
+        host.beforeTerrainTranslucent();
+        long pso = host.terrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_TRANSLUCENT);
+        drawInBackendPass("metalrender_water", existing, (encoder, width, height) -> {
+            host.onTerrainEncoder(encoder, com.pebbles_boon.metalrender.api.ShaderHost.PASS_TRANSLUCENT, width, height);
+            if (pso != 0L) {
+                NativeBridge.nWaterExternalDrawEx(encoder, width, height, pso);
+            } else {
+                NativeBridge.nWaterExternalDraw(encoder, width, height);
+            }
+        });
+        host.afterTerrainTranslucent();
     }
 
     public void endFrameExternal() {
