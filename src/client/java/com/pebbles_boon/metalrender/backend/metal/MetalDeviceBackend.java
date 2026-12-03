@@ -120,6 +120,113 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         return device;
     }
 
+    public long nativeDevice() {
+        return device;
+    }
+
+    public long nativeContext() {
+        return ctx;
+    }
+
+    public int maxTextureSlots() {
+        return MetalNative.MAX_TEXTURE_SLOTS;
+    }
+    public boolean beginMrtPass(String label, long[] colorTextures, int[] loadActions,
+            float[] clearColors, long depthTexture, int depthLoad, float clearDepth,
+            int[] storeActions) {
+        encoder.endEncoder();
+        encoder.invalidateBindings();
+        return MetalNative.nCtxBeginRenderMrt(ctx, label, colorTextures, loadActions, clearColors,
+                depthTexture, depthLoad, clearDepth, storeActions);
+    }
+
+    public void endNativePass() {
+        encoder.endEncoder();
+        MetalNative.nCtxEndEncoder(ctx);
+        encoder.invalidateBindings();
+    }
+
+    public void generateMipmaps(MetalTexture texture) {
+        encoder.endEncoder();
+        MetalNative.nCtxGenerateMipmaps(ctx, texture.handle());
+    }
+
+    public boolean beginCompute(String label, long computePipeline) {
+        encoder.endEncoder();
+        return MetalNative.nCtxBeginCompute(ctx, label, computePipeline);
+    }
+
+    public void setComputePipeline(long computePipeline) {
+        MetalNative.nCtxSetComputePipeline(ctx, computePipeline);
+    }
+
+    public void setComputeBuffer(long buffer, long offset, int index) {
+        MetalNative.nCtxSetComputeBuffer(ctx, buffer, offset, index);
+    }
+
+    public void setComputeTexture(MetalTexture texture, int index) {
+        MetalNative.nCtxSetComputeTexture(ctx, texture.handle(), index);
+    }
+
+    public void setComputeSampler(MetalSampler sampler, int index) {
+        MetalNative.nCtxSetComputeSampler(ctx, sampler.handle(), index);
+    }
+
+    public void dispatch(int gx, int gy, int gz, int tx, int ty, int tz) {
+        MetalNative.nCtxDispatch(ctx, gx, gy, gz, tx, ty, tz);
+    }
+
+    public void dispatchIndirect(long buffer, long offset, int tx, int ty, int tz) {
+        MetalNative.nCtxDispatchIndirect(ctx, buffer, offset, tx, ty, tz);
+    }
+
+    public void endCompute() {
+        MetalNative.nCtxEndCompute(ctx);
+        encoder.invalidateBindings();
+    }
+
+    public long createComputePipeline(long translatedLibrary) {
+        return MetalNative.nComputePipelineCreateTranslated(device, translatedLibrary);
+    }
+
+    public long createComputePipelineAsync(long translatedLibrary) {
+        return MetalNative.nComputePipelineCreateTranslatedAsync(device, translatedLibrary);
+    }
+
+    public long createRenderPipelineMrt(long vertexLibrary, long fragmentLibrary, int[] vertexLayout,
+            int[] colorFormats, int depthFormat, int[] blend, int[] writeMasks, int topologyClass) {
+        return MetalNative.nRenderPipelineCreateTranslatedMrt(device, vertexLibrary, fragmentLibrary,
+                vertexLayout, colorFormats, depthFormat, blend, writeMasks, topologyClass);
+    }
+
+    public long createRenderPipelineMrtAsync(long vertexLibrary, long fragmentLibrary,
+            int[] vertexLayout, int[] colorFormats, int depthFormat, int[] blend, int[] writeMasks,
+            int topologyClass) {
+        return MetalNative.nRenderPipelineCreateTranslatedAsync(device, vertexLibrary,
+                fragmentLibrary, vertexLayout, colorFormats, depthFormat, blend, writeMasks,
+                topologyClass);
+    }
+
+    public static int pipelineStatus(long asyncHandle) {
+        return MetalNative.nPipelineReady(asyncHandle);
+    }
+
+    public static long pipelineResult(long asyncHandle) {
+        return MetalNative.nPipelineResult(asyncHandle);
+    }
+
+    public static void freeAsync(long asyncHandle, boolean releasePipeline) {
+        MetalNative.nPipelineAsyncFree(asyncHandle, releasePipeline);
+    }
+
+    public boolean initPipelineCache(String path) {
+        return MetalNative.nPipelineCacheInit(device, path);
+    }
+
+    public static boolean serializePipelineCache(String path) {
+        return MetalNative.nPipelineCacheSerialize(path);
+    }
+
     long libraryHandle() {
         //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
         return library;
