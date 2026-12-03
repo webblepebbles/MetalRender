@@ -220,9 +220,21 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     private static final int FPS_LIMIT_MAX = 240;
     private static final int FPS_LIMIT_UNLIMITED = 241;
 
-    private static final String[] TABS = {
+    private static final String[] BUILTIN_TABS = {
             "Video", "MetalRender", "Quality", "Performance", "Advanced", "Themes", "Far Terrain"
     };
+    private final java.util.Deque<NestedPage> nestedStack = new java.util.ArrayDeque<>();
+
+    private record NestedPage(String title, Consumer<com.pebbles_boon.metalrender.api.SettingsControls> builder) {
+    }
+
+    private static String[] tabs() {
+        var extra = com.pebbles_boon.metalrender.api.SettingsTabRegistry.getTabs();
+        String[] all = java.util.Arrays.copyOf(BUILTIN_TABS, BUILTIN_TABS.length + extra.size());
+        for (int i = 0; i < extra.size(); i++)
+            all[BUILTIN_TABS.length + i] = extra.get(i).title();
+        return all;
+    }
     private static final String[] TAB_ICONS = {
             "\u25A3", "\u2605", "\u2736", "\u26A1", "\u2699", "\u2630", "\u25B2"
     };
@@ -745,7 +757,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         ctx.fill(sx + 8, (int) animSideY + btnH - 1, sx + sw - 8, (int) animSideY + btnH,
                 activeTheme.isLight ? 0x10000000 : 0x1A000000);
 
-        for (int i = 0; i < TABS.length; i++) {
+        for (int i = 0; i < tabs().length; i++) {
             int bx = sx + 4;
             int by = sy + 8 + i * (btnH + gap);
             int bw = sw - 8;
@@ -760,7 +772,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             int iconCol = sel ? C_TAB_TEXT_ACTIVE : (hov ? C_TEXT_ACCENT : C_TEXT_SEC);
             ctx.text(font, Component.literal(icon), bx + 10, by + (btnH - 14) / 2, iconCol, false);
             int tc = sel ? C_TAB_TEXT_ACTIVE : (hov ? C_TEXT_ACCENT : C_TEXT_PRI);
-            ctx.text(font, Component.literal(TABS[i]), bx + 26, by + (btnH - 9) / 2, tc, false);
+            ctx.text(font, Component.literal(tabs()[i]), bx + 26, by + (btnH - 9) / 2, tc, false);
             if (sel)
                 ctx.text(font, Component.literal("\u203A"), bx + bw - 12, by + (btnH - 9) / 2, C_TAB_TEXT_ACTIVE,
                         false);
@@ -783,8 +795,8 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     }
 
     private int sidebarButtonHeight() {
-        int tabCount = TABS.length;
-        return Math.max(16, Math.min(36, (sh - 16 - (tabCount - 1) * sidebarButtonGap()) / tabCount));
+        int tabCount = tabs().length;
+        return Math.max(12, Math.min(36, (sh - 16 - (tabCount - 1) * sidebarButtonGap()) / tabCount));
     }
 
     private float glassBody() {
@@ -1227,11 +1239,15 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         int btnH = sidebarButtonHeight();
         int gap = sidebarButtonGap();
         if (mx >= sx && mx < sx + sw && my >= sy && my < sy + sh) {
-            for (int i = 0; i < TABS.length; i++) {
+            for (int i = 0; i < tabs().length; i++) {
                 int by = sy + 8 + i * (btnH + gap);
                 if (my >= by && my < by + btnH) {
                     if (selectedTab != i) {
                         selectedTab = i;
+                        nestedStack.clear();
+                        var reg = com.pebbles_boon.metalrender.api.SettingsTabRegistry.get(i - BUILTIN_TABS.length);
+                        if (reg != null && reg.onOpen() != null)
+                            reg.onOpen().run();
                         toggleMotions.clear();
                         scrollOffset = 0;
                         rebuild();
@@ -1340,7 +1356,16 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         accentHexBox = null;
         textHexBox = null;
 
-        switch (selectedTab) {
+        if (selectedTab >= BUILTIN_TABS.length) {
+            var reg = com.pebbles_boon.metalrender.api.SettingsTabRegistry.get(selectedTab - BUILTIN_TABS.length);
+            if (!nestedStack.isEmpty()) {
+                section(nestedStack.peek().title());
+                button("\u2039 Back", () -> nestedStack.pop());
+                nestedStack.peek().builder().accept(this);
+            } else if (reg != null) {
+                reg.builder().accept(this);
+            }
+        } else switch (selectedTab) {
             case 0 -> buildVideo();
             case 1 -> settings.addRenderer(this);
             case 2 -> buildQuality();
@@ -1592,6 +1617,36 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         Row row = new Row(RT.CYCLE, label);
         row.value = value;
         row.action = () -> setter.accept(choices.get((choices.indexOf(value) + 1) % choices.size()));
+        rows.add(row);
+    }
+
+    @Override
+    public void button(String label, Runnable action) {
+        Row row = new Row(RT.CYCLE, label);
+        row.value = "";
+        row.action = action;
+        rows.add(row);
+    }
+
+    @Override
+    public void list(String label, List<com.pebbles_boon.metalrender.api.SettingsControls.ListItem> items) {
+        section(label);
+        for (var item : items) {
+            Row row = new Row(RT.CYCLE, (item.selected() ? "\u25CF " : "\u25CB ") + item.name());
+            row.value = "";
+            row.action = item.onSelect();
+            rows.add(row);
+        }
+    }
+
+    @Override
+    public void nested(String title, Consumer<com.pebbles_boon.metalrender.api.SettingsControls> builder) {
+        Row row = new Row(RT.CYCLE, title);
+        row.value = "Open";
+        row.action = () -> {
+            nestedStack.push(new NestedPage(title, builder));
+            scrollOffset = 0;
+        };
         rows.add(row);
     }
 
