@@ -7566,6 +7566,7 @@ static bool g_arenaOracle = false;
 static int g_arenaRenderDistance = 32;
 static uint64_t g_arenaCapBytes = 4096ull << 20;
 static id<MTLBuffer> g_arenaBuf = nil;
+static id<MTLBuffer> g_arenaExtBuf = nil;
 static id<MTLBuffer> g_arenaSecBuf = nil;
 static id<MTLBuffer> g_arenaUnitBuf = nil;
 static id<MTLBuffer> g_arenaSprites = nil;
@@ -7664,6 +7665,15 @@ static bool mr_arena_grow_arena_locked() {
   memcpy([nb contents], [g_arenaBuf contents], (size_t)cur);
   mr_arena_retire_object_locked(g_arenaBuf);
   g_arenaBuf = nb;
+  if (g_arenaExtBuf) {
+    id<MTLBuffer> ne = [g_device newBufferWithLength:(NSUInteger)(next / 2) options:MTLResourceStorageModeShared];
+    if (ne) {
+      memset([ne contents], 0, (size_t)(next / 2));
+      memcpy([ne contents], [g_arenaExtBuf contents], (size_t)(cur / 2));
+      mr_arena_retire_object_locked(g_arenaExtBuf);
+      g_arenaExtBuf = ne;
+    }
+  }
   g_arenaKiB.grow((uint32_t)(next / 1024));
   return true;
 }
@@ -8127,6 +8137,39 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublish(
   return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublishExt(
+    JNIEnv *env, jclass, jint cx, jint cy, jint cz, jobject ext, jint extBytes) {
+  uint8_t *p = ext ? (uint8_t *)env->GetDirectBufferAddress(ext) : nullptr;
+  std::lock_guard<std::mutex> lock(g_arenaMutex);
+  if (!g_arenaReady || !p || extBytes <= 0)
+    return JNI_FALSE;
+  auto it = g_arenaSecs.find(packMeshKey(cx, cy, cz));
+  if (it == g_arenaSecs.end())
+    return JNI_FALSE;
+  if (!g_arenaExtBuf) {
+    g_arenaExtBuf = [g_device newBufferWithLength:(NSUInteger)(g_arenaBuf.length / 2)
+                                          options:MTLResourceStorageModeShared];
+    if (!g_arenaExtBuf)
+      return JNI_FALSE;
+    memset([g_arenaExtBuf contents], 0, g_arenaExtBuf.length);
+  }
+  size_t off = (size_t)it->second.arenaOff * 512;
+  if (off + (size_t)extBytes > g_arenaExtBuf.length)
+    return JNI_FALSE;
+  memcpy((uint8_t *)[g_arenaExtBuf contents] + off, p, (size_t)extBytes);
+  return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClearExt(JNIEnv *, jclass) {
+  std::lock_guard<std::mutex> lock(g_arenaMutex);
+  if (g_arenaExtBuf) {
+    mr_arena_retire_object_locked(g_arenaExtBuf);
+    g_arenaExtBuf = nil;
+  }
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClear(JNIEnv *, jclass) {
   mr_arena_clear();
@@ -8565,6 +8608,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     }
   }
 }
+static id<MTLRenderPipelineState> g_terrainPsoOverride = nil;
 
 struct ArenaFogRecon {
   float row0[4];
@@ -8651,7 +8695,11 @@ static void mr_arena_encode(id<MTLRenderCommandEncoder> enc) {
   [enc setFragmentBuffer:fb.arena offset:0 atIndex:5];
   [enc setFragmentBuffer:fb.sprites offset:0 atIndex:8];
   int slot = (int)(&fb - g_arenaFrame);
-  if (fb.meshPath) {
+  if (g_terrainPsoOverride && g_arenaExtBuf) {
+    [enc setVertexBuffer:g_arenaExtBuf offset:0 atIndex:9];
+    [enc setFragmentBuffer:g_arenaExtBuf offset:0 atIndex:9];
+  }
+  if (fb.meshPath && !g_terrainPsoOverride) {
     if (@available(macOS 14.0, *)) {
       [enc setMeshBytes:g_projMatrix length:64 atIndex:1];
       [enc setMeshBytes:g_mvMatrix length:64 atIndex:2];
@@ -8687,7 +8735,7 @@ static void mr_arena_encode(id<MTLRenderCommandEncoder> enc) {
     bool solid = group % 3 == 0;
     id<MTLRenderPipelineState> full = solid ? g_pipelineArenaSolid : g_pipelineArena;
     id<MTLRenderPipelineState> slim = g_pipelineArenaSlim[solid ? 0 : 1];
-    [enc setRenderPipelineState:mr_ext_pso(!tiled && slim ? slim : full)];
+    [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(!tiled && slim ? slim : full)];
     [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
     [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                      indexType:MTLIndexTypeUInt16
@@ -8732,11 +8780,15 @@ static void mr_arena_encode_water(id<MTLRenderCommandEncoder> enc) {
   [enc setFragmentBytes:&recon length:sizeof(recon) atIndex:7];
   [enc setFragmentBuffer:fb.arena offset:0 atIndex:5];
   [enc setFragmentBuffer:fb.sprites offset:0 atIndex:8];
+  if (g_terrainPsoOverride && g_arenaExtBuf) {
+    [enc setVertexBuffer:g_arenaExtBuf offset:0 atIndex:9];
+    [enc setFragmentBuffer:g_arenaExtBuf offset:0 atIndex:9];
+  }
   for (int li = 12; li < kArenaLists; li++) {
     if (li >= 18 && li < 30)
       continue;
     id<MTLRenderPipelineState> waterPso = li < 18 && g_pipelineArenaSlim[2] ? g_pipelineArenaSlim[2] : g_pipelineArenaWater;
-    [enc setRenderPipelineState:mr_ext_pso(waterPso)];
+    [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(waterPso)];
     [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
     [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                      indexType:MTLIndexTypeUInt16
@@ -8892,6 +8944,145 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDraw(
     mr_arena_encode_water(enc);
     Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterPass(env, cls, 1);
     mr_release_external_encoder();
+  }
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDrawEx(
+    JNIEnv *env, jclass cls, jlong encoder, jlong indexBuffer, jint width, jint height, jlong psoOverride) {
+  g_terrainPsoOverride = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  jint n = Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDraw(
+      env, cls, encoder, indexBuffer, width, height);
+  g_terrainPsoOverride = nil;
+  return n;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDrawEx(
+    JNIEnv *env, jclass cls, jlong encoder, jint width, jint height, jlong psoOverride) {
+  g_terrainPsoOverride = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDraw(env, cls, encoder, width, height);
+  g_terrainPsoOverride = nil;
+}
+
+static id<MTLBuffer> g_shadowLists = nil, g_shadowArgs = nil, g_shadowStats = nil, g_shadowMeshArgs = nil;
+static uint32_t g_shadowListBytes = 0;
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
+    JNIEnv *env, jclass, jlong encoder, jfloatArray lightView, jfloatArray lightProj, jlong psoOverride) {
+  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc || !lightView || !lightProj || env->GetArrayLength(lightView) < 16 || env->GetArrayLength(lightProj) < 16)
+    return 0;
+  float lv[16], lp[16];
+  env->GetFloatArrayRegion(lightView, 0, 16, lv);
+  env->GetFloatArrayRegion(lightProj, 0, 16, lp);
+  id<MTLRenderPipelineState> pso = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  if (!pso || !g_arenaReady || !g_arenaGpuCull || !g_arenaCullMain || !g_arenaCullReset || !g_arenaCullFinish)
+    return 0;
+  @autoreleasepool {
+    std::lock_guard<std::mutex> lock(g_arenaMutex);
+    if (g_arenaSlotHigh == 0 || !g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaSprites)
+      return 0;
+    uint32_t cap = g_arenaListCap;
+    NSUInteger listBytes = (NSUInteger)kArenaLists * cap * 8;
+    if (!g_shadowLists || g_shadowLists.length < listBytes) {
+      [g_shadowLists release];
+      g_shadowLists = [g_device newBufferWithLength:listBytes options:MTLResourceStorageModePrivate];
+    }
+    if (!g_shadowArgs) {
+      g_shadowArgs = [g_device newBufferWithLength:1024 options:MTLResourceStorageModeShared];
+      g_shadowStats = [g_device newBufferWithLength:256 options:MTLResourceStorageModeShared];
+      g_shadowMeshArgs = [g_device newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
+    }
+    if (!g_shadowLists || !g_shadowArgs || !g_shadowStats || !g_shadowMeshArgs)
+      return 0;
+    ArenaCullFrame frame;
+    mr_arena_fill_cull_frame(frame, g_arenaSlotHigh, cap);
+    float vp[16];
+    for (int c = 0; c < 4; c++)
+      for (int r = 0; r < 4; r++) {
+        float sum = 0;
+        for (int k = 0; k < 4; k++)
+          sum += lp[k * 4 + r] * lv[c * 4 + k];
+        vp[c * 4 + r] = sum;
+      }
+    float planes[24];
+    extractFrustumPlanes(vp, planes);
+    memcpy(frame.planes, planes, sizeof(float)* 16);
+    frame.viewDist = 1.0e9f;
+    frame.pad = 0;
+    memset(frame.prevViewProj, 0, sizeof(frame.prevViewProj));
+    frame.hizSize[0] = frame.hizSize[1]= 0;
+    frame.hizMips = 0;
+    frame.hizFlags = 0;
+    id<MTLCommandBuffer> cb = [g_queue commandBuffer];
+    cb.label = @"metalrender shadow cull";
+    id<MTLComputeCommandEncoder> ce = [cb computeCommandEncoder];
+    [ce setComputePipelineState:g_arenaCullReset];
+    [ce setBuffer:g_shadowArgs offset:0 atIndex:0];
+    [ce setBuffer:g_shadowStats offset:0 atIndex:1];
+    [ce dispatchThreads:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+    [ce setComputePipelineState:g_arenaCullMain];
+    [ce setBytes:&frame length:sizeof(frame) atIndex:0];
+    [ce setBuffer:g_arenaSecBuf offset:0 atIndex:1];
+    [ce setBuffer:g_arenaUnitBuf offset:0 atIndex:2];
+    [ce setBuffer:g_shadowArgs offset:0 atIndex:3];
+    [ce setBuffer:g_shadowLists offset:0 atIndex:4];
+    [ce setBuffer:g_shadowStats offset:0 atIndex:5];
+    [ce setTexture:g_arenaHizFallback atIndex:0];
+    [ce dispatchThreadgroups:MTLSizeMake(frame.sectionCount, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+    [ce setComputePipelineState:g_arenaCullFinish];
+    [ce setBuffer:g_shadowArgs offset:0 atIndex:0];
+    [ce setBuffer:g_shadowMeshArgs offset:0 atIndex:2];
+    [ce setBytes:&frame length:sizeof(frame) atIndex:1];
+    [ce dispatchThreads:MTLSizeMake(kArenaLists, 1, 1) threadsPerThreadgroup:MTLSizeMake(kArenaLists, 1, 1)];
+    [ce endEncoding];
+    [cb commit];
+    float camPos[4] = {0.0f, 0.0f, 0.0f, g_skyBrightness};
+    struct {
+      int32_t camBlock[4];
+      float camFrac[4];
+    } tf;
+    memcpy(tf.camBlock, frame.camBlock, sizeof(tf.camBlock));
+    memcpy(tf.camFrac, frame.camFrac, sizeof(tf.camFrac));
+    [enc setRenderPipelineState:pso];
+    [enc setFrontFacingWinding:mr_ext_winding()];
+    [enc setCullMode:MTLCullModeNone];
+    [enc setDepthBias:0.0f slopeScale:0.0f clamp:0.0f];
+    if (g_depthState)
+      [enc setDepthStencilState:g_depthState];
+    [enc setVertexBytes:lp length:64 atIndex:1];
+    [enc setVertexBytes:lv length:64 atIndex:2];
+    [enc setVertexBytes:camPos length:16 atIndex:3];
+    [enc setVertexBytes:&tf length:sizeof(tf) atIndex:4];
+    [enc setVertexBuffer:g_arenaBuf offset:0 atIndex:5];
+    [enc setVertexBuffer:g_arenaUnitBuf offset:0 atIndex:6];
+    [enc setVertexBuffer:g_arenaSecBuf offset:0 atIndex:7];
+    [enc setVertexBuffer:g_arenaSprites offset:0 atIndex:8];
+    [enc setFragmentBuffer:g_arenaBuf offset:0 atIndex:5];
+    [enc setFragmentBuffer:g_arenaSprites offset:0 atIndex:8];
+    if (g_blockAtlas)
+      [enc setFragmentTexture:g_blockAtlas atIndex:0];
+    if (g_arenaExtBuf) {
+      [enc setVertexBuffer:g_arenaExtBuf offset:0 atIndex:9];
+      [enc setFragmentBuffer:g_arenaExtBuf offset:0 atIndex:9];
+    }
+    static const int kDrawGroups[4] = {0, 3, 1, 4};
+    int draws = 0;
+    for (int oi = 0; oi < 24; oi++) {
+      int li = kDrawGroups[oi / 6] * 6 + oi % 6;
+      [enc setVertexBuffer:g_shadowLists offset:(NSUInteger)li * cap * 8 atIndex:0];
+      [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                       indexType:MTLIndexTypeUInt16
+                     indexBuffer:g_arenaQuadIdx
+               indexBufferOffset:0
+                  indirectBuffer:g_shadowArgs
+            indirectBufferOffset:(NSUInteger)li * 20];
+      draws++;
+    }
+    g_currentPipeline = nil;
+    return draws;
   }
 }
 
