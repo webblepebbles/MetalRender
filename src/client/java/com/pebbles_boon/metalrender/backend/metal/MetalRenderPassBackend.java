@@ -361,6 +361,14 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         return MetalNative.nCtxRenderEncoder(encoder.ctx(), terrain || "metalrender_terrain".equals(label));
     }
 
+    public long nativeContext() {
+        return encoder.ctx();
+    }
+
+    public static int maxTextureSlots() {
+        return MetalNative.MAX_TEXTURE_SLOTS;
+    }
+
     public int targetWidth() {
         return targetWidth;
     }
