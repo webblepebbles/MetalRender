@@ -12,10 +12,14 @@ final class MetalNative {
 
     static final int TEXTURE_2D = 2;
     static final int TEXTURE_2D_ARRAY = 3;
+    static final int TEXTURE_3D = 7;
+    static final int TEXTURE_CUBE_ARRAY = 6;
     static final int TEXTURE_CUBE = 5;
 
     static final int USAGE_SHADER_READ = 0x1;
+    static final int USAGE_SHADER_WRITE = 0x2;
     static final int USAGE_RENDER_TARGET = 0x4;
+    static final int USAGE_READ_WRITE_TARGET = USAGE_SHADER_READ | USAGE_SHADER_WRITE | USAGE_RENDER_TARGET;
     static final int USAGE_PIXEL_FORMAT_VIEW = 0x10;
 
     static final int STORAGE_SHARED = 0;
@@ -39,6 +43,15 @@ final class MetalNative {
     static final int FILL_LINES = 1;
 
     static final int COMPARE_ALWAYS = 7;
+
+    static final int MAX_TEXTURE_SLOTS = 31;
+    static final int MAX_COLOR_ATTACHMENTS = 8;
+
+    static final int LOAD_DONT_CARE = 0;
+    static final int LOAD_LOAD = 1;
+    static final int LOAD_CLEAR = 2;
+    static final int STORE_DONT_CARE = 0;
+    static final int STORE_STORE = 1;
 
     private MetalNative() {
     }
@@ -89,6 +102,11 @@ final class MetalNative {
     static native long nRenderPipelineCreate(long device, long library, String vertexName,
             String fragmentName, int[] constants, int[] vertexLayout, int colorFormat,
             int depthFormat, int[] blend, int writeMask, int topologyClass);
+
+    public static native String nSpirvToMsl(ByteBuffer spv, int length, int stage, boolean fixupClip,
+            boolean flipY, boolean extended, int[] bindings);
+
+    public static native long nMslLibraryCreate(long device, String msl, int major, int minor);
 
     static native long nSpirvLibraryCreate(long device, ByteBuffer spv, int length, boolean vertexStage,
             int[] bindings);
@@ -176,4 +194,62 @@ final class MetalNative {
     static native long nCtxRenderEncoder(long ctx, boolean terrain);
 
     static native void nCtxRestoreViewport(long ctx);
+
+    static native long nTextureCreateEx(long device, int type, int format, int width, int height,
+            int depth, int arrayLength, int mipLevels, int usage, int storage);
+
+    static native void nCtxGenerateMipmaps(long ctx, long texture);
+
+    static native long nSamplerCreateEx(long device, int addressU, int addressV, int addressW,
+            int minFilter, int magFilter, int mipFilter, int maxAnisotropy, float lodMin,
+            float lodMax, int compareFunction, int borderColor);
+
+    static native long nRenderPipelineCreateMrt(long device, long library, String vertexName,
+            String fragmentName, int[] constants, int[] vertexLayout, int[] colorFormats,
+            int depthFormat, int[] blend, int[] writeMasks, int topologyClass);
+
+    static native long nRenderPipelineCreateTranslatedMrt(long device, long vertexLibrary,
+            long fragmentLibrary, int[] vertexLayout, int[] colorFormats, int depthFormat,
+            int[] blend, int[] writeMasks, int topologyClass);
+
+    static native long nRenderPipelineCreateTranslatedAsync(long device, long vertexLibrary,
+            long fragmentLibrary, int[] vertexLayout, int[] colorFormats, int depthFormat,
+            int[] blend, int[] writeMasks, int topologyClass);
+
+    static native long nComputePipelineCreateTranslated(long device, long library);
+
+    static native long nComputePipelineCreateTranslatedAsync(long device, long library);
+
+    static native int[] nComputePipelineInfo(long pipeline);
+
+    static native int nPipelineReady(long asyncHandle);
+
+    static native long nPipelineResult(long asyncHandle);
+
+    static native void nPipelineAsyncFree(long asyncHandle, boolean releasePipeline);
+
+    static native boolean nPipelineCacheInit(long device, String path);
+
+    static native boolean nPipelineCacheSerialize(String path);
+
+    static native boolean nCtxBeginRenderMrt(long ctx, String label, long[] colorTextures,
+            int[] loadActions, float[] clearColors, long depthTexture, int depthLoad,
+            float clearDepth, int[] storeActions);
+
+    static native boolean nCtxBeginCompute(long ctx, String label, long pipeline);
+
+    static native void nCtxSetComputePipeline(long ctx, long pipeline);
+
+    static native void nCtxSetComputeBuffer(long ctx, long buffer, long offset, int index);
+
+    static native void nCtxSetComputeTexture(long ctx, long texture, int index);
+
+    static native void nCtxSetComputeSampler(long ctx, long sampler, int index);
+
+    static native void nCtxDispatch(long ctx, int gx, int gy, int gz, int tx, int ty, int tz);
+
+    static native void nCtxDispatchIndirect(long ctx, long buffer, long offset, int tx, int ty,
+            int tz);
+
+    static native void nCtxEndCompute(long ctx);
 }

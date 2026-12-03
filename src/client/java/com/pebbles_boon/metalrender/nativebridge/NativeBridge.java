@@ -334,6 +334,17 @@ public final class NativeBridge {
 
     public static native void nWaterExternalDraw(long encoder, int width, int height);
 
+    public static native int nTerrainExternalDrawEx(long encoder, long indexBuffer, int width, int height,
+            long psoOverride);
+
+    public static native void nWaterExternalDrawEx(long encoder, int width, int height, long psoOverride);
+    public static native int nTerrainShadowDraw(long encoder, float[] lightView, float[] lightProj,
+            long psoOverride);
+
+    public static native boolean nArenaPublishExt(int cx, int cy, int cz, java.nio.ByteBuffer ext, int extBytes);
+
+    public static native void nArenaClearExt();
+
     public static native void nExternalFrameEnd();
 
 }
