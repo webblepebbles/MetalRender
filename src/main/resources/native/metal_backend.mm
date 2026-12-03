@@ -123,6 +123,9 @@ struct MRContext {
   id<MTLCommandBuffer> cmd = nil;
   id<MTLRenderCommandEncoder> render = nil;
   id<MTLBlitCommandEncoder> blit = nil;
+  id<MTLComputeCommandEncoder> compute = nil;
+  int colorCount = 0;
+  int colorStore[8] = {1, 1, 1, 1, 1, 1, 1, 1};
   uint64_t openSerial = 1;
   uint64_t frameSerials[2] = {0, 0};
   bool frameWaitPending = false;
@@ -199,8 +202,9 @@ static void mr_end_encoders(MRContext *ctx) {
       [ctx->render setDepthStoreAction:(ctx->deadDepth == ctx->renderDepth) ? MTLStoreActionDontCare
                                                                            : MTLStoreActionStore];
     }
-    if (ctx->colorFormat != MTLPixelFormatInvalid)
-      [ctx->render setColorStoreAction:MTLStoreActionStore atIndex:0];
+    for (int i = 0; i < ctx->colorCount && i < 8; i++)
+      [ctx->render setColorStoreAction:(MTLStoreAction)ctx->colorStore[i] atIndex:(NSUInteger)i];
+    ctx->colorCount = 0;
     [ctx->render endEncoding];
     [ctx->render release];
     ctx->render = nil;
@@ -213,10 +217,15 @@ static void mr_end_encoders(MRContext *ctx) {
     [ctx->blit release];
     ctx->blit = nil;
   }
+  if (ctx->compute) {
+    [ctx->compute endEncoding];
+    [ctx->compute release];
+    ctx->compute = nil;
+  }
 }
 
 static id<MTLBlitCommandEncoder> mr_blit(MRContext *ctx) {
-  if (ctx->render) {
+  if (ctx->render || ctx->compute) {
     mr_end_encoders(ctx);
   }
   if (!ctx->blit) {
@@ -646,9 +655,8 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nSetLabel)(JNIEnv *env, jclass, jlong o
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(JNIEnv *, jclass, jlong device, jint type, jint format,
-                                                          jint width, jint height, jint depthOrLayers,
-                                                          jint mipLevels, jint usage, jint storage) {
+static jlong mr_texture_create(jlong device, jint type, jint format, jint width, jint height, jint depth,
+                               jint arrayLength, jint mipLevels, jint usage, jint storage) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
@@ -656,8 +664,20 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(JNIEnv *, jclass, jlon
     desc.pixelFormat = (MTLPixelFormat)format;
     desc.width = (NSUInteger)width;
     desc.height = (NSUInteger)height;
-    desc.depth = 1;
-    desc.arrayLength = desc.textureType == MTLTextureType2DArray ? (NSUInteger)depthOrLayers : 1;
+    desc.depth = (NSUInteger)(desc.textureType == MTLTextureType3D && depth > 0 ? depth : 1);
+    NSUInteger layers = (NSUInteger)(arrayLength > 0 ? arrayLength : 1);
+    switch (desc.textureType) {
+    case MTLTextureType2DArray:
+    case MTLTextureType1DArray:
+      desc.arrayLength = layers;
+      break;
+    case MTLTextureTypeCubeArray:
+      desc.arrayLength = layers >= 6 ? layers / 6 : layers;
+      break;
+    default:
+      desc.arrayLength = 1;
+      break;
+    }
     desc.mipmapLevelCount = (NSUInteger)(mipLevels > 0 ? mipLevels : 1);
     desc.usage = (MTLTextureUsage)usage;
     desc.storageMode = (MTLStorageMode)storage;
@@ -667,6 +687,27 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(JNIEnv *, jclass, jlon
       g_backendLastError = "newTextureWithDescriptor failed";
     return (jlong)(uintptr_t)tex;
   }
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(JNIEnv *, jclass, jlong device, jint type, jint format,
+                                                          jint width, jint height, jint depthOrLayers,
+                                                          jint mipLevels, jint usage, jint storage) {
+  return mr_texture_create(device, type, format, width, height, depthOrLayers, depthOrLayers, mipLevels, usage,
+                           storage);
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreateEx)(JNIEnv *, jclass, jlong device, jint type, jint format,
+                                                            jint width, jint height, jint depth, jint arrayLength,
+                                                            jint mipLevels, jint usage, jint storage) {
+  return mr_texture_create(device, type, format, width, height, depth, arrayLength, mipLevels, usage, storage);
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxGenerateMipmaps)(JNIEnv *, jclass, jlong handle, jlong texture) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  id<MTLTexture> t = (id<MTLTexture>)(uintptr_t)texture;
+  if (!ctx || !t || t.mipmapLevelCount < 2)
+    return;
+  [mr_blit(ctx) generateMipmapsForTexture:t];
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureView)(JNIEnv *, jclass, jlong texture, jint format, jint type,
@@ -705,6 +746,34 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreate)(JNIEnv *, jclass, jlon
   }
 }
 
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreateEx)(JNIEnv *, jclass, jlong device, jint addressU,
+                                                            jint addressV, jint addressW, jint minFilter,
+                                                            jint magFilter, jint mipFilter, jint maxAnisotropy,
+                                                            jfloat lodMin, jfloat lodMax, jint compareFunction,
+                                                            jint borderColor) {
+  @autoreleasepool {
+    id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+    MTLSamplerDescriptor *desc = [[MTLSamplerDescriptor alloc] init];
+    desc.sAddressMode = (MTLSamplerAddressMode)addressU;
+    desc.tAddressMode = (MTLSamplerAddressMode)addressV;
+    desc.rAddressMode = (MTLSamplerAddressMode)addressW;
+    desc.minFilter = (MTLSamplerMinMagFilter)minFilter;
+    desc.magFilter = (MTLSamplerMinMagFilter)magFilter;
+    desc.mipFilter = (MTLSamplerMipFilter)mipFilter;
+    desc.maxAnisotropy = (NSUInteger)(maxAnisotropy < 1 ? 1 : maxAnisotropy);
+    desc.lodMinClamp = lodMin;
+    desc.lodMaxClamp = lodMax;
+    if (compareFunction >= 0)
+      desc.compareFunction = (MTLCompareFunction)compareFunction;
+    desc.borderColor = (MTLSamplerBorderColor)borderColor;
+    id<MTLSamplerState> s = [d newSamplerStateWithDescriptor:desc];
+    [desc release];
+    if (!s)
+      g_backendLastError = "newSamplerStateWithDescriptor failed";
+    return (jlong)(uintptr_t)s;
+  }
+}
+
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nDepthStencilCreate)(JNIEnv *, jclass, jlong device, jint compare,
                                                                jboolean write) {
   @autoreleasepool {
@@ -718,9 +787,43 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nDepthStencilCreate)(JNIEnv *, jclass,
   }
 }
 
-static jlong mr_build_pipeline(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf, id<MTLFunction> ff,
-                                jintArray vertexLayout, jint colorFormat, jint depthFormat, jintArray blend,
-                                jint writeMask, jint topologyClass, const std::string &label) {
+struct MRAsyncPipeline {
+  std::atomic<int> state{0};
+  id pso = nil;
+};
+
+static std::mutex g_archiveMutex;
+static id<MTLBinaryArchive> g_mrArchive = nil;
+
+static void mr_archive_add_render(MTLRenderPipelineDescriptor *desc) {
+  if (@available(macOS 11.0, *)) {
+    std::lock_guard<std::mutex> lock(g_archiveMutex);
+    if (g_mrArchive) {
+      NSError *e = nil;
+      [g_mrArchive addRenderPipelineFunctionsWithDescriptor:desc error:&e];
+    }
+  }
+}
+
+static void mr_archive_add_compute(MTLComputePipelineDescriptor *desc) {
+  if (@available(macOS 11.0, *)) {
+    std::lock_guard<std::mutex> lock(g_archiveMutex);
+    if (g_mrArchive) {
+      NSError *e = nil;
+      [g_mrArchive addComputePipelineFunctionsWithDescriptor:desc error:&e];
+    }
+  }
+}
+
+static id<MTLBinaryArchive> mr_archive_get() {
+  std::lock_guard<std::mutex> lock(g_archiveMutex);
+  return g_mrArchive;
+}
+
+static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf, id<MTLFunction> ff,
+                                   jintArray vertexLayout, const std::vector<jint> &colorFormats, jint depthFormat,
+                                   const std::vector<jint> &blend, const std::vector<jint> &writeMasks,
+                                   jint topologyClass, const std::string &label, MRAsyncPipeline *async) {
   @autoreleasepool {
     NSError *error = nil;
     MTLRenderPipelineDescriptor *desc = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
@@ -744,32 +847,83 @@ static jlong mr_build_pipeline(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf,
       }
       env->ReleaseIntArrayElements(vertexLayout, v, JNI_ABORT);
     }
-    desc.colorAttachments[0].pixelFormat = (MTLPixelFormat)colorFormat;
     desc.depthAttachmentPixelFormat = (MTLPixelFormat)depthFormat;
     desc.inputPrimitiveTopology = (MTLPrimitiveTopologyClass)topologyClass;
-    if (colorFormat != (jint)MTLPixelFormatInvalid) {
-      desc.colorAttachments[0].writeMask = (MTLColorWriteMask)writeMask;
-      if (blend) {
-        jint *b = env->GetIntArrayElements(blend, nullptr);
-        if (b[0]) {
-          desc.colorAttachments[0].blendingEnabled = YES;
-          desc.colorAttachments[0].sourceRGBBlendFactor = (MTLBlendFactor)b[1];
-          desc.colorAttachments[0].destinationRGBBlendFactor = (MTLBlendFactor)b[2];
-          desc.colorAttachments[0].sourceAlphaBlendFactor = (MTLBlendFactor)b[3];
-          desc.colorAttachments[0].destinationAlphaBlendFactor = (MTLBlendFactor)b[4];
-          desc.colorAttachments[0].rgbBlendOperation = MTLBlendOperationAdd;
-          desc.colorAttachments[0].alphaBlendOperation = MTLBlendOperationAdd;
-        }
-        env->ReleaseIntArrayElements(blend, b, JNI_ABORT);
+    for (size_t i = 0; i < colorFormats.size() && i < 8; i++) {
+      MTLRenderPipelineColorAttachmentDescriptor *att = desc.colorAttachments[i];
+      att.pixelFormat = (MTLPixelFormat)colorFormats[i];
+      if (colorFormats[i] == (jint)MTLPixelFormatInvalid)
+        continue;
+      att.writeMask = (MTLColorWriteMask)(writeMasks.empty() ? 0xF
+                                                              : writeMasks[i < writeMasks.size() ? i : writeMasks.size() - 1]);
+      if (blend.size() >= (i + 1) * 5 && blend[i * 5]) {
+        att.blendingEnabled = YES;
+        att.sourceRGBBlendFactor = (MTLBlendFactor)blend[i * 5 + 1];
+        att.destinationRGBBlendFactor = (MTLBlendFactor)blend[i * 5 + 2];
+        att.sourceAlphaBlendFactor = (MTLBlendFactor)blend[i * 5 + 3];
+        att.destinationAlphaBlendFactor = (MTLBlendFactor)blend[i * 5 + 4];
+        att.rgbBlendOperation = MTLBlendOperationAdd;
+        att.alphaBlendOperation = MTLBlendOperationAdd;
       }
+    }
+    if (@available(macOS 11.0, *)) {
+      id<MTLBinaryArchive> archive = mr_archive_get();
+      if (archive)
+        desc.binaryArchives = @[ archive ];
+    }
+    if (async) {
+      [d newRenderPipelineStateWithDescriptor:desc
+                            completionHandler:^(id<MTLRenderPipelineState> state, NSError *err) {
+                              if (state) {
+                                mr_archive_add_render(desc);
+                                async->pso = [state retain];
+                                async->state.store(1);
+                              } else {
+                                mr_set_error(err, "async pipeline");
+                                async->state.store(-1);
+                              }
+                            }];
+      return (jlong)(uintptr_t)async;
     }
     id<MTLRenderPipelineState> pso = [d newRenderPipelineStateWithDescriptor:desc error:&error];
     if (!pso) {
       mr_set_error(error, ("pipeline " + label).c_str());
       return 0;
     }
+    mr_archive_add_render(desc);
     return (jlong)(uintptr_t)pso;
   }
+}
+
+static std::vector<jint> mr_int_vec(JNIEnv *env, jintArray a) {
+  std::vector<jint> out;
+  if (a) {
+    jsize n = env->GetArrayLength(a);
+    out.resize((size_t)n);
+    if (n > 0)
+      env->GetIntArrayRegion(a, 0, n, out.data());
+  }
+  return out;
+}
+
+static jlong mr_build_pipeline(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf, id<MTLFunction> ff,
+                                jintArray vertexLayout, jint colorFormat, jint depthFormat, jintArray blend,
+                                jint writeMask, jint topologyClass, const std::string &label) {
+  std::vector<jint> formats{colorFormat};
+  std::vector<jint> masks{writeMask};
+  return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend), masks,
+                               topologyClass, label, nullptr);
+}
+
+static id<MTLFunction> mr_constant_function(JNIEnv *env, id<MTLLibrary> lib, const std::string &name,
+                                            MTLFunctionConstantValues *values, const char *what) {
+  NSError *error = nil;
+  id<MTLFunction> f = [lib newFunctionWithName:[NSString stringWithUTF8String:name.c_str()]
+                                constantValues:values
+                                         error:&error];
+  if (!f)
+    mr_set_error(error, (std::string(what) + " " + name).c_str());
+  return [f autorelease];
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreate)(JNIEnv *env, jclass, jlong device,
@@ -871,6 +1025,61 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSpirvLibraryCreate)(JNIEnv *env, jcla
   }
 }
 
+extern "C" JNIEXPORT jstring JNICALL MR_JNI(nSpirvToMsl)(JNIEnv *env, jclass, jobject spv, jint length,
+                                                          jint stage, jboolean fixupClip, jboolean flipY,
+                                                          jboolean extended, jintArray bindings) {
+  void *bytes = spv ? env->GetDirectBufferAddress(spv) : nullptr;
+  if (!bytes || length < 20 || (length % 4) != 0) {
+    g_backendLastError = "invalid spirv module";
+    return nullptr;
+  }
+  std::vector<uint32_t> words((size_t)length / 4);
+  memcpy(words.data(), bytes, (size_t)length);
+  std::vector<int> table;
+  if (bindings) {
+    jsize n = env->GetArrayLength(bindings);
+    table.resize((size_t)n);
+    env->GetIntArrayRegion(bindings, 0, n, table.data());
+  }
+  MrSpirvOptions opts;
+  opts.stage = stage;
+  opts.fixupClipspace = fixupClip == JNI_TRUE;
+  opts.flipVertY = flipY == JNI_TRUE;
+  opts.mslVersionMajor = extended ? 3 : 2;
+  opts.mslVersionMinor = extended ? 1 : 4;
+  opts.argumentBuffers = false;
+  opts.readWriteTextures = extended == JNI_TRUE;
+  std::string msl, error;
+  if (!mr_spirv_to_msl_ex(words.data(), words.size(), opts, table.data(), table.size(), msl, error)) {
+    g_backendLastError = "spirv translation failed: " + error;
+    return nullptr;
+  }
+  return env->NewStringUTF(msl.c_str());
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nMslLibraryCreate)(JNIEnv *env, jclass, jlong device, jstring src,
+                                                             jint major, jint minor) {
+  @autoreleasepool {
+    id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+    const char *c = src ? env->GetStringUTFChars(src, nullptr) : nullptr;
+    if (!d || !c) {
+      g_backendLastError = "invalid msl source";
+      return 0;
+    }
+    NSString *ns = [NSString stringWithUTF8String:c];
+    env->ReleaseStringUTFChars(src, c);
+    MTLCompileOptions *options = [[[MTLCompileOptions alloc] init] autorelease];
+    options.languageVersion = (MTLLanguageVersion)(((NSUInteger)major << 16) | (NSUInteger)minor);
+    NSError *nsError = nil;
+    id<MTLLibrary> lib = [d newLibraryWithSource:ns options:options error:&nsError];
+    if (!lib) {
+      mr_set_error(nsError, "msl failed to compile");
+      return 0;
+    }
+    return (jlong)(uintptr_t)lib;
+  }
+}
+
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslated)(
     JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
     jint colorFormat, jint depthFormat, jintArray blend, jint writeMask, jint topologyClass) {
@@ -886,6 +1095,218 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslated)(
     }
     return mr_build_pipeline(env, d, vf, ff, vertexLayout, colorFormat, depthFormat, blend, writeMask,
                              topologyClass, "translated");
+  }
+}
+
+static jlong mr_translated_mrt(JNIEnv *env, jlong device, jlong vertexLibrary, jlong fragmentLibrary,
+                               jintArray vertexLayout, jintArray colorFormats, jint depthFormat, jintArray blend,
+                               jintArray writeMasks, jint topologyClass, bool async) {
+  @autoreleasepool {
+    id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+    id<MTLLibrary> vl = (id<MTLLibrary>)(uintptr_t)vertexLibrary;
+    id<MTLLibrary> fl = (id<MTLLibrary>)(uintptr_t)fragmentLibrary;
+    id<MTLFunction> vf = [[vl newFunctionWithName:@MR_SPIRV_ENTRY] autorelease];
+    id<MTLFunction> ff = fl ? [[fl newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
+    if (!vf || (fl && !ff)) {
+      g_backendLastError = "translated library has no entry point";
+      return 0;
+    }
+    std::vector<jint> formats = mr_int_vec(env, colorFormats);
+    if (formats.size() > 8)
+      formats.resize(8);
+    MRAsyncPipeline *a = async ? new MRAsyncPipeline() : nullptr;
+    jlong r = mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend),
+                                    mr_int_vec(env, writeMasks), topologyClass, "translated", a);
+    if (!r && a)
+      delete a;
+    return r;
+  }
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslatedMrt)(
+    JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
+    jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks, jint topologyClass) {
+  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary, vertexLayout, colorFormats, depthFormat,
+                           blend, writeMasks, topologyClass, false);
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslatedAsync)(
+    JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
+    jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks, jint topologyClass) {
+  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary, vertexLayout, colorFormats, depthFormat,
+                           blend, writeMasks, topologyClass, true);
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateMrt)(
+    JNIEnv *env, jclass, jlong device, jlong library, jstring vertexName, jstring fragmentName, jintArray constants,
+    jintArray vertexLayout, jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks,
+    jint topologyClass) {
+  @autoreleasepool {
+    id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+    id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
+    MTLFunctionConstantValues *values = [[[MTLFunctionConstantValues alloc] init] autorelease];
+    std::vector<jint> c = mr_int_vec(env, constants);
+    for (size_t i = 0; i + 2 < c.size(); i += 3) {
+      NSUInteger index = (NSUInteger)c[i];
+      int raw = c[i + 2];
+      if (c[i + 1] == 0) {
+        bool b = raw != 0;
+        [values setConstantValue:&b type:MTLDataTypeBool atIndex:index];
+      } else if (c[i + 1] == 1) {
+        int v = raw;
+        [values setConstantValue:&v type:MTLDataTypeInt atIndex:index];
+      } else {
+        float f;
+        memcpy(&f, &raw, sizeof(float));
+        [values setConstantValue:&f type:MTLDataTypeFloat atIndex:index];
+      }
+    }
+    std::string vn = mr_jstring(env, vertexName);
+    std::string fn = mr_jstring(env, fragmentName);
+    id<MTLFunction> vf = mr_constant_function(env, lib, vn, values, "vertex function");
+    if (!vf)
+      return 0;
+    id<MTLFunction> ff = mr_constant_function(env, lib, fn, values, "fragment function");
+    if (!ff)
+      return 0;
+    std::vector<jint> formats = mr_int_vec(env, colorFormats);
+    if (formats.size() > 8)
+      formats.resize(8);
+    return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend),
+                                 mr_int_vec(env, writeMasks), topologyClass, vn + "/" + fn, nullptr);
+  }
+}
+
+static jlong mr_compute_translated(jlong device, jlong library, bool async) {
+  @autoreleasepool {
+    id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+    id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
+    id<MTLFunction> f = lib ? [[lib newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
+    if (!d || !f) {
+      g_backendLastError = "translated compute library has no entry point";
+      return 0;
+    }
+    MTLComputePipelineDescriptor *desc = [[[MTLComputePipelineDescriptor alloc] init] autorelease];
+    desc.computeFunction = f;
+    if (@available(macOS 11.0, *)) {
+      id<MTLBinaryArchive> archive = mr_archive_get();
+      if (archive)
+        desc.binaryArchives = @[ archive ];
+    }
+    if (async) {
+      MRAsyncPipeline *a = new MRAsyncPipeline();
+      [d newComputePipelineStateWithDescriptor:desc
+                                       options:MTLPipelineOptionNone
+                             completionHandler:^(id<MTLComputePipelineState> state, MTLComputePipelineReflection *,
+                                                 NSError *err) {
+                               if (state) {
+                                 mr_archive_add_compute(desc);
+                                 a->pso = [state retain];
+                                 a->state.store(1);
+                               } else {
+                                 mr_set_error(err, "async compute pipeline");
+                                 a->state.store(-1);
+                               }
+                             }];
+      return (jlong)(uintptr_t)a;
+    }
+    NSError *error = nil;
+    id<MTLComputePipelineState> pso = [d newComputePipelineStateWithDescriptor:desc
+                                                                       options:MTLPipelineOptionNone
+                                                                    reflection:nil
+                                                                         error:&error];
+    if (!pso) {
+      mr_set_error(error, "compute pipeline");
+      return 0;
+    }
+    mr_archive_add_compute(desc);
+    return (jlong)(uintptr_t)pso;
+  }
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nComputePipelineCreateTranslated)(JNIEnv *, jclass, jlong device,
+                                                                            jlong library) {
+  return mr_compute_translated(device, library, false);
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nComputePipelineCreateTranslatedAsync)(JNIEnv *, jclass, jlong device,
+                                                                                 jlong library) {
+  return mr_compute_translated(device, library, true);
+}
+
+extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nComputePipelineInfo)(JNIEnv *env, jclass, jlong pso) {
+  id<MTLComputePipelineState> p = (id<MTLComputePipelineState>)(uintptr_t)pso;
+  if (!p)
+    return nullptr;
+  jint v[3] = {(jint)p.maxTotalThreadsPerThreadgroup, (jint)p.threadExecutionWidth,
+               (jint)p.staticThreadgroupMemoryLength};
+  jintArray out = env->NewIntArray(3);
+  env->SetIntArrayRegion(out, 0, 3, v);
+  return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL MR_JNI(nPipelineReady)(JNIEnv *, jclass, jlong handle) {
+  MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
+  return a ? a->state.load() : -1;
+}
+
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nPipelineResult)(JNIEnv *, jclass, jlong handle) {
+  MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
+  return a && a->state.load() == 1 ? (jlong)(uintptr_t)a->pso : 0;
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nPipelineAsyncFree)(JNIEnv *, jclass, jlong handle, jboolean releasePso) {
+  MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
+  if (!a || a->state.load() == 0)
+    return;
+  if (releasePso && a->pso)
+    [a->pso release];
+  delete a;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheInit)(JNIEnv *env, jclass, jlong device, jstring path) {
+  @autoreleasepool {
+    if (@available(macOS 11.0, *)) {
+      id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
+      std::lock_guard<std::mutex> lock(g_archiveMutex);
+      if (g_mrArchive)
+        return JNI_TRUE;
+      MTLBinaryArchiveDescriptor *ad = [[[MTLBinaryArchiveDescriptor alloc] init] autorelease];
+      if (path) {
+        NSString *p = [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:p])
+          ad.url = [NSURL fileURLWithPath:p];
+      }
+      NSError *e = nil;
+      g_mrArchive = [d newBinaryArchiveWithDescriptor:ad error:&e];
+      if (!g_mrArchive && ad.url) {
+        ad.url = nil;
+        g_mrArchive = [d newBinaryArchiveWithDescriptor:ad error:&e];
+      }
+      if (!g_mrArchive)
+        mr_set_error(e, "binary archive");
+      return g_mrArchive ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
+  }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheSerialize)(JNIEnv *env, jclass, jstring path) {
+  @autoreleasepool {
+    if (@available(macOS 11.0, *)) {
+      if (!path)
+        return JNI_FALSE;
+      std::lock_guard<std::mutex> lock(g_archiveMutex);
+      if (!g_mrArchive)
+        return JNI_FALSE;
+      NSString *p = [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
+      NSError *e = nil;
+      BOOL ok = [g_mrArchive serializeToURL:[NSURL fileURLWithPath:p] error:&e];
+      if (!ok)
+        mr_set_error(e, "binary archive serialize");
+      return ok ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
   }
 }
 
@@ -1008,11 +1429,170 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRender)(JNIEnv *env, jclas
     ctx->targetWidth = width;
     ctx->targetHeight = height;
     ctx->colorFormat = color ? color.pixelFormat : MTLPixelFormatInvalid;
+    ctx->colorCount = color ? 1 : 0;
+    ctx->colorStore[0] = (int)MTLStoreActionStore;
     ctx->depthFormat = depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
     MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
     [ctx->render setViewport:vp];
     return JNI_TRUE;
   }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(JNIEnv *env, jclass, jlong handle, jstring label,
+                                                                 jlongArray colorTextures, jintArray loadActions,
+                                                                 jfloatArray clearColors, jlong depthTex,
+                                                                 jint depthLoad, jfloat clearDepth,
+                                                                 jintArray storeActions) {
+  @autoreleasepool {
+    MRContext *ctx = (MRContext *)(uintptr_t)handle;
+    mr_end_encoders(ctx);
+    jsize n = colorTextures ? env->GetArrayLength(colorTextures) : 0;
+    if (n > 8)
+      n = 8;
+    std::vector<jlong> texs((size_t)n);
+    std::vector<jint> loads((size_t)n, (jint)MTLLoadActionLoad);
+    std::vector<jint> stores((size_t)n, (jint)MTLStoreActionStore);
+    std::vector<jfloat> clears((size_t)n * 4, 0.0f);
+    if (n > 0)
+      env->GetLongArrayRegion(colorTextures, 0, n, texs.data());
+    if (loadActions)
+      env->GetIntArrayRegion(loadActions, 0, std::min(n, env->GetArrayLength(loadActions)), loads.data());
+    if (storeActions)
+      env->GetIntArrayRegion(storeActions, 0, std::min(n, env->GetArrayLength(storeActions)), stores.data());
+    if (clearColors)
+      env->GetFloatArrayRegion(clearColors, 0, std::min(n * 4, env->GetArrayLength(clearColors)), clears.data());
+    id<MTLTexture> depthTexture = (id<MTLTexture>)(uintptr_t)depthTex;
+    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    int width = 0, height = 0;
+    id<MTLTexture> first = nil;
+    for (jsize i = 0; i < n; i++) {
+      id<MTLTexture> t = (id<MTLTexture>)(uintptr_t)texs[(size_t)i];
+      if (!t)
+        continue;
+      if (!first)
+        first = t;
+      rp.colorAttachments[i].texture = t;
+      rp.colorAttachments[i].loadAction = (MTLLoadAction)loads[(size_t)i];
+      rp.colorAttachments[i].storeAction = MTLStoreActionUnknown;
+      rp.colorAttachments[i].clearColor = MTLClearColorMake(clears[(size_t)i * 4], clears[(size_t)i * 4 + 1],
+                                                            clears[(size_t)i * 4 + 2], clears[(size_t)i * 4 + 3]);
+    }
+    if (first) {
+      width = (int)first.width;
+      height = (int)first.height;
+    }
+    if (depthTexture) {
+      rp.depthAttachment.texture = depthTexture;
+      rp.depthAttachment.loadAction = (MTLLoadAction)depthLoad;
+      rp.depthAttachment.clearDepth = clearDepth;
+      rp.depthAttachment.storeAction = MTLStoreActionUnknown;
+      if (!first) {
+        width = (int)depthTexture.width;
+        height = (int)depthTexture.height;
+      }
+    }
+    if (!first && !depthTexture) {
+      g_backendLastError = "render pass without attachments";
+      return JNI_FALSE;
+    }
+    std::string labelText = label ? mr_jstring(env, label) : std::string();
+    id<MTLCommandBuffer> cmdBuffer = mr_cmd(ctx);
+    mr_attach_samples(ctx, rp, labelText);
+    ctx->render = [[cmdBuffer renderCommandEncoderWithDescriptor:rp] retain];
+    if (!ctx->render) {
+      g_backendLastError = "renderCommandEncoderWithDescriptor failed";
+      return JNI_FALSE;
+    }
+    ctx->renderDepth = depthTexture;
+    ctx->terrainPass = false;
+    ctx->frameEncoders++;
+    if (label)
+      ctx->render.label = [NSString stringWithUTF8String:labelText.c_str()];
+    ctx->targetWidth = width;
+    ctx->targetHeight = height;
+    ctx->colorFormat = first ? first.pixelFormat : MTLPixelFormatInvalid;
+    ctx->colorCount = (int)n;
+    for (jsize i = 0; i < n; i++)
+      ctx->colorStore[i] = stores[(size_t)i] == (jint)MTLStoreActionUnknown ? (int)MTLStoreActionStore : stores[(size_t)i];
+    ctx->depthFormat = depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
+    MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
+    [ctx->render setViewport:vp];
+    return JNI_TRUE;
+  }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginCompute)(JNIEnv *env, jclass, jlong handle, jstring label,
+                                                               jlong pipeline) {
+  @autoreleasepool {
+    MRContext *ctx = (MRContext *)(uintptr_t)handle;
+    mr_end_encoders(ctx);
+    ctx->compute = [[mr_cmd(ctx) computeCommandEncoder] retain];
+    if (!ctx->compute) {
+      g_backendLastError = "computeCommandEncoder failed";
+      return JNI_FALSE;
+    }
+    ctx->frameEncoders++;
+    if (label)
+      ctx->compute.label = [NSString stringWithUTF8String:mr_jstring(env, label).c_str()];
+    if (pipeline)
+      [ctx->compute setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)pipeline];
+    return JNI_TRUE;
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputePipeline)(JNIEnv *, jclass, jlong handle, jlong pipeline) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (ctx->compute && pipeline)
+    [ctx->compute setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)pipeline];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeBuffer)(JNIEnv *, jclass, jlong handle, jlong buffer,
+                                                               jlong offset, jint index) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (ctx->compute)
+    [ctx->compute setBuffer:(id<MTLBuffer>)(uintptr_t)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeTexture)(JNIEnv *, jclass, jlong handle, jlong texture,
+                                                                jint index) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (ctx->compute)
+    [ctx->compute setTexture:(id<MTLTexture>)(uintptr_t)texture atIndex:(NSUInteger)index];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeSampler)(JNIEnv *, jclass, jlong handle, jlong sampler,
+                                                                jint index) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (ctx->compute && sampler)
+    [ctx->compute setSamplerState:(id<MTLSamplerState>)(uintptr_t)sampler atIndex:(NSUInteger)index];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDispatch)(JNIEnv *, jclass, jlong handle, jint gx, jint gy, jint gz,
+                                                       jint tx, jint ty, jint tz) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (!ctx->compute)
+    return;
+  [ctx->compute dispatchThreadgroups:MTLSizeMake((NSUInteger)gx, (NSUInteger)gy, (NSUInteger)gz)
+               threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty, (NSUInteger)tz)];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDispatchIndirect)(JNIEnv *, jclass, jlong handle, jlong buffer,
+                                                               jlong offset, jint tx, jint ty, jint tz) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (!ctx->compute)
+    return;
+  [ctx->compute dispatchThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)(uintptr_t)buffer
+                                  indirectBufferOffset:(NSUInteger)offset
+                                 threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty, (NSUInteger)tz)];
+}
+
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndCompute)(JNIEnv *, jclass, jlong handle) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (!ctx->compute)
+    return;
+  [ctx->compute endEncoding];
+  [ctx->compute release];
+  ctx->compute = nil;
 }
 
 extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndEncoder)(JNIEnv *, jclass, jlong handle) {
