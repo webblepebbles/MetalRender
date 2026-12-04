@@ -4,7 +4,15 @@
 It uses **Apple's Metal Graphics API** to provide a custom rendering backend on Mac(with many other features ofc).
 MetalRender is inspired by Nvidium (the amazing mod for Nvidia GPUs that makes your game speedy) by Cortex.
 
-If you experience and bugs or issues please report them in the Issues tab or join the Discord server that is provided within Modrinth or via this link: https://discord.com/invite/7EFQBn6r94
+If you experience and bugs or issues please report them in the Issues tab or join the Discord server that is provided within Modrinth or via this link: https://discord.com/invite/7EFQBn6r94. This one is a unoffical port pls dont report in the discord server 
+
+# 1.21.11 port
+# Doing Gradlew 
+# Gradlew -> 1.21.11 port -> Renderer patch -> run -> test -> PR
+
+
+
+
 
 **DISCLAIMER: MetalRender is not affiliated with, endorsed by, or associated with Apple Inc. "Metal" refers to the Apple Metal graphics API, used under standard developer terms. The MetalRender logo is an original design inspired by Metal and is not intended to resemble or imply association with any Apple Inc. branding.**
 ---
