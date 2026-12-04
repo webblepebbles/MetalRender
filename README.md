@@ -7,8 +7,8 @@ MetalRender is inspired by Nvidium (the amazing mod for Nvidia GPUs that makes y
 If you experience and bugs or issues please report them in the Issues tab or join the Discord server that is provided within Modrinth or via this link: https://discord.com/invite/7EFQBn6r94. This one is a unoffical port pls dont report in the discord server 
 
 # 1.21.11 port
-# Doing Gradlew 
-# Gradlew -> 1.21.11 port -> Renderer patch -> run -> test -> PR
+ Doing Gradlew 
+ Gradlew -> 1.21.11 port -> Renderer patch -> run -> test -> PR
 
 
 
