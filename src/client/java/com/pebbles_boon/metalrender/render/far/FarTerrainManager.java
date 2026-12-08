@@ -300,7 +300,7 @@ public final class FarTerrainManager {
         int cores = Runtime.getRuntime().availableProcessors();
         int threads = cfg.farThreads > 0 ? cfg.farThreads : Math.max(2, cores / 2 - 1);
         baseThreads = threads;
-        boostThreads = cfg.farThreads > 0 ? threads : Math.max(threads, Math.min(6, cores - 2));
+        boostThreads = cfg.farThreads > 0 ? threads : Math.max(threads, Math.min(10, cores - 1));
         threads = boostThreads;
         poolBoosted = true;
         generation++;
@@ -1218,7 +1218,8 @@ public final class FarTerrainManager {
             }
             boolean wasSplit = !desired.contains(key);
             double t = scale * LADDER[lv] * (wasSplit ? 1.08 : 0.92) * roughFactor(key);
-            if (d < t) {
+            double dm = lv > 1 ? Math.max(0.0, d - Math.max(0, selRd - 1) * 16.0) : d;
+            if (dm < t) {
                 for (int i = 0; i < 4; i++) {
                     visit(FarKeys.child(key, i), cx, cz, r, out);
                 }

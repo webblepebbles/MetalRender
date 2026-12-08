@@ -56,6 +56,10 @@ public final class SeedColumns {
     }
 
     public static void fill(FarTileData tile, FarSeedSource src, FarLooks looks) {
+        if (src.volumetric) {
+            fillVolumetric(tile, src, looks);
+            return;
+        }
         int level = tile.level;
         int w = 1 << level;
         int size = FarKeys.size(level);
@@ -253,6 +257,103 @@ public final class SeedColumns {
                 tile.set(i, made[i], FarTileData.SEED);
             }
         }
+    }
+
+    private static void fillVolumetric(FarTileData tile, FarSeedSource src, FarLooks looks) {
+        long t0 = System.nanoTime();
+        int level = tile.level;
+        int w = 1 << level;
+        int ox = FarKeys.originX(tile.key);
+        int oz = FarKeys.originZ(tile.key);
+        int minY = src.minY;
+        int top = Math.min(src.minY + src.height - 1, src.noiseTop + 1);
+        int step = level >= 2 ? 16 : 8;
+        int cs = level <= 2 ? 4 : 2;
+        BlockState block = src.defaultBlock;
+        FarTintView view = new FarTintView(minY, src.height);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        Spans sp = SPANS.get();
+        for (int cz = 0; cz < 32; cz += cs) {
+            for (int cx = 0; cx < 32; cx += cs) {
+                boolean missing = false;
+                for (int z = cz; z < cz + cs && !missing; z++) {
+                    for (int x = cx; x < cx + cs; x++) {
+                        if (tile.kind(z * 32 + x) == FarTileData.MISSING) {
+                            missing = true;
+                            break;
+                        }
+                    }
+                }
+                if (!missing) {
+                    continue;
+                }
+                int sx = ox + cx * w + ((cs * w) >> 1);
+                int sz = oz + cz * w + ((cs * w) >> 1);
+                sp.clear();
+                int runStart = Integer.MIN_VALUE;
+                int prev = minY;
+                for (int y = minY; ; y += step) {
+                    int sy = Math.min(y, top);
+                    boolean solid = src.density(sx, sy, sz) > 0;
+                    if (solid && runStart == Integer.MIN_VALUE) {
+                        runStart = sy == minY ? minY : edge(src, sx, sz, prev, sy, true);
+                    } else if (!solid && runStart != Integer.MIN_VALUE) {
+                        int end = edge(src, sx, sz, prev, sy, false) + 1;
+                        sp.add(runStart - minY, end - runStart, block, 15);
+                        runStart = Integer.MIN_VALUE;
+                    }
+                    prev = sy;
+                    if (sy == top) {
+                        break;
+                    }
+                }
+                if (runStart != Integer.MIN_VALUE) {
+                    sp.add(runStart - minY, top + 1 - runStart, block, 15);
+                }
+                Holder<Biome> biome = sp.n > 0 ? src.biome(sx, 64, sz) : null;
+                for (int z = cz; z < cz + cs; z++) {
+                    for (int x = cx; x < cx + cs; x++) {
+                        int i = z * 32 + x;
+                        if (tile.kind(i) != FarTileData.MISSING) {
+                            continue;
+                        }
+                        int[] made = sp.n == 0 ? FarTileData.EMPTY
+                                : quantize(sp, level, looks, view, pos, ox + x * w + (w >> 1), oz + z * w + (w >> 1),
+                                        minY, biome);
+                        tile.set(i, made, FarTileData.SEED);
+                    }
+                }
+            }
+        }
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        if (VOL_TILES.incrementAndGet() % 64 == 0) {
+            com.pebbles_boon.metalrender.util.MetalLogger.info("far end seed tile level=%d took %d ms", level, ms);
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger VOL_TILES = new java.util.concurrent.atomic.AtomicInteger();
+
+    private static int edge(FarSeedSource src, int x, int z, int lowY, int highY, boolean risingSolid) {
+        int lo = lowY;
+        int hi = highY;
+        while (hi - lo > 1) {
+            int mid = (lo + hi) >>> 1;
+            boolean solid = src.density(x, mid, z) > 0;
+            if (risingSolid) {
+                if (solid) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            } else {
+                if (solid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+        }
+        return risingSolid ? hi : lo;
     }
 
     private static void blendTints(int[][] cols, int r) {

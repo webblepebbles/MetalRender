@@ -1,3 +1,4 @@
+#import "mr_m4.h"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <chrono>
@@ -429,18 +430,18 @@ bool alloc_buffers(uint64_t budgetBytes) {
   uint64_t blobBytes = budgetBytes * 14 / 100;
   uint64_t tintBytes = std::max<uint64_t>(budgetBytes * 6 / 100, 4u << 20);
   g_slotCap = 65536;
-  g_tiles = [g_dev newBufferWithLength:(NSUInteger)g_slotCap * sizeof(TileRec) options:MTLResourceStorageModeShared];
-  g_blobs = [g_dev newBufferWithLength:(NSUInteger)blobBytes options:MTLResourceStorageModeShared];
-  g_quads = [g_dev newBufferWithLength:(NSUInteger)quadBytes options:MTLResourceStorageModePrivate];
-  g_tints = [g_dev newBufferWithLength:(NSUInteger)tintBytes options:MTLResourceStorageModeShared];
-  g_mask = [g_dev newBufferWithLength:kMaskSize * kMaskSize options:MTLResourceStorageModeShared];
-  g_looks = [g_dev newBufferWithLength:26 * 4 * 16 options:MTLResourceStorageModeShared];
+  g_tiles = [g_dev mr_newBufferWithLength:(NSUInteger)g_slotCap * sizeof(TileRec) options:MTLResourceStorageModeShared];
+  g_blobs = [g_dev mr_newBufferWithLength:(NSUInteger)blobBytes options:MTLResourceStorageModeShared];
+  g_quads = [g_dev mr_newBufferWithLength:(NSUInteger)quadBytes options:MTLResourceStorageModePrivate];
+  g_tints = [g_dev mr_newBufferWithLength:(NSUInteger)tintBytes options:MTLResourceStorageModeShared];
+  g_mask = [g_dev mr_newBufferWithLength:kMaskSize * kMaskSize options:MTLResourceStorageModeShared];
+  g_looks = [g_dev mr_newBufferWithLength:26 * 4 * 16 options:MTLResourceStorageModeShared];
   for (int i = 0; i < 2; i++) {
-    g_live[i] = [g_dev newBufferWithLength:g_slotCap * 4 options:MTLResourceStorageModeShared];
-    g_args[i] = [g_dev newBufferWithLength:256 options:MTLResourceStorageModeShared];
-    g_buildList[i] = [g_dev newBufferWithLength:4096 * 4 options:MTLResourceStorageModeShared];
+    g_live[i] = [g_dev mr_newBufferWithLength:g_slotCap * 4 options:MTLResourceStorageModeShared];
+    g_args[i] = [g_dev mr_newBufferWithLength:256 options:MTLResourceStorageModeShared];
+    g_buildList[i] = [g_dev mr_newBufferWithLength:4096 * 4 options:MTLResourceStorageModeShared];
     g_listCap[i] = 16384;
-    g_lists[i] = [g_dev newBufferWithLength:(NSUInteger)g_listCap[i] * 8 * kLists options:MTLResourceStorageModePrivate];
+    g_lists[i] = [g_dev mr_newBufferWithLength:(NSUInteger)g_listCap[i] * 8 * kLists options:MTLResourceStorageModePrivate];
   }
   if (!g_tiles || !g_blobs || !g_quads || !g_tints || !g_mask || !g_looks || !g_live[0] || !g_live[1] || !g_args[0] ||
       !g_args[1] || !g_lists[0] || !g_lists[1] || !g_buildList[0] || !g_buildList[1])
@@ -500,7 +501,7 @@ void ensure_list_capacity(int slot, uint32_t want) {
   uint32_t cap = g_listCap[slot];
   while (cap < want)
     cap *= 2;
-  id<MTLBuffer> nb = [g_dev newBufferWithLength:(NSUInteger)cap * 8 * kLists options:MTLResourceStorageModePrivate];
+  id<MTLBuffer> nb = [g_dev mr_newBufferWithLength:(NSUInteger)cap * 8 * kLists options:MTLResourceStorageModePrivate];
   if (!nb)
     return;
   retire_object(g_lists[slot]);
@@ -557,7 +558,7 @@ void mr_far_prepare() {
       return;
     bool maskChanged = g_maskDirty || memcmp(g_nearBox, g_lastCull + sizeof(CullFrame), sizeof(g_nearBox)) != 0;
     if (g_maskDirty) {
-      id<MTLBuffer> nextMask = [g_dev newBufferWithBytes:g_nearColumns
+      id<MTLBuffer> nextMask = [g_dev mr_newBufferWithBytes:g_nearColumns
                                                  length:sizeof(g_nearColumns)
                                                 options:MTLResourceStorageModeShared];
       if (!nextMask)
@@ -650,7 +651,7 @@ void mr_far_prepare() {
     id<MTLComputeCommandEncoder> ce = [cb computeCommandEncoder];
     if (spritesStale) {
       if (!g_spriteAvg || g_spriteAvg.length < (NSUInteger)spriteN * 8) {
-        id<MTLBuffer> nb = [g_dev newBufferWithLength:(NSUInteger)spriteN * 8 options:MTLResourceStorageModePrivate];
+        id<MTLBuffer> nb = [g_dev mr_newBufferWithLength:(NSUInteger)spriteN * 8 options:MTLResourceStorageModePrivate];
         if (nb) {
           retire_object(g_spriteAvg);
           g_spriteAvg = nb;
@@ -894,7 +895,7 @@ static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, c
   uint32_t instances = (uint32_t)(entries.size() / 2);
   if (!instances)
     return;
-  id<MTLBuffer> list = [g_dev newBufferWithBytes:entries.data()
+  id<MTLBuffer> list = [g_dev mr_newBufferWithBytes:entries.data()
                                           length:entries.size() * 4
                                          options:MTLResourceStorageModeShared];
   if (!list)
@@ -1033,7 +1034,7 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetLooks)(JNIEnv *env, jclass, job
     if (!g_ready)
       return;
     NSUInteger len = (NSUInteger)count * 26 * 4;
-    id<MTLBuffer> nb = [g_dev newBufferWithBytes:bytes length:len options:MTLResourceStorageModeShared];
+    id<MTLBuffer> nb = [g_dev mr_newBufferWithBytes:bytes length:len options:MTLResourceStorageModeShared];
     if (!nb)
       return;
     retire_object(g_looks);

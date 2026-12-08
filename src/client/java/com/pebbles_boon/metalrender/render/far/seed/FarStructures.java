@@ -155,9 +155,9 @@ public final class FarStructures {
                     continue;
                 }
                 StructureStart start = structure.generate(holder, level.dimension(), level.registryAccess(),
-                        generator, generator.getBiomeSource(), climate, random, templates, seed, cp, 0, level,
+                        generator, generator.getBiomeSource(), climate, random, templates, seed, cp, level,
                         b -> structure.biomes().contains(b));
-                if (start == null || !start.isValid()) {
+                if (start == null || start.getPieces().isEmpty()) {
                     continue;
                 }
                 return place(start);

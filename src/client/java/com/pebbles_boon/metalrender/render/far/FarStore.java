@@ -23,7 +23,7 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
 public final class FarStore {
-    private static final int MAGIC = 0x46415232;
+    private static final int MAGIC = 0x46415233;
     private static final int FORMAT = 4;
     private static final int LEGACY_FORMAT = 3;
     private static final int REGION = 8;

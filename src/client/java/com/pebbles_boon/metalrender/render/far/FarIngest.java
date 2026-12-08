@@ -198,7 +198,7 @@ public final class FarIngest {
                     }
                     int len = y - start;
                     int above = y;
-                    int sky = above >= height ? 15 : light(skyLayers, above, lx, lz, 15);
+                    int sky = above >= height || above > top ? 15 : light(skyLayers, above, lx, lz, 15);
                     int blk = above >= height ? 0 : light(blockLayers, above, lx, lz, 0);
                     int topCell = y - 1;
                     int midCell = (start + topCell) >> 1;

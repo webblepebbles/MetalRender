@@ -709,6 +709,13 @@ vertex FarVOut far_vs(
             hi.z -= inset;
         }
     }
+    if (dir <= 1u && dir != 6u) {
+        float e = 0.004f * s;
+        lo.x -= e;
+        lo.z -= e;
+        hi.x += e;
+        hi.z += e;
+    }
     float3 p;
     if (dir == 6u) {
         bool diagB = (extra & 1u) != 0u;
@@ -971,7 +978,7 @@ inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, de
     half shade = half(kFarShade[min(face, 6u)]);
     half alpha = fastLeaf ? half(254.0h / 255.0h) : half(1.0h);
     if (far_cls(header) == 2u) {
-        alpha = half(0.996h);
+        alpha = ((header >> 23) & 1u) != 0u ? half(0.8h) : half(0.996h);
     }
     out.color = half4(shade, shade, shade, alpha);
     return out;

@@ -1,5 +1,6 @@
 package com.pebbles_boon.metalrender.render.far;
 
+import com.pebbles_boon.metalrender.render.GlTextureAccess;
 import com.pebbles_boon.metalrender.render.chunk.QuadTiers;
 import com.pebbles_boon.metalrender.sodium.mixins.accessor.WeightedVariantsAccessor;
 import java.nio.ByteBuffer;
@@ -256,12 +257,7 @@ public final class FarLooks {
     }
 
     private static TextureAtlas atlas() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getTextureManager() == null) {
-            return null;
-        }
-        var tex = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        return tex instanceof TextureAtlas a ? a : null;
+        return com.pebbles_boon.metalrender.render.GlTextureAccess.atlas(TextureAtlas.LOCATION_BLOCKS);
     }
 
     private int spriteIndex(TextureAtlasSprite s) {
@@ -441,7 +437,7 @@ public final class FarLooks {
             cls = Math.max(cls, CLS_CUTOUT);
         }
         rec[0] = (cls & 3) | ((shape & 15) << 2) | ((nvar & 7) << 6) | ((occluder ? 1 : 0) << 9)
-                | ((tintMask & 0x3F) << 10) | ((ovTintMask & 0x3F) << 16) | ((leaf ? 1 : 0) << 22);
+                | ((tintMask & 0x3F) << 10) | ((ovTintMask & 0x3F) << 16) | ((leaf ? 1 : 0) << 22) | ((block == Blocks.ICE || block == Blocks.FROSTED_ICE ? 1 : 0) << 23);
         rec[1] = cumWord == 0 ? 1 : cumWord;
         return tintIdx;
     }
@@ -541,8 +537,8 @@ public final class FarLooks {
         float[] vf = new float[4];
         for (int i = 0; i < 4; i++) {
             long packed = q.packedUV(i);
-            float u = Float.intBitsToFloat((int) (packed >> 32));
-            float v = Float.intBitsToFloat((int) packed);
+            float u = Float.intBitsToFloat((int) packed);
+            float v = Float.intBitsToFloat((int) (packed >> 32));
             uf[i] = du != 0 ? (u - sp.getU0()) / du : 0;
             vf[i] = dv != 0 ? (v - sp.getV0()) / dv : 0;
         }

@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
@@ -29,7 +29,7 @@ import net.minecraft.world.level.levelgen.densityfunction.op.RangeChoiceFunction
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
 public final class FarSeedSource {
-    public static final int ALGORITHM = 10;
+    public static final int ALGORITHM = 11;
 
     public final RandomState random;
     public final BiomeSource biomes;
@@ -37,6 +37,10 @@ public final class FarSeedSource {
     public final int minY;
     public final int height;
     public final long fingerprint;
+    public final boolean volumetric;
+    public final int noiseMinY;
+    public final int noiseTop;
+    public final net.minecraft.world.level.block.state.BlockState defaultBlock;
     public volatile FarStructures structures;
     public volatile boolean blend = true;
     private final it.unimi.dsi.fastutil.longs.Long2IntMap heights = it.unimi.dsi.fastutil.longs.Long2IntMaps
@@ -59,11 +63,15 @@ public final class FarSeedSource {
     }
     private final DensitySampler density;
     private final DensitySampler surface;
-    private final ThreadLocal<BiomeResolver> resolvers;
+    private final ThreadLocal<NoiseBiomeResolver> resolvers;
 
     private FarSeedSource(RandomState random, NoiseGeneratorSettings settings, BiomeSource biomes, int minY,
-            int height, long seed, String settingsName) {
+            int height, long seed, String settingsName, boolean volumetric) {
         this.random = random;
+        this.volumetric = volumetric;
+        this.noiseMinY = settings.noiseSettings().minY();
+        this.noiseTop = settings.noiseSettings().minY() + settings.noiseSettings().height() - 1;
+        this.defaultBlock = net.minecraft.world.level.block.Blocks.END_STONE.defaultBlockState();
         this.biomes = biomes;
         this.seaLevel = settings.seaLevel();
         this.minY = minY;
@@ -150,7 +158,8 @@ public final class FarSeedSource {
                         String name = noise.generatorSettings().unwrapKey().map(k -> k.identifier().toString())
                                 .orElse("custom");
                         FarSeedSource src = new FarSeedSource(level.getChunkSource().randomState(), settings,
-                                gen.getBiomeSource(), level.getMinY(), level.getHeight(), level.getSeed(), name);
+                                gen.getBiomeSource(), level.getMinY(), level.getHeight(), level.getSeed(), name,
+                                dim == Level.END);
                         src.structures = FarStructures.create(level);
                         return src;
                     }
@@ -165,13 +174,13 @@ public final class FarSeedSource {
             Holder<NoiseGeneratorSettings> settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS)
                     .getOrThrow(NoiseGeneratorSettings.OVERWORLD);
             HolderGetter<NormalNoise> noises = lookup.lookupOrThrow(Registries.NOISE);
-            RandomState random = RandomState.create(noises, seed, settings.value());
+            RandomState random = RandomState.createForTesting(noises, seed, settings.value());
             Holder<MultiNoiseBiomeSourceParameterList> preset = lookup
                     .lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                     .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
             BiomeSource biomes = MultiNoiseBiomeSource.createFromPreset(preset);
             return new FarSeedSource(random, settings.value(), biomes, clientLevel.getMinY(),
-                    clientLevel.getHeight(), seed, "minecraft:overworld");
+                    clientLevel.getHeight(), seed, "minecraft:overworld", false);
         } catch (Throwable t) {
             MetalLogger.warn("far seed source unavailable: %s", t.toString());
             return null;
