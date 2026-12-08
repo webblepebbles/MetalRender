@@ -46,11 +46,11 @@ public class WorldRendererTerrainMixin {
             + "ChunkSectionsToRender;renderGroup(Lnet/minecraft/"
             + "client/renderer/chunk/ChunkSectionLayerGroup;Lcom/"
             + "mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
-            + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V", ordinal = 0), require = 0)
+            + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V", ordinal = 0), require = 0)
     private void metalrender$skipOpaqueTerrainGroup(ChunkSectionsToRender sections,
             //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, boolean wireframe) {
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe) {
         //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
@@ -58,24 +58,24 @@ public class WorldRendererTerrainMixin {
             }
             return;
         }
-        sections.renderGroup(group, pass, sampler, view, wireframe);
+        sections.renderGroup(group, pass, sampler, view, fog, metalrender$flag, wireframe);
     }
 
     @Redirect(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/"
             + "ChunkSectionsToRender;renderGroup(Lnet/minecraft/"
             + "client/renderer/chunk/ChunkSectionLayerGroup;Lcom/"
             + "mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
-            + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Z)V", ordinal = 0), require = 0)
+            + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V", ordinal = 0), require = 0)
     private void metalrender$skipTranslucentTerrainGroup(ChunkSectionsToRender sections,
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, boolean wireframe) {
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
                 MetalRenderClient.getWorldRenderer().renderTerrainTranslucent(pass);
             }
             return;
         }
-        sections.renderGroup(group, pass, sampler, view, wireframe);
+        sections.renderGroup(group, pass, sampler, view, fog, metalrender$flag, wireframe);
     }
 
     @Redirect(method = {"prepareChunkRenders", "prepareChunkRendersIndirect"}, at = @At(value = "INVOKE",

@@ -19,13 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class GameRendererMixin {
     @Inject(method = "render", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"),
-            require = 1)
+            require = 0)
     private void metalrender$captureSettingsBackdrop(CallbackInfo ci) {
         if (Minecraft.getInstance().gui.screen() instanceof MetalRenderSettingsScreen settings)
             settings.captureGlassBackdrop();
     }
 
-    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/" +
+    @Inject(method = "render3dHud", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/" +
             "CommandEncoder;clearDepthTexture(Lcom/mojang/" +
             "renderpearl/api/textures/GpuTexture;D)V", remap = false), require = 0)
     private void metalrender$blitBeforeHandRender(CallbackInfo ci) {

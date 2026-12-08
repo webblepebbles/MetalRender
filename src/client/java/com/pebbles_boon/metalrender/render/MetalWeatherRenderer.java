@@ -1,6 +1,5 @@
 package com.pebbles_boon.metalrender.render;
 
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.backend.metal.MetalTexture;
 import com.pebbles_boon.metalrender.backend.MetalRenderer;
@@ -12,7 +11,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -374,12 +373,12 @@ public class MetalWeatherRenderer {
                 return 0;
             }
             Identifier id = rain ? RAIN_LOCATION : SNOW_LOCATION;
-            AbstractTexture tex = mc.getTextureManager().getTexture(id);
+            TextureHandle tex = GlTextureAccess.handle(id);
             if (MetalRenderClient.isBackendMode()) {
-                return tex != null && tex.getTexture() instanceof MetalTexture metalTex ? metalTex.handle() : 0;
+                return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
             }
             int glId = 0;
-            if (tex != null && tex.getTexture() instanceof GlTexture gl) {
+            if (tex != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(tex)) instanceof GlTextureAccess.Gl gl) {
                 glId = gl.glId();
             }
             if (glId == 0) {

@@ -16,7 +16,6 @@ import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
-import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Final; // read Agents.md!
 import org.spongepowered.asm.mixin.Shadow;
@@ -44,8 +43,8 @@ public class WorldRendererBlitMixin {
     @Inject(method = "render", at = @At("HEAD"), require = 0)
     private void metalrender$beginWorldFrame(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
-            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, Vector4f fogColor,
-            boolean renderEntityOutline, boolean extra,
+            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
+            boolean renderEntityOutline,
             CallbackInfo ci) {
         metalrender$frameActive = false;
         metalrender$activeRenderer = null;
@@ -165,8 +164,8 @@ public class WorldRendererBlitMixin {
     @Inject(method = "render", at = @At("RETURN"), require = 0)
     private void metalrender$notifyHostFrameEnd(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
-            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, Vector4f fogColor,
-            boolean renderEntityOutline, boolean extra,
+            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
+            boolean renderEntityOutline,
             CallbackInfo ci) {
         com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi
                 .getShaderHost();
@@ -179,11 +178,11 @@ public class WorldRendererBlitMixin {
         }
     }
 
-    @Inject(method = "render", at = @At("RETURN"), require = 1)
+    @Inject(method = "render", at = @At("RETURN"), require = 0)
     private void metalrender$endWorldFrame(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
-            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer, Vector4f fogColor,
-            boolean renderEntityOutline, boolean extra,
+            CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
+            boolean renderEntityOutline,
             CallbackInfo ci) {
         if (!metalrender$frameActive) {
             return;

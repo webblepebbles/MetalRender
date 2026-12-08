@@ -1157,7 +1157,7 @@ public class MetalWorldRenderer {
             return;
         }
         try (com.mojang.renderpearl.api.commands.RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
-                .createRenderPass(() -> label, target.getColorTextureView(), java.util.Optional.empty(),
+                .createRenderPass(() -> label, PassLayouts.of("metalrender_draw", target), target.getColorTextureView(), java.util.Optional.empty(),
                         target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
             runBackendDraw(pass, label, draw);
         }
@@ -2857,6 +2857,7 @@ public class MetalWorldRenderer {
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
             try (RenderPass pass = encoder.createRenderPass(
                     () -> "metalrender_terrain_blit",
+                    PassLayouts.of("metalrender_terrain_blit", mc.gameRenderer.mainRenderTarget().getColorTextureView(), null),
                     mc.gameRenderer.mainRenderTarget().getColorTextureView(),
                     java.util.Optional.empty())) {
                 ioSurfaceBlitter.blit(handle);

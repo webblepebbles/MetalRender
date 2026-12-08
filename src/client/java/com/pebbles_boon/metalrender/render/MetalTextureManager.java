@@ -1,6 +1,5 @@
 package com.pebbles_boon.metalrender.render;
 
-import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.backend.metal.MetalTexture;
 import com.pebbles_boon.metalrender.nativebridge.NativeBridge;
@@ -10,7 +9,7 @@ import com.pebbles_boon.metalrender.sodium.mixins.accessor.TextureAtlasAccessor;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -47,7 +46,7 @@ public class MetalTextureManager {
     private int readFbo;
     private ByteBuffer rectBytes;
     private long lastFullReadMs;
-    private GlTexture blockAtlasSource;
+    private Object blockAtlasSource;
     public static volatile boolean atlasDirty = true;
 
     private static final int ATLAS_MIN_UPLOAD_INTERVAL = 1;
@@ -92,7 +91,7 @@ public class MetalTextureManager {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null)
                 return;
-            AbstractTexture atlasTexture = mc.getTextureManager().getTexture(BLOCKS_ATLAS_ID);
+            TextureHandle atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
             if (atlasTexture == null) {
                 MetalLogger.info("atlas not weady");
                 blockAtlasLoaded = true;
@@ -100,16 +99,21 @@ public class MetalTextureManager {
                 return;
             }
             int glTexId = 0;
-            var gpuTex = atlasTexture.getTexture();
+            var gpuTex = GlTextureAccess.gpuTexture(atlasTexture);
             if (MetalRenderClient.isBackendMode()) {
-                if (atlasTexture instanceof TextureAtlas atlas) {
+                TextureAtlas foundAtlas = GlTextureAccess.atlasOf(atlasTexture);
+                MetalLogger.info("atlas lookup: handle=%s atlas=%s sprites=%s gpuTex=%s", atlasTexture,
+                        foundAtlas == null ? "null" : foundAtlas.location(),
+                        foundAtlas == null ? -1 : ((TextureAtlasAccessor) foundAtlas).metalrender$getSprites().size(),
+                        gpuTex == null ? "null" : gpuTex.getClass().getName());
+                if (foundAtlas != null) {
                     com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
-                            .setAtlasSprites(((TextureAtlasAccessor) atlas).metalrender$getSprites());
+                            .setAtlasSprites(((TextureAtlasAccessor) foundAtlas).metalrender$getSprites());
                 }
                 borrowBlockAtlas(gpuTex);
                 return;
             }
-            if (gpuTex instanceof GlTexture glTex) {
+            if (GlTextureAccess.gl(gpuTex) instanceof GlTextureAccess.Gl glTex) {
                 glTexId = glTex.glId();
             }
             if (glTexId == 0) {
@@ -148,10 +152,10 @@ public class MetalTextureManager {
                 blockAtlasWidth = width;
                 blockAtlasHeight = height;
                 blockAtlasMipLevels = mipLevels;
-                blockAtlasSource = (GlTexture) gpuTex;
+                blockAtlasSource = gpuTex;
                 lastFullReadMs = System.currentTimeMillis();
                 animatedRects = new int[0];
-                if (ATLAS_RECTS && atlasTexture instanceof TextureAtlas atlas) {
+                if (ATLAS_RECTS && GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas) {
                     var rects = new java.util.ArrayList<Integer>();
                     for (var sprite : ((TextureAtlasAccessor) atlas).metalrender$getSprites()) {
                         if (sprite.contents().isAnimated()) {
@@ -204,10 +208,8 @@ public class MetalTextureManager {
     public void updateBlockAtlas() {
         if (MetalRenderClient.isBackendMode()) {
             Minecraft mc = Minecraft.getInstance();
-            AbstractTexture atlasTexture = mc != null && mc.getTextureManager() != null
-                    ? mc.getTextureManager().getTexture(BLOCKS_ATLAS_ID)
-                    : null;
-            if (atlasTexture != null && atlasTexture.getTexture() instanceof MetalTexture metalTex
+            TextureHandle atlasTexture = mc != null ? GlTextureAccess.handle(BLOCKS_ATLAS_ID) : null;
+            if (atlasTexture != null && GlTextureAccess.gpuTexture(atlasTexture) instanceof MetalTexture metalTex
                     && metalTex.handle() != blockAtlasTexture) {
                 borrowBlockAtlas(metalTex);
             }
@@ -235,9 +237,9 @@ public class MetalTextureManager {
             }
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) return;
-            AbstractTexture atlasTexture = mc.getTextureManager().getTexture(BLOCKS_ATLAS_ID);
-            if (atlasTexture == null || !(atlasTexture.getTexture() instanceof GlTexture glTex) || glTex.glId() == 0) return;
-            if (ATLAS_RECTS && glTex != blockAtlasSource) {
+            TextureHandle atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
+            if (atlasTexture == null || !(GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTex) || glTex.glId() == 0) return;
+            if (ATLAS_RECTS && glTex.texture() != blockAtlasSource) {
                 loadBlockAtlas();
                 return;
             }
@@ -556,7 +558,7 @@ public class MetalTextureManager {
                 }
                 return;
             }
-            if (gpuTexture instanceof GlTexture glTexture) {
+            if (GlTextureAccess.gl(gpuTexture) instanceof GlTextureAccess.Gl glTexture) {
                 glTexId = glTexture.glId();
             }
             if (glTexId == 0) {

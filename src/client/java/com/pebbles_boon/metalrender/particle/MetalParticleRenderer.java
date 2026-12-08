@@ -1,6 +1,6 @@
 package com.pebbles_boon.metalrender.particle;
 
-import com.mojang.renderpearl.backend.opengl.GlTexture;
+import com.pebbles_boon.metalrender.render.GlTextureAccess;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.backend.metal.MetalTexture;
 import com.pebbles_boon.metalrender.backend.MetalRenderer;
@@ -21,7 +21,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -570,8 +570,8 @@ public class MetalParticleRenderer {
         if (atlasId == null || mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        AbstractTexture tex = mc.getTextureManager().getTexture(atlasId);
-        return tex != null && tex.getTexture() instanceof MetalTexture metalTex ? metalTex.handle() : 0;
+        TextureHandle tex = GlTextureAccess.handle(atlasId);
+        return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
     }
 
     private int getGlTextureIdForAtlas(Identifier atlasId) {
@@ -582,11 +582,11 @@ public class MetalParticleRenderer {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null)
                 return 0;
-            AbstractTexture tex = mc.getTextureManager().getTexture(atlasId);
+            TextureHandle tex = GlTextureAccess.handle(atlasId);
             if (tex == null)
                 return 0;
-            var gpuTex = tex.getTexture();
-            if (gpuTex instanceof GlTexture glTex) {
+            var gpuTex = GlTextureAccess.gpuTexture(tex);
+            if (GlTextureAccess.gl(gpuTex) instanceof GlTextureAccess.Gl glTex) {
                 return glTex.glId();
             }
         } catch (Exception e) {

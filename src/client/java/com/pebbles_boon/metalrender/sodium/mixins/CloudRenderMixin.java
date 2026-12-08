@@ -10,18 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(CloudRenderer.class)
 public class CloudRenderMixin {
-    @Inject(method = "render(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V", at = @At("HEAD"), cancellable = true, require = 0)
-    private void metalrender$cancelVanillaClouds(CallbackInfo ci) {
-        if (!MetalRenderClient.isEnabled()) {
-            return;
-        }
-        MetalWorldRenderer worldRenderer = MetalRenderClient.getWorldRenderer();
-        if (worldRenderer != null && worldRenderer.captureActive()) {
-            ci.cancel();
-        }
-    }
-
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "render(Lnet/minecraft/client/CloudStatus;Lcom/mojang/renderpearl/api/commands/RenderPass;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void metalrender$cancelVanillaCloudsAny(CallbackInfo ci) {
         if (!MetalRenderClient.isEnabled()) {
             return;

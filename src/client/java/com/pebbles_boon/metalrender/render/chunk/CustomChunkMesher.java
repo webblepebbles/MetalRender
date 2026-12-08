@@ -1,5 +1,6 @@
 package com.pebbles_boon.metalrender.render.chunk;
 
+import com.pebbles_boon.metalrender.render.GlTextureAccess;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.config.MetalRenderConfig;
 import com.pebbles_boon.metalrender.nativebridge.NativeBridge;
@@ -22,7 +23,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -1734,8 +1735,8 @@ public class CustomChunkMesher {
         if (mc == null || mc.getTextureManager() == null) {
             return null;
         }
-        AbstractTexture atlasTexture = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        return atlasTexture instanceof TextureAtlas atlas ? atlas.getSprite(id) : null;
+        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        return GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas ? atlas.getSprite(id) : null;
     }
 
     private static TextureAtlasSprite getFluidSprite(Minecraft mc, net.minecraft.world.level.material.Fluid fluid,
@@ -1743,12 +1744,11 @@ public class CustomChunkMesher {
         if (mc == null || mc.getTextureManager() == null) {
             return null;
         }
-        AbstractTexture atlasTexture = mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        if (!(atlasTexture instanceof TextureAtlas atlas)) {
+        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        if (!(GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas)) {
             return null;
         }
-        boolean lava = fluid == net.minecraft.world.level.material.Fluids.LAVA ||
-                fluid == net.minecraft.world.level.material.Fluids.FLOWING_LAVA;
+        boolean lava = fluid == net.minecraft.world.level.material.Fluids.LAVA;
         Identifier id;
         if (lava) {
             id = flowing
@@ -2179,10 +2179,10 @@ public class CustomChunkMesher {
                             FluidState fluid = state.getFluidState();
                             boolean water = !fluid.isEmpty() &&
                                     (fluid.getType() == net.minecraft.world.level.material.Fluids.WATER ||
-                                            fluid.getType() == net.minecraft.world.level.material.Fluids.FLOWING_WATER);
+                                            fluid.getType() == net.minecraft.world.level.material.Fluids.WATER);
                             boolean lava = !fluid.isEmpty() &&
                                     (fluid.getType() == net.minecraft.world.level.material.Fluids.LAVA ||
-                                            fluid.getType() == net.minecraft.world.level.material.Fluids.FLOWING_LAVA);
+                                            fluid.getType() == net.minecraft.world.level.material.Fluids.LAVA);
                             if (water) {
                                 int colIdx = (x * 16 + z) & 255;
                                 int tint;
@@ -3230,8 +3230,8 @@ public class CustomChunkMesher {
                         qpy[i] = p.y();
                         qpz[i] = p.z();
                         long packedUV = found.packedUV(i);
-                        qu[i] = Float.intBitsToFloat((int) (packedUV >> 32));
-                        qv[i] = Float.intBitsToFloat((int) packedUV);
+                        qu[i] = Float.intBitsToFloat((int) packedUV);
+                        qv[i] = Float.intBitsToFloat((int) (packedUV >> 32));
                     }
                     float plane;
                     switch (dir) {
@@ -3886,16 +3886,16 @@ public class CustomChunkMesher {
 
         private void renderFluid(FluidState fluid, BlockPos pos, int lx, int ly, int lz) {
             boolean isWater = fluid.getType() == net.minecraft.world.level.material.Fluids.WATER ||
-                    fluid.getType() == net.minecraft.world.level.material.Fluids.FLOWING_WATER;
+                    fluid.getType() == net.minecraft.world.level.material.Fluids.WATER;
             boolean isLava = fluid.getType() == net.minecraft.world.level.material.Fluids.LAVA ||
-                    fluid.getType() == net.minecraft.world.level.material.Fluids.FLOWING_LAVA;
+                    fluid.getType() == net.minecraft.world.level.material.Fluids.LAVA;
             if (!isWater && !isLava) {
                 return;
             }
 
             BlockState self = getPaddedBlockState(lx, ly, lz);
             BlockState above = getPaddedBlockState(lx, ly + 1, lz);
-            boolean upVisible = above == null || !fluid.getType().isSame(above.getFluidState().getType());
+            boolean upVisible = above == null || fluid.getType() != above.getFluidState().getType();
             BlockState below = getPaddedBlockState(lx, ly - 1, lz);
             boolean downVisible = net.minecraft.client.renderer.block.FluidRenderer.shouldRenderFace(
                     fluid, self, Direction.DOWN, below != null ? below.getFluidState()
@@ -3963,6 +3963,9 @@ public class CustomChunkMesher {
         private boolean fluidFaceOccluded(BlockState state, Direction direction, float height) {
             if (state == null) {
                 return false;
+            }
+            if (state.getBlock() instanceof net.minecraft.world.level.block.HalfTransparentBlock) {
+                return true;
             }
             net.minecraft.world.phys.shapes.VoxelShape shape = state.getFaceOcclusionShape(
                     direction.getOpposite());
@@ -4059,12 +4062,12 @@ public class CustomChunkMesher {
 
         private boolean isWaterFluid(FluidState fs) {
             return fs.getType() == net.minecraft.world.level.material.Fluids.WATER ||
-                    fs.getType() == net.minecraft.world.level.material.Fluids.FLOWING_WATER;
+                    fs.getType() == net.minecraft.world.level.material.Fluids.WATER;
         }
 
         private boolean isLavaFluid(FluidState fs) {
             return fs.getType() == net.minecraft.world.level.material.Fluids.LAVA ||
-                    fs.getType() == net.minecraft.world.level.material.Fluids.FLOWING_LAVA;
+                    fs.getType() == net.minecraft.world.level.material.Fluids.LAVA;
         }
 
         private short mapFluidU(TextureAtlasSprite sprite, float u) {
@@ -4372,8 +4375,8 @@ public class CustomChunkMesher {
                     y += face.getStepY() * GRASS_OVERLAY_OFFSET;
                     z += face.getStepZ() * GRASS_OVERLAY_OFFSET;
                 }
-                float u = Float.intBitsToFloat((int) (packedUV >> 32));
-                float v = Float.intBitsToFloat((int) packedUV);
+                float u = Float.intBitsToFloat((int) packedUV);
+                float v = Float.intBitsToFloat((int) (packedUV >> 32));
                 if (glassDu != null) {
                     u += glassDu[i];
                     v += glassDv[i];
@@ -4484,8 +4487,8 @@ public class CustomChunkMesher {
                 float span = axisComponent(quad.position(hi), axis) - axisComponent(quad.position(lo), axis);
                 long pl = quad.packedUV(lo);
                 long ph = quad.packedUV(hi);
-                float gu = (Float.intBitsToFloat((int) (ph >> 32)) - Float.intBitsToFloat((int) (pl >> 32))) / span;
-                float gv = (Float.intBitsToFloat((int) ph) - Float.intBitsToFloat((int) pl)) / span;
+                float gu = (Float.intBitsToFloat((int) ph) - Float.intBitsToFloat((int) pl)) / span;
+                float gv = (Float.intBitsToFloat((int) (ph >> 32)) - Float.intBitsToFloat((int) (pl >> 32))) / span;
                 for (int i = 0; i < 4; i++) {
                     float c = axisComponent(quad.position(i), axis);
                     if (joinPlus && c > 0.9999f) {
