@@ -1,6 +1,6 @@
 // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19.1' // git testing testing
+    id 'net.fabricmc.fabric-loom' version '1.19.7' // git testing testing
     id 'maven-publish'
 }
 
@@ -27,10 +27,10 @@ repositories {
         }
 }
 dependencies {
-    minecraft "com.mojang:minecraft:26.3"
-    implementation "net.fabricmc:fabric-loader:0.19.5"
-    implementation "net.fabricmc.fabric-api:fabric-api:0.163.0+26.3"
-    implementation "maven.modrinth:modmenu:21.0.0"
+    minecraft "com.mojang:minecraft:26.4-rc-1"
+    implementation "net.fabricmc:fabric-loader:0.20.1"
+    implementation "net.fabricmc.fabric-api:fabric-api:0.169.0+26.4"
+    implementation "maven.modrinth:modmenu:22.0.0-alpha.8"
     implementation "org.lwjgl:lwjgl:3.3.3"
     implementation "org.lwjgl:lwjgl-glfw:3.3.3"
     implementation "org.lwjgl:lwjgl:3.3.3:natives-macos"

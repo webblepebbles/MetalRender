@@ -13,6 +13,7 @@ clang++ -O3 -std=c++17 -dynamiclib \
     -framework Metal -framework MetalFX -framework Foundation -framework Cocoa -framework IOKit -framework IOSurface -framework OpenGL -framework QuartzCore -framework CoreVideo \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/darwin" \
     -I"src/main/resources/native" \
+    src/main/resources/native/mr_m4.mm \
     src/main/resources/native/metalrender.mm \
     src/main/resources/native/meshshader.mm \
     src/main/resources/native/metal_backend.mm \

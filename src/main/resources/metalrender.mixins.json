@@ -27,6 +27,8 @@
     "WeatherRenderMixin",
     "CloudRenderMixin",
     "LevelCloudWeatherMixin",
+    "WeatherEffectMixin",
+    "PipelineBuilderMixin",
     "CameraFarPlaneMixin",
     "FogFarMixin",
     "accessor.TextureAtlasAccessor",
