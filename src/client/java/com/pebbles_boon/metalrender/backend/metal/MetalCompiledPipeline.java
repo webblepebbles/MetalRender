@@ -1,5 +1,6 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
@@ -8,12 +9,12 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.PolygonMode;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -70,9 +71,11 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
     private final boolean depthWrite;
     private final Map<Long, Long> states = new HashMap<>();
     private boolean failed;
+    private long lastKey;
+    private long lastState;
     private final SpirvTranslation translation;
 
-    MetalCompiledPipeline(MetalDeviceBackend device, BackendRenderPipeline.CreateInfo create,
+    MetalCompiledPipeline(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
             RenderPipeline info) {
         this.device = device;
         this.info = info;
@@ -84,9 +87,26 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         this.translation = info != null && drawable ? null : SpirvTranslation.create(device, create);
         this.vertexLayout = translation != null ? translation.vertexLayout()
                 : buildVertexLayout(create, format);
+        if (System.getenv("METALRENDER_LAYOUT_LOG") != null && format != null && family != FamilyTable.Family.UNMAPPED) {
+            StringBuilder sb = new StringBuilder();
+            for (VertexFormatElement e : format.getElements()) {
+                sb.append(e.name()).append('@').append(e.offset()).append(':').append(e.format()).append(' ');
+            }
+            StringBuilder ab = new StringBuilder();
+            for (CompiledRenderPipeline.CreateInfo.AttribBinding ba : create.attribBindings()) {
+                ab.append(ba.offset()).append(':').append(ba.format()).append('/').append(ba.bufferSlot()).append(' ');
+            }
+            StringBuilder ub = new StringBuilder();
+            for (CompiledRenderPipeline.CreateInfo.Uniform uu : create.uniforms()) {
+                ub.append(uu.name()).append(':').append(uu.type()).append(' ');
+            }
+            MetalLogger.info("uniforms %s [%s]", create.name(), ub.toString().trim());
+            MetalLogger.info("layout %s family=%s elements=[%s] bindings=[%s] result=%s", create.name(), family,
+                    sb.toString().trim(), ab.toString().trim(), java.util.Arrays.toString(vertexLayout));
+        }
         List<String> uniformList = new ArrayList<>();
         List<String> samplerList = new ArrayList<>();
-        for (BindGroupLayout.UniformDescription u : create.uniforms()) {
+        for (CompiledRenderPipeline.CreateInfo.Uniform u : create.uniforms()) {
             uniformList.add(u.name());
             if (u.type() == UniformType.COMBINED_IMAGE_SAMPLER) {
                 samplerList.add(u.name());
@@ -233,8 +253,13 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
 
     long pipelineState(int colorFormat, int depthFormat) {
         long key = ((long) colorFormat << 32) | (depthFormat & 0xFFFFFFFFL);
+        if (key == lastKey && lastState != 0) {
+            return lastState;
+        }
         Long cached = states.get(key);
         if (cached != null) {
+            lastKey = key;
+            lastState = cached;
             return cached;
         //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
         }
@@ -284,17 +309,17 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         failed = false;
     }
 
-    private static int[] buildVertexLayout(BackendRenderPipeline.CreateInfo create, VertexFormat format) {
+    private static int[] buildVertexLayout(CompiledRenderPipeline.CreateInfo create, VertexFormat format) {
         if (format == null || create.vertexBuffers().isEmpty()) {
             return buildVertexLayout(format);
         }
         List<VertexFormatElement> elements = new ArrayList<>(format.getElements());
-        List<BackendRenderPipeline.CreateInfo.AttribBinding> bindings = new ArrayList<>(create.attribBindings());
-        bindings.sort(java.util.Comparator.comparingInt(BackendRenderPipeline.CreateInfo.AttribBinding::offset));
+        List<CompiledRenderPipeline.CreateInfo.AttribBinding> bindings = new ArrayList<>(create.attribBindings());
+        bindings.sort(java.util.Comparator.comparingInt(CompiledRenderPipeline.CreateInfo.AttribBinding::offset));
         List<Integer> layout = new ArrayList<>();
         layout.add(create.vertexBuffers().get(0).stride());
         int cursor = 0;
-        for (BackendRenderPipeline.CreateInfo.AttribBinding binding : bindings) {
+        for (CompiledRenderPipeline.CreateInfo.AttribBinding binding : bindings) {
             if (binding.bufferSlot() != 0) {
                 continue;
             }
@@ -479,7 +504,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         };
     }
 
-    private static int[] buildConstants(BackendRenderPipeline.CreateInfo create, RenderPipeline info,
+    private static int[] buildConstants(CompiledRenderPipeline.CreateInfo create, RenderPipeline info,
             VertexFormat format) {
         List<Integer> c = new ArrayList<>();
         ShaderDefines defines = info != null ? info.getShaderDefines() : ShaderDefines.EMPTY;
@@ -527,7 +552,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         addBool(c, FC_HAS_LINE_WIDTH, format != null && format.contains("LineWidth"));
         boolean projection = false;
         boolean transforms = false;
-        for (BindGroupLayout.UniformDescription u : create.uniforms()) {
+        for (CompiledRenderPipeline.CreateInfo.Uniform u : create.uniforms()) {
             projection |= "Projection".equals(u.name());
             transforms |= "DynamicTransforms".equals(u.name());
         }

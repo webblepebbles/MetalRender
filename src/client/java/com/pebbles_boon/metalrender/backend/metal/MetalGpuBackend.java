@@ -38,13 +38,13 @@ public final class MetalGpuBackend implements GpuBackend {
     }
 
     @Override
-    public GpuDevice createDevice(GpuDebugOptions debugOptions) throws BackendCreationException {
+    public GpuDevice createDevice(String gameVersion, int dataVersion, GpuDebugOptions debugOptions) throws BackendCreationException {
         try {
             if (MetalRenderConfig.getBool("metalrender.backend.failInit", false)) {
                 throw new BackendCreationException("Metal backend disabled by metalrender.backend.failInit",
                         BackendCreationException.Reason.OTHER);
             }
-            GpuDevice device = new FrontendGpuDevice(new MetalDeviceBackend());
+            GpuDevice device = new FrontendGpuDevice(new MetalDeviceBackend(), debugOptions);
             MetalRenderClient.setBackendMode(true);
             MetalLogger.info("backend ready: Metal (MetalRender)");
             return device;

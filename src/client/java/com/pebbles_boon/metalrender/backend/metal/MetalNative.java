@@ -139,6 +139,7 @@ final class MetalNative {
     static native void nCtxSetTexture(long ctx, long texture, long sampler, int index);
 
     static native void nCtxSetScissor(long ctx, int x, int y, int width, int height);
+    static native void nCtxSetViewport(long ctx, int x, int y, int width, int height);
 
     static native void nCtxDraw(long ctx, int primitive, int start, int count, int instances);
 

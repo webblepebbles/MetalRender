@@ -14,6 +14,7 @@ public final class MetalTextureView extends BaseGpuTextureView {
             throw new IllegalStateException("Metal texture view creation failed for "
                     + texture.getLabel() + ": " + MetalNative.nLastError());
         }
+        texture.addView();
     }
 
     @Override
@@ -28,7 +29,7 @@ public final class MetalTextureView extends BaseGpuTextureView {
 
     @Override
     public boolean isClosed() {
-        return closed || texture().isClosed();
+        return closed;
     }
 
     @Override
@@ -39,6 +40,7 @@ public final class MetalTextureView extends BaseGpuTextureView {
                 MetalNative.nRelease(handle);
                 handle = 0;
             }
+            texture().removeView();
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
@@ -255,7 +256,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     }
 
     @Override
-    public GpuSurfaceBackend createSurface(long windowHandle, java.util.function.BooleanSupplier unused) {
+    public GpuSurfaceBackend createSurface(long windowHandle, java.util.function.BooleanSupplier unused, boolean dxgi) {
         if (surface == null) {
             surface = new MetalSurface(windowHandle, true);
         }
@@ -268,7 +269,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     }
 
     @Override
-    public BackendRenderPipeline.Pending compilePipeline(BackendRenderPipeline.CreateInfo info) {
+    public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo info) {
         FamilyTable.logCoverage();
         return () -> {
             MetalCompiledPipeline pipeline = new MetalCompiledPipeline(this, info, FamilyTable.findOrSynthesize(info));
@@ -353,9 +354,9 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
 
     @Override
     public DeviceInfo getDeviceInfo() {
-        return new DeviceInfo(deviceName, "Apple", "Metal 3", true, "Metal", 1.0f,
+        return new DeviceInfo(deviceName, "Apple", "Metal 4", true, "Metal", 1.0f,
                 new DeviceLimits(16, 256, 16384, Long.MAX_VALUE, 0, 1, 0),
-                new DeviceFeatures(true, false, false, false, false, false, false, false), Set.of(),
+                new DeviceFeatures(false, true, false, false, false, false, false, false, false), Set.of(),
                 new HintsAndWorkarounds(false, false, false, false), DeviceType.INTEGRATED);
     }
 

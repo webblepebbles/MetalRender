@@ -1,5 +1,6 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
+import com.pebbles_boon.metalrender.util.MetalLogger;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
@@ -23,6 +24,9 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
 
     private final MetalCommandEncoderBackend encoder;
     private final MetalDeviceBackend device;
+    private static final boolean SKIP_ANIMATE = System.getenv("METALRENDER_SKIP_ANIMATE") != null;
+    private static final boolean SAMPLER_LOG = System.getenv("METALRENDER_SAMPLER_LOG") != null;
+    private static final java.util.Set<String> DIAG_SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final String label;
     final long colorTexture;
     final int colorLevel;
@@ -41,6 +45,11 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     private MetalBuffer indexBuffer;
     private IndexType indexType = IndexType.INT;
     private boolean scissorEnabled;
+    private boolean viewportSet;
+    private int viewportX;
+    private int viewportY;
+    private int viewportWidth;
+    private int viewportHeight;
     private int scissorX;
     private int scissorY;
     private int scissorWidth;
@@ -142,6 +151,19 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     }
 
     @Override
+    public void nextSubpass() {
+    }
+
+    @Override
+    public void setViewport(int x, int y, int width, int height) {
+        viewportSet = true;
+        viewportX = x;
+        viewportY = y;
+        viewportWidth = width;
+        viewportHeight = height;
+    }
+
+    @Override
     public void pushConstants(java.nio.ByteBuffer data) {
     }
 
@@ -226,6 +248,9 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         if (compiled == null || compiled.drawsNothing() || count <= 0) {
             return;
         }
+        if (SKIP_ANIMATE && label != null && label.startsWith("Animate")) {
+            return;
+        }
         boolean hasFormat = compiled.hasVertexFormat();
         if (hasFormat && (vertexBuffer == null || vertexBuffer.isClosed())) {
             return;
@@ -263,6 +288,13 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         if (encoder.bindScissor(sx, sy, sw, sh)) {
             MetalNative.nCtxSetScissor(ctx, sx, sy, sw, sh);
         }
+        int vx = viewportSet ? viewportX : 0;
+        int vy = viewportSet ? viewportY : 0;
+        int vw = viewportSet ? viewportWidth : -1;
+        int vh = viewportSet ? viewportHeight : -1;
+        if (encoder.bindViewport(vx, vy, vw, vh)) {
+            MetalNative.nCtxSetViewport(ctx, vx, vy, vw, vh);
+        }
         for (Map.Entry<String, GpuBufferSlice> entry : uniforms.entrySet()) {
             String name = entry.getKey();
             GpuBufferSlice slice = entry.getValue();
@@ -286,6 +318,11 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         }
         for (int i = 0; i < samplerNames.size(); i++) {
             Binding binding = samplers.get(samplerNames.get(i));
+            if (SAMPLER_LOG && label != null && DIAG_SEEN.add(label + "|" + samplerNames.get(i))) {
+                MetalLogger.info("bind %s %s -> %s", label, samplerNames.get(i), binding == null ? "NONE"
+                        : binding.view().texture().getWidth(0) + "x" + binding.view().texture().getHeight(0) + " "
+                                + binding.view().texture().getFormat() + " closed=" + binding.view().isClosed());
+            }
             if (binding == null || binding.view().isClosed() || binding.sampler().isClosed()) {
                 continue;
             }

@@ -6,6 +6,8 @@ import com.mojang.renderpearl.backend.common.BaseGpuTexture;
 
 public final class MetalTexture extends BaseGpuTexture {
     private long handle;
+    private boolean closed;
+    private int views;
     private final int pixelFormat;
     private final int textureType;
     private final int layers;
@@ -121,11 +123,34 @@ public final class MetalTexture extends BaseGpuTexture {
 
     @Override
     public boolean isClosed() {
-        return handle == 0;
+        return closed;
+    }
+
+    void addView() {
+        views++;
+    }
+
+    void removeView() {
+        if (views > 0) {
+            views--;
+        }
+        if (closed && views == 0) {
+            release();
+        }
     }
 
     @Override
     public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        if (views == 0) {
+            release();
+        }
+    }
+
+    private void release() {
         if (handle != 0) {
             MetalNative.nRelease(handle);
             handle = 0;
