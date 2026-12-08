@@ -20,8 +20,8 @@ public final class MetalHudOverlay implements HudElement {
     private static final Identifier HUD_ID = Identifier.fromNamespaceAndPath("metalrender", "hud_overlay");
 
     @Override
-    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context,
-            DeltaTracker tickCounter) {
+    public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor context) {
+        DeltaTracker tickCounter = context.deltaTracker();
         if (!MetalRenderClient.isEnabled() ||
                 MetalRenderClient.getWorldRenderer() == null ||
                 !MetalRenderClient.getWorldRenderer().isReady()) {

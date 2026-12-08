@@ -225,6 +225,7 @@ public final class MetalRenderCommands {
             if (wr != null) {
                 wr.getChunkMesher().clearAllMeshes();
             }
+            com.pebbles_boon.metalrender.render.far.FarTerrainManager.get().stop();
             msg(src, "§aMetalRender restarted");
         } catch (Exception e) {
             msg(src, "§cRestart failed: " + e.getMessage());
