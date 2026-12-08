@@ -1,3 +1,4 @@
+#import "mr_m4.h"
 #import <Foundation/NSProcessInfo.h>
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
@@ -449,7 +450,7 @@ static uint64_t megaAlloc(size_t size) {
     pg.capacity = pageSize;
     pg.head = 0;
     pg.liveAllocs = 0;
-    pg.buffer = [g_device newBufferWithLength:pageSize
+    pg.buffer = [g_device mr_newBufferWithLength:pageSize
                                       options:MTLStorageModeShared];
     if (!pg.buffer) {
       g_megaPageFreeSlots.push_back(newIdx);
@@ -464,7 +465,7 @@ static uint64_t megaAlloc(size_t size) {
     pg.head = 0;
     pg.liveAllocs = 0;
     pg.gen = 0;
-    pg.buffer = [g_device newBufferWithLength:pageSize
+    pg.buffer = [g_device mr_newBufferWithLength:pageSize
                                       options:MTLStorageModeShared];
     if (!pg.buffer)
       return 0;
@@ -1222,7 +1223,7 @@ static void ensure_device() {
   if (!g_device) {
     g_device = MTLCreateSystemDefaultDevice();
     if (g_device) {
-      g_queue = [g_device newCommandQueue];
+      g_queue = mr_m4_make_queue(g_device);
       (void)megaPageSizeForSystem();
       dbg("Mega arena ready: pageSize=%zuMB (on-demand, purge-on-empty)\n",
           megaPageSizeForSystem() / (1024 * 1024));
@@ -1843,7 +1844,7 @@ kernel void mfx_preserve_alpha(
         g_fragArgEncoder = [fragIcbFn newArgumentEncoderWithBufferIndex:0];
         if (g_fragArgEncoder) {
           NSUInteger argBufLen = [g_fragArgEncoder encodedLength];
-          g_fragArgBuf = [g_device newBufferWithLength:argBufLen
+          g_fragArgBuf = [g_device mr_newBufferWithLength:argBufLen
                                                options:MTLStorageModeShared];
           g_icbCapable = true;
           dbg("Fragment arg buffer: %zu bytes\n", (size_t)argBufLen);
@@ -1872,7 +1873,7 @@ kernel void mfx_preserve_alpha(
         if (g_fragArgEncoderOpaque) {
           NSUInteger argBufLen = [g_fragArgEncoderOpaque encodedLength];
           g_fragArgBufOpaque =
-              [g_device newBufferWithLength:argBufLen
+              [g_device mr_newBufferWithLength:argBufLen
                                     options:MTLStorageModeShared];
         }
       } else {
@@ -2242,27 +2243,27 @@ kernel void mfx_preserve_alpha(
   }
   for (int i = 0; i < kTripleBufferCount; i++) {
     if (!g_tripleBuffers[i]) {
-      g_tripleBuffers[i] = [g_device newBufferWithLength:512
+      g_tripleBuffers[i] = [g_device mr_newBufferWithLength:512
                                                  options:MTLStorageModeShared];
     }
   }
   if (!g_cullDrawCountBuffer) {
-    g_cullDrawCountBuffer = [g_device newBufferWithLength:sizeof(uint32_t)
+    g_cullDrawCountBuffer = [g_device mr_newBufferWithLength:sizeof(uint32_t)
                                                   options:MTLStorageModeShared];
   }
   if (!g_cullStatsBuffer) {
-    g_cullStatsBuffer = [g_device newBufferWithLength:sizeof(uint32_t) * 8
+    g_cullStatsBuffer = [g_device mr_newBufferWithLength:sizeof(uint32_t) * 8
                                               options:MTLStorageModeShared];
   }
   if (!g_cullDrawArgsBuffer) {
     size_t argsSize =
         g_maxGPUDrawCalls * sizeof(MTLDrawIndexedPrimitivesIndirectArguments);
-    g_cullDrawArgsBuffer = [g_device newBufferWithLength:argsSize
+    g_cullDrawArgsBuffer = [g_device mr_newBufferWithLength:argsSize
                                                  options:MTLStorageModeShared];
   }
   if (!g_visibleIndicesBuffer) {
     g_visibleIndicesBuffer =
-        [g_device newBufferWithLength:g_maxGPUDrawCalls * sizeof(uint32_t)
+        [g_device mr_newBufferWithLength:g_maxGPUDrawCalls * sizeof(uint32_t)
                               options:MTLStorageModeShared];
   }
   if (!g_blockAtlas) {
@@ -2273,7 +2274,7 @@ kernel void mfx_preserve_alpha(
                                  mipmapped:NO];
     fallbackDesc.usage = MTLTextureUsageShaderRead;
     fallbackDesc.storageMode = MTLStorageModeShared;
-    g_blockAtlas = [g_device newTextureWithDescriptor:fallbackDesc];
+    g_blockAtlas = [g_device mr_newTextureWithDescriptor:fallbackDesc];
     uint8_t white[4] = {255, 255, 255, 255};
     [g_blockAtlas replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
                     mipmapLevel:0
@@ -2290,7 +2291,7 @@ kernel void mfx_preserve_alpha(
                                  mipmapped:NO];
     lmDesc.usage = MTLTextureUsageShaderRead;
     lmDesc.storageMode = MTLStorageModeShared;
-    g_lightmapFallback = [g_device newTextureWithDescriptor:lmDesc];
+    g_lightmapFallback = [g_device mr_newTextureWithDescriptor:lmDesc];
     uint8_t gray[4] = {96, 96, 96, 255};
     [g_lightmapFallback replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
                           mipmapLevel:0
@@ -2422,13 +2423,13 @@ static void ensure_offscreen() {
                MTLTextureUsageShaderWrite;
     cd.storageMode = MTLStorageModeShared;
     if (g_tbIOSurface[s]) {
-      g_tbColor[s] = [g_device newTextureWithDescriptor:cd
+      g_tbColor[s] = [g_device mr_newTextureWithDescriptor:cd
                                               iosurface:g_tbIOSurface[s]
                                                   plane:0];
     }
     if (!g_tbColor[s]) {
       cd.storageMode = MTLStorageModeShared;
-      g_tbColor[s] = [g_device newTextureWithDescriptor:cd];
+      g_tbColor[s] = [g_device mr_newTextureWithDescriptor:cd];
     }
     MTLTextureDescriptor *dd = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
@@ -2442,7 +2443,7 @@ static void ensure_offscreen() {
     dd.usage = g_useMemorylessTargets
                    ? MTLTextureUsageRenderTarget
                    : (MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
-    g_tbDepth[s] = [g_device newTextureWithDescriptor:dd];
+    g_tbDepth[s] = [g_device mr_newTextureWithDescriptor:dd];
   }
 #ifdef METALRENDER_HAS_METALFX
 
@@ -2494,7 +2495,7 @@ static void ensure_offscreen() {
                                      mipmapped:NO];
         lrcd.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
         lrcd.storageMode = MTLStorageModePrivate;
-        g_lrColor[s] = [g_device newTextureWithDescriptor:lrcd];
+        g_lrColor[s] = [g_device mr_newTextureWithDescriptor:lrcd];
         MTLTextureDescriptor *lrdd = [MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                          width:lrw
@@ -2502,7 +2503,7 @@ static void ensure_offscreen() {
                                      mipmapped:NO];
         lrdd.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
         lrdd.storageMode = MTLStorageModePrivate;
-        g_lrDepth[s] = [g_device newTextureWithDescriptor:lrdd];
+        g_lrDepth[s] = [g_device mr_newTextureWithDescriptor:lrdd];
         if (useTemporal) {
           MTLTextureDescriptor *mvd = [MTLTextureDescriptor
               texture2DDescriptorWithPixelFormat:MTLPixelFormatRG16Float
@@ -2511,7 +2512,7 @@ static void ensure_offscreen() {
                                        mipmapped:NO];
           mvd.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
           mvd.storageMode = MTLStorageModePrivate;
-          g_motionTexture[s] = [g_device newTextureWithDescriptor:mvd];
+          g_motionTexture[s] = [g_device mr_newTextureWithDescriptor:mvd];
         }
         MTLTextureDescriptor *outd = [MTLTextureDescriptor
             texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
@@ -2520,7 +2521,7 @@ static void ensure_offscreen() {
                                      mipmapped:NO];
         outd.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
         outd.storageMode = MTLStorageModePrivate;
-        g_upscaledColor[s] = [g_device newTextureWithDescriptor:outd];
+        g_upscaledColor[s] = [g_device mr_newTextureWithDescriptor:outd];
       }
       if (useTemporal) {
         MTLFXTemporalScalerDescriptor *scalerDesc =
@@ -2585,7 +2586,7 @@ static void ensure_offscreen() {
   hizDesc.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
   hizDesc.storageMode = MTLStorageModePrivate;
   hizDesc.mipmapLevelCount = g_hizMipCount;
-  g_hizPyramid = [g_device newTextureWithDescriptor:hizDesc];
+  g_hizPyramid = [g_device mr_newTextureWithDescriptor:hizDesc];
   g_hizReady = false;
   dbg("Created Hi-Z pyramid: %dx%d, %d mips\n", hizW, hizH, g_hizMipCount);
 
@@ -2608,7 +2609,7 @@ static void ensure_offscreen() {
 #else
   oitAccumDesc.storageMode = MTLStorageModePrivate;
 #endif
-  g_oitAccumTex = [g_device newTextureWithDescriptor:oitAccumDesc];
+  g_oitAccumTex = [g_device mr_newTextureWithDescriptor:oitAccumDesc];
   MTLTextureDescriptor *oitRevDesc = [MTLTextureDescriptor
       texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
                                    width:(mfxActive() ? lowW : w)height
@@ -2620,7 +2621,7 @@ static void ensure_offscreen() {
 #else
   oitRevDesc.storageMode = MTLStorageModePrivate;
 #endif
-  g_oitRevealTex = [g_device newTextureWithDescriptor:oitRevDesc];
+  g_oitRevealTex = [g_device mr_newTextureWithDescriptor:oitRevDesc];
   dbg("OIT render targets created: %dx%d (accum RGBA16F + revealage R8)\n", w,
       h);
 }
@@ -2899,7 +2900,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MetalBackend_createVertexBuffer(
   jlong cap = env->GetDirectBufferCapacity(data);
   if (!ptr || cap < size)
     return 0;
-  id<MTLBuffer> buf = [g_device newBufferWithLength:(size_t)size
+  id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)size
                                             options:MTLStorageModeShared];
   memcpy([buf contents], ptr, (size_t)size);
   uint64_t h = store_buffer(buf);
@@ -2916,7 +2917,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MetalBackend_createIndexBuffer(
   jlong cap = env->GetDirectBufferCapacity(data);
   if (!ptr || cap < size)
     return 0;
-  id<MTLBuffer> buf = [g_device newBufferWithLength:(size_t)size
+  id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)size
                                             options:MTLStorageModeShared];
   memcpy([buf contents], ptr, (size_t)size);
   uint64_t h = store_buffer(buf);
@@ -2953,7 +2954,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateBufferWithHi
       return (jlong)megaH;
     }
   }
-  id<MTLBuffer> buf = [g_device newBufferWithLength:(size_t)sizeBytes
+  id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)sizeBytes
                                             options:MTLStorageModeShared];
   return (jlong)store_buffer(buf);
 }
@@ -2972,7 +2973,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateBuffer(
       return (jlong)megaH;
     }
   }
-  id<MTLBuffer> buf = [g_device newBufferWithLength:(size_t)sizeBytes
+  id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)sizeBytes
                                             options:MTLStorageModeShared];
   return (jlong)store_buffer(buf);
 }
@@ -3185,7 +3186,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
       g_batchOffsetCap = offsetBufSize * 2;
       if (g_batchOffsetBuf)
         [g_batchOffsetBuf release];
-      g_batchOffsetBuf = [g_device newBufferWithLength:g_batchOffsetCap
+      g_batchOffsetBuf = [g_device mr_newBufferWithLength:g_batchOffsetCap
                                                options:MTLStorageModeShared];
     }
     float *offBuf = (float *)[g_batchOffsetBuf contents];
@@ -3380,7 +3381,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
         if (g_icb[g_renderSlot])
           [g_icb[g_renderSlot] release];
         g_icb[g_renderSlot] = [g_device
-            newIndirectCommandBufferWithDescriptor:desc
+            mr_newIndirectCommandBufferWithDescriptor:desc
                                    maxCommandCount:newSize
                                            options:MTLStorageModeShared];
         [desc release];
@@ -4233,7 +4234,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
         if (g_meshletBuffers[meshletSlot])
           [g_meshletBuffers[meshletSlot] release];
         g_meshletBuffers[meshletSlot] =
-            [g_device newBufferWithLength:meshletBufNeeded * 2
+            [g_device mr_newBufferWithLength:meshletBufNeeded * 2
                                   options:MTLStorageModeShared];
       }
       id<MTLBuffer> meshletBuf = g_meshletBuffers[meshletSlot];
@@ -4386,7 +4387,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
             if (s_waterOffsetBuf[wb])
               [s_waterOffsetBuf[wb] release];
             s_waterOffsetBuf[wb] = [g_device
-                newBufferWithLength:waterOfBufNeeded * 2
+                mr_newBufferWithLength:waterOfBufNeeded * 2
                             options:MTLStorageModeShared |
                                     MTLResourceCPUCacheModeWriteCombined];
           }
@@ -4532,7 +4533,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
         if (g_v18OffsetRing[rb])
           [g_v18OffsetRing[rb] release];
         g_v18OffsetRing[rb] =
-            [g_device newBufferWithLength:newCap
+            [g_device mr_newBufferWithLength:newCap
                                   options:MTLStorageModeShared |
                                           MTLResourceCPUCacheModeWriteCombined];
       }
@@ -4692,7 +4693,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
         if (g_icb[g_renderSlot])
           [g_icb[g_renderSlot] release];
         g_icb[g_renderSlot] = [g_device
-            newIndirectCommandBufferWithDescriptor:desc
+            mr_newIndirectCommandBufferWithDescriptor:desc
                                    maxCommandCount:newSize
                                            options:MTLStorageModeShared];
         [desc release];
@@ -5033,7 +5034,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetCurrentFrameCon
       g_currentCmdBuffer = nil;
     }
     [g_queue release];
-    g_queue = [g_device newCommandQueue];
+    g_queue = mr_m4_make_queue(g_device);
     if (g_frameSemaphore) {
 
       for (int _si = 0; _si < kTripleBufferCount; _si++)
@@ -5652,7 +5653,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateTexture2D(
     desc.mipmapLevelCount = (NSUInteger)mipCount;
     desc.usage = MTLTextureUsageShaderRead;
     desc.storageMode = MTLStorageModeShared;
-    tex = [g_device newTextureWithDescriptor:desc];
+    tex = [g_device mr_newTextureWithDescriptor:desc];
     if (tex) {
       MTLRegion region =
           MTLRegionMake2D(0, 0, (NSUInteger)width, (NSUInteger)height);
@@ -6219,7 +6220,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadSubChunkData
   if (!g_subChunkBuffer || g_subChunkBuffer.length < totalSize) {
     if (g_subChunkBuffer)
       [g_subChunkBuffer release];
-    g_subChunkBuffer = [g_device newBufferWithLength:totalSize
+    g_subChunkBuffer = [g_device mr_newBufferWithLength:totalSize
                                              options:MTLStorageModeShared];
   }
   memcpy([g_subChunkBuffer contents], ptr, totalSize);
@@ -6229,7 +6230,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadSubChunkData
   if (!g_cullDrawArgsBuffer || g_cullDrawArgsBuffer.length < argsSize) {
     if (g_cullDrawArgsBuffer)
       [g_cullDrawArgsBuffer release];
-    g_cullDrawArgsBuffer = [g_device newBufferWithLength:argsSize
+    g_cullDrawArgsBuffer = [g_device mr_newBufferWithLength:argsSize
                                                  options:MTLStorageModeShared];
   }
 }
@@ -6377,7 +6378,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nRunGPUCulling(
   if (g_visibleIndicesBuffer.length < neededSize) {
     [g_visibleIndicesBuffer release];
     g_visibleIndicesBuffer =
-        [g_device newBufferWithLength:neededSize options:MTLStorageModeShared];
+        [g_device mr_newBufferWithLength:neededSize options:MTLStorageModeShared];
   }
 
   int bufIdx = g_currentBufferIndex % kTripleBufferCount;
@@ -6961,7 +6962,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadChunkUniform
   if (!g_chunkUniformsBuffer || g_chunkUniformsBuffer.length < totalSize) {
     if (g_chunkUniformsBuffer)
       [g_chunkUniformsBuffer release];
-    g_chunkUniformsBuffer = [g_device newBufferWithLength:totalSize
+    g_chunkUniformsBuffer = [g_device mr_newBufferWithLength:totalSize
                                                   options:MTLStorageModeShared];
   }
   memcpy([g_chunkUniformsBuffer contents], ptr, totalSize);
@@ -7334,7 +7335,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateIndirectComm
   desc.inheritBuffers = YES;
   desc.maxVertexBufferBindCount = 8;
   id<MTLIndirectCommandBuffer> icb =
-      [g_device newIndirectCommandBufferWithDescriptor:desc
+      [g_device mr_newIndirectCommandBufferWithDescriptor:desc
                                        maxCommandCount:(NSUInteger)maxCommands
                                                options:MTLStorageModeShared];
   [desc release];
@@ -7628,18 +7629,18 @@ static bool mr_arena_alloc_buffers_locked() {
   sectionCap = std::max(sectionCap, 4096u);
   uint32_t unitCap = sectionCap * 12;
   uint64_t arenaStart = std::min<uint64_t>(256ull << 20, g_arenaCapBytes);
-  g_arenaBuf = [g_device newBufferWithLength:(NSUInteger)arenaStart options:MTLResourceStorageModeShared];
-  g_arenaSecBuf = [g_device newBufferWithLength:sectionCap * sizeof(ArenaSectionRecord)
+  g_arenaBuf = [g_device mr_newBufferWithLength:(NSUInteger)arenaStart options:MTLResourceStorageModeShared];
+  g_arenaSecBuf = [g_device mr_newBufferWithLength:sectionCap * sizeof(ArenaSectionRecord)
                                         options:MTLResourceStorageModeShared];
-  g_arenaUnitBuf = [g_device newBufferWithLength:(NSUInteger)unitCap * sizeof(ArenaUnitRecord)
+  g_arenaUnitBuf = [g_device mr_newBufferWithLength:(NSUInteger)unitCap * sizeof(ArenaUnitRecord)
                                          options:MTLResourceStorageModeShared];
   g_arenaListCap = std::min<uint32_t>(unitCap, 174080u);
   for (int i = 0; i < 2; i++) {
-    g_arenaLists[i] = [g_device newBufferWithLength:(NSUInteger)g_arenaListCap * 8 * kArenaLists
+    g_arenaLists[i] = [g_device mr_newBufferWithLength:(NSUInteger)g_arenaListCap * 8 * kArenaLists
                                             options:MTLResourceStorageModeShared];
-    g_arenaArgs[i] = [g_device newBufferWithLength:1024 options:MTLResourceStorageModeShared];
-    g_arenaStats[i] = [g_device newBufferWithLength:32 options:MTLResourceStorageModeShared];
-    g_arenaMeshArgs[i] = [g_device newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
+    g_arenaArgs[i] = [g_device mr_newBufferWithLength:1024 options:MTLResourceStorageModeShared];
+    g_arenaStats[i] = [g_device mr_newBufferWithLength:32 options:MTLResourceStorageModeShared];
+    g_arenaMeshArgs[i] = [g_device mr_newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
   }
   if (!g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaLists[0] || !g_arenaLists[1] || !g_arenaArgs[0] ||
       !g_arenaArgs[1] || !g_arenaStats[0] || !g_arenaStats[1])
@@ -7659,14 +7660,14 @@ static bool mr_arena_grow_arena_locked() {
   if (cur >= limit)
     return false;
   uint64_t next = std::min<uint64_t>(cur * 2, limit);
-  id<MTLBuffer> nb = [g_device newBufferWithLength:(NSUInteger)next options:MTLResourceStorageModeShared];
+  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
   memcpy([nb contents], [g_arenaBuf contents], (size_t)cur);
   mr_arena_retire_object_locked(g_arenaBuf);
   g_arenaBuf = nb;
   if (g_arenaExtBuf) {
-    id<MTLBuffer> ne = [g_device newBufferWithLength:(NSUInteger)(next / 2) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> ne = [g_device mr_newBufferWithLength:(NSUInteger)(next / 2) options:MTLResourceStorageModeShared];
     if (ne) {
       memset([ne contents], 0, (size_t)(next / 2));
       memcpy([ne contents], [g_arenaExtBuf contents], (size_t)(cur / 2));
@@ -7681,7 +7682,7 @@ static bool mr_arena_grow_arena_locked() {
 static bool mr_arena_grow_units_locked() {
   uint32_t cur = g_arenaUnits.capacity;
   uint32_t next = cur * 2;
-  id<MTLBuffer> nb = [g_device newBufferWithLength:(NSUInteger)next * sizeof(ArenaUnitRecord)
+  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaUnitRecord)
                                            options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
@@ -7695,7 +7696,7 @@ static bool mr_arena_grow_units_locked() {
 static bool mr_arena_grow_sections_locked() {
   uint32_t cur = g_arenaSlotCap;
   uint32_t next = cur * 2;
-  id<MTLBuffer> nb = [g_device newBufferWithLength:(NSUInteger)next * sizeof(ArenaSectionRecord)
+  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaSectionRecord)
                                            options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
@@ -7840,7 +7841,7 @@ static bool mr_arena_ensure_pipelines() {
       for (int k = 0; k < 6; k++)
         idx[q * 6 + k] = (uint16_t)(q * 4 + corner[k]);
     }
-    g_arenaQuadIdx = [g_device newBufferWithBytes:idx length:sizeof(idx) options:MTLResourceStorageModeShared];
+    g_arenaQuadIdx = [g_device mr_newBufferWithBytes:idx length:sizeof(idx) options:MTLResourceStorageModeShared];
   }
   id<MTLFunction> vs = [g_shaderLibrary newFunctionWithName:@"terrain_vs"];
   id<MTLFunction> fs = [g_shaderLibrary newFunctionWithName:@"fragment_arena_cutout"];
@@ -7946,7 +7947,7 @@ static bool mr_arena_ensure_pipelines() {
                                                                                 mipmapped:NO];
     fbd.usage = MTLTextureUsageShaderRead;
     fbd.storageMode = MTLStorageModePrivate;
-    g_arenaHizFallback = [g_device newTextureWithDescriptor:fbd];
+    g_arenaHizFallback = [g_device mr_newTextureWithDescriptor:fbd];
   }
   if (@available(macOS 13.0, *)) {
     if ([g_device supportsFamily:MTLGPUFamilyApple7] || [g_device supportsFamily:MTLGPUFamilyMac2]) {
@@ -8019,7 +8020,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaConfigure(
     if (!mr_arena_alloc_buffers_locked())
       return JNI_FALSE;
     if (!g_arenaSprites) {
-      g_arenaSprites = [g_device newBufferWithLength:4096 options:MTLResourceStorageModeShared];
+      g_arenaSprites = [g_device mr_newBufferWithLength:4096 options:MTLResourceStorageModeShared];
       memset([g_arenaSprites contents], 0, 4096);
     }
     g_arenaReady = true;
@@ -8040,7 +8041,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaSetSprites(
   void *bytes = data ? env->GetDirectBufferAddress(data) : nullptr;
   if (!bytes || count <= 0 || !g_device)
     return;
-  id<MTLBuffer> nb = [g_device newBufferWithBytes:bytes
+  id<MTLBuffer> nb = [g_device mr_newBufferWithBytes:bytes
                                            length:(NSUInteger)count * 8
                                           options:MTLResourceStorageModeShared];
   std::lock_guard<std::mutex> lock(g_arenaMutex);
@@ -8148,7 +8149,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublishExt(
   if (it == g_arenaSecs.end())
     return JNI_FALSE;
   if (!g_arenaExtBuf) {
-    g_arenaExtBuf = [g_device newBufferWithLength:(NSUInteger)(g_arenaBuf.length / 2)
+    g_arenaExtBuf = [g_device mr_newBufferWithLength:(NSUInteger)(g_arenaBuf.length / 2)
                                           options:MTLResourceStorageModeShared];
     if (!g_arenaExtBuf)
       return JNI_FALSE;
@@ -8318,7 +8319,7 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
     d.mipmapLevelCount = mips;
     d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
     d.storageMode = MTLStorageModePrivate;
-    g_arenaHizTex = [g_device newTextureWithDescriptor:d];
+    g_arenaHizTex = [g_device mr_newTextureWithDescriptor:d];
     if (!g_arenaHizTex)
       return;
     g_arenaHizTex.label = @"metalrender terrain hi-z";
@@ -8487,7 +8488,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     size_t snapBytes = (size_t)std::max<uint32_t>(g_arenaSlotHigh, 1u) * sizeof(ArenaSectionRecord);
     if (!g_arenaSecSnap[slot] || g_arenaSecSnap[slot].length < snapBytes) {
       [g_arenaSecSnap[slot] release];
-      g_arenaSecSnap[slot] = [g_device newBufferWithLength:snapBytes + snapBytes / 2
+      g_arenaSecSnap[slot] = [g_device mr_newBufferWithLength:snapBytes + snapBytes / 2
                                                    options:MTLResourceStorageModeShared |
                                                            MTLResourceCPUCacheModeWriteCombined];
     }
@@ -8988,12 +8989,12 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
     NSUInteger listBytes = (NSUInteger)kArenaLists * cap * 8;
     if (!g_shadowLists || g_shadowLists.length < listBytes) {
       [g_shadowLists release];
-      g_shadowLists = [g_device newBufferWithLength:listBytes options:MTLResourceStorageModePrivate];
+      g_shadowLists = [g_device mr_newBufferWithLength:listBytes options:MTLResourceStorageModePrivate];
     }
     if (!g_shadowArgs) {
-      g_shadowArgs = [g_device newBufferWithLength:1024 options:MTLResourceStorageModeShared];
-      g_shadowStats = [g_device newBufferWithLength:256 options:MTLResourceStorageModeShared];
-      g_shadowMeshArgs = [g_device newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
+      g_shadowArgs = [g_device mr_newBufferWithLength:1024 options:MTLResourceStorageModeShared];
+      g_shadowStats = [g_device mr_newBufferWithLength:256 options:MTLResourceStorageModeShared];
+      g_shadowMeshArgs = [g_device mr_newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
     }
     if (!g_shadowLists || !g_shadowArgs || !g_shadowStats || !g_shadowMeshArgs)
       return 0;

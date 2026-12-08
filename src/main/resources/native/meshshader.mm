@@ -1,3 +1,4 @@
+#import "mr_m4.h"
 #include <Metal/Metal.h>
 #include <algorithm>
 #include <cmath>
@@ -314,7 +315,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_uploadMeshletBu
   if ((size_t)cap < totalSize)
     return;
   if (!g_subChunkBuffer || g_subChunkBuffer.length < totalSize) {
-    g_subChunkBuffer = [g_device newBufferWithLength:totalSize
+    g_subChunkBuffer = [g_device mr_newBufferWithLength:totalSize
                                              options:MTLStorageModeShared];
   }
   memcpy([g_subChunkBuffer contents], ptr, totalSize);
@@ -401,7 +402,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_uploadClusterVi
     if (g_clusterVisibilityBuffer)
       [g_clusterVisibilityBuffer release];
     g_clusterVisibilityBuffer =
-        [g_device newBufferWithLength:(NSUInteger)len
+        [g_device mr_newBufferWithLength:(NSUInteger)len
                               options:MTLStorageModeShared];
   }
   jbyte *bytes = env->GetByteArrayElements(data, nullptr);
@@ -480,9 +481,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_createTransluce
   int cap = std::max(capacity, 64);
   size_t idxSize = (size_t)cap * sizeof(uint32_t);
   size_t keySize = (size_t)cap * sizeof(float);
-  id<MTLBuffer> idxBuf = [g_device newBufferWithLength:idxSize
+  id<MTLBuffer> idxBuf = [g_device mr_newBufferWithLength:idxSize
                                                options:MTLStorageModeShared];
-  id<MTLBuffer> keyBuf = [g_device newBufferWithLength:keySize
+  id<MTLBuffer> keyBuf = [g_device mr_newBufferWithLength:keySize
                                                options:MTLStorageModeShared];
   if (!idxBuf || !keyBuf) {
     if (idxBuf)
@@ -566,10 +567,10 @@ extern "C" int metalrenderSortTranslucency(const float *keys,
         g_sortSSBOs.erase(existing);
       }
       id<MTLBuffer> indexBuffer = [g_device
-          newBufferWithLength:(NSUInteger)capacity * sizeof(uint32_t)
+          mr_newBufferWithLength:(NSUInteger)capacity * sizeof(uint32_t)
                       options:MTLStorageModeShared];
       id<MTLBuffer> keyBuffer = [g_device
-          newBufferWithLength:(NSUInteger)capacity * sizeof(float)
+          mr_newBufferWithLength:(NSUInteger)capacity * sizeof(float)
                       options:MTLStorageModeShared];
       if (!indexBuffer || !keyBuffer) {
         if (indexBuffer)
@@ -660,7 +661,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_createHiZPyrami
   desc.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
   desc.storageMode = MTLStorageModePrivate;
   desc.mipmapLevelCount = mipCount;
-  id<MTLTexture> tex = [g_device newTextureWithDescriptor:desc];
+  id<MTLTexture> tex = [g_device mr_newTextureWithDescriptor:desc];
   if (!tex)
     return 0;
   std::lock_guard<std::mutex> lock(g_hiZMutex);

@@ -1,3 +1,4 @@
+#import "mr_m4.h"
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -245,6 +246,7 @@ static double mr_timebase_ns_per_tick() {
 
 static void mr_setup_timestamps(MRContext *ctx) {
   ctx->timestampsEnabled = false;
+  return;
   const char *flag = getenv("METALRENDER_GPUTIMES");
   if (flag && flag[0] == '0')
     return;
@@ -418,7 +420,7 @@ extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nDeviceCreate)(JNIEnv *env, jclas
       g_backendLastError = "MTLCreateSystemDefaultDevice returned nil";
       return nullptr;
     }
-    id<MTLCommandQueue> queue = [device newCommandQueueWithMaxCommandBufferCount:64];
+    id<MTLCommandQueue> queue = mr_m4_make_queue(device);
     if (!queue) {
       [device release];
       g_backendLastError = "newCommandQueue returned nil";
@@ -516,6 +518,7 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(JNIEnv *, jclass, jlon
     view.wantsLayer = YES;
     CAMetalLayer *layer = [[CAMetalLayer alloc] init];
     layer.device = g_device;
+    mr_m4_attach_layer(layer);
     layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
     layer.framebufferOnly = YES;
     layer.maximumDrawableCount = 3;
@@ -634,7 +637,7 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nBufferCreate)(JNIEnv *, jclass, jlong
   MTLResourceOptions options = MTLResourceStorageModeShared;
   if (writeCombined)
     options |= MTLResourceCPUCacheModeWriteCombined;
-  id<MTLBuffer> buffer = [d newBufferWithLength:(NSUInteger)(size > 0 ? size : 4) options:options];
+  id<MTLBuffer> buffer = [d mr_newBufferWithLength:(NSUInteger)(size > 0 ? size : 4) options:options];
   if (!buffer)
     g_backendLastError = "newBufferWithLength failed";
   return (jlong)(uintptr_t)buffer;
@@ -681,7 +684,7 @@ static jlong mr_texture_create(jlong device, jint type, jint format, jint width,
     desc.mipmapLevelCount = (NSUInteger)(mipLevels > 0 ? mipLevels : 1);
     desc.usage = (MTLTextureUsage)usage;
     desc.storageMode = (MTLStorageMode)storage;
-    id<MTLTexture> tex = [d newTextureWithDescriptor:desc];
+    id<MTLTexture> tex = [d mr_newTextureWithDescriptor:desc];
     [desc release];
     if (!tex)
       g_backendLastError = "newTextureWithDescriptor failed";
@@ -740,7 +743,7 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreate)(JNIEnv *, jclass, jlon
     desc.maxAnisotropy = (NSUInteger)(maxAnisotropy < 1 ? 1 : maxAnisotropy);
     desc.lodMinClamp = 0.0f;
     desc.lodMaxClamp = lodMax;
-    id<MTLSamplerState> s = [d newSamplerStateWithDescriptor:desc];
+    id<MTLSamplerState> s = [d mr_newSamplerStateWithDescriptor:desc];
     [desc release];
     return (jlong)(uintptr_t)s;
   }
@@ -766,7 +769,7 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreateEx)(JNIEnv *, jclass, jl
     if (compareFunction >= 0)
       desc.compareFunction = (MTLCompareFunction)compareFunction;
     desc.borderColor = (MTLSamplerBorderColor)borderColor;
-    id<MTLSamplerState> s = [d newSamplerStateWithDescriptor:desc];
+    id<MTLSamplerState> s = [d mr_newSamplerStateWithDescriptor:desc];
     [desc release];
     if (!s)
       g_backendLastError = "newSamplerStateWithDescriptor failed";
@@ -1677,6 +1680,21 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetScissor)(JNIEnv *, jclass, jlong
   [ctx->render setScissorRect:rect];
 }
 
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetViewport)(JNIEnv *, jclass, jlong handle, jint x, jint y, jint w,
+                                                          jint h) {
+  MRContext *ctx = (MRContext *)(uintptr_t)handle;
+  if (!ctx->render)
+    return;
+  if (w < 0 || h < 0) {
+    w = ctx->targetWidth;
+    h = ctx->targetHeight;
+    x = 0;
+    y = 0;
+  }
+  MTLViewport vp = {(double)x, (double)y, (double)MAX(w, 1), (double)MAX(h, 1), 0.0, 1.0};
+  [ctx->render setViewport:vp];
+}
+
 extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDraw)(JNIEnv *, jclass, jlong handle, jint primitive, jint start,
                                                    jint count, jint instances) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
@@ -1925,6 +1943,7 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxPresent)(JNIEnv *, jclass, jlon
     bool wantSync = g_vsyncOn.load() || g_pacedAllowed.load();
     if (layer.displaySyncEnabled != (wantSync ? YES : NO))
       layer.displaySyncEnabled = wantSync ? YES : NO;
+    mr_m4_attach_layer(layer);
     id<CAMetalDrawable> drawable = nil;
     bool prefetched = g_pacedAllowed.load() && !g_vsyncOn.load();
     if (prefetched) {
