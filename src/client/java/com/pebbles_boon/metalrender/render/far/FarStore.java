@@ -202,7 +202,7 @@ public final class FarStore {
             diskIndex.put(rk, new HashSet<>(merged.keySet()));
         }
         Path path = regionPath(rk);
-        Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+        Path tmp = path.resolveSibling(path.getFileName() + "." + Long.toHexString(System.nanoTime()) + ".tmp");
         try (OutputStream fos = Files.newOutputStream(tmp);
                 DeflaterOutputStream dos = new DeflaterOutputStream(new BufferedOutputStream(fos),
                         new Deflater(Deflater.BEST_SPEED), 65536);
@@ -216,6 +216,10 @@ public final class FarStore {
             }
         } catch (IOException e) {
             MetalLogger.warn("far store write failed: %s", e.toString());
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+            }
             return;
         }
         try {
@@ -228,6 +232,10 @@ public final class FarStore {
             }
         } catch (IOException e) {
             MetalLogger.warn("far store move failed: %s", e.toString());
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+            }
         }
     }
 
