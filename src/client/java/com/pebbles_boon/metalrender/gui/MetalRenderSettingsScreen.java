@@ -63,7 +63,8 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
                     .withFragmentShader(source.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
                     .withShaderDefine(name.equals("glass") ? "METALRENDER_GLASS" : "METALRENDER_GLASS_BLUR")
                     .withPrimitiveTopology(source.getPrimitiveTopology())
-                    .withColorTargetState(source.getColorTargetStates().get(0))
+                    .withColorTargetState(name.equals("glass") ? source.getColorTargetStates().get(0)
+                            : new com.mojang.renderpearl.api.pipeline.ColorTargetState(java.util.Optional.empty(), com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_ALL))
                     .withDepthStencilState(java.util.Optional.ofNullable(source.getDepthStencilState())).withCull(false);
             if (!source.getVertexFormatBindings().isEmpty())
                 builder.withVertexBinding(0, source.getVertexFormatBinding(0));
@@ -619,7 +620,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     private int glassTintRgb() {
         String t = config.glassTint == null ? "NONE" : config.glassTint;
         if (t.equalsIgnoreCase("NONE"))
-            return 0x0E131C;
+            return 0x5A6B80;
         UiTheme th = UiTheme.fromString(t);
         int accent = th == UiTheme.CUSTOM ? UiTheme.parseHex(customHexAccent, th.accent) : th.accent;
         int r = (accent >> 16 & 0xFF) * 3 / 4, g = (accent >> 8 & 0xFF) * 3 / 4, b = (accent & 0xFF) * 3 / 4;
@@ -643,7 +644,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
                 drawRoundedOutline(ctx, px, py, pw, ph, 0x48FFFFFF, pr);
             }
             if (blur > 0.0f && !glassBackdrop.draw(ctx, px, py, pw, ph, pr, blur) && blur >= 1.0f) {
-                fillRounded(ctx, px, py, pw, ph, C_PANEL, pr);
+                fillRounded(ctx, px, py, pw, ph, 0x5A8CA0B8, pr);
                 drawRoundedOutline(ctx, px, py, pw, ph, 0x48FFFFFF, pr);
             }
             int tint = Math.round(Math.max(0.0f, op - 0.30f) / 0.70f * 0x98);
