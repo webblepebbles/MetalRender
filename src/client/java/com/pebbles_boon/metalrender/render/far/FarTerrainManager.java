@@ -30,7 +30,7 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class FarTerrainManager {
     private static final FarTerrainManager INSTANCE = new FarTerrainManager();
     private static final int MAX_INFLIGHT_PER_THREAD = 8;
-    private static final double[] LADDER = { 0.0, 0.25, 0.75, 2.0, 4.0 };
+    private static final double[] LADDER = { 0.0, 0.35, 1.0, 2.0, 4.0, 8.0, 16.0 };
     private static final double ZOOM_CAP = 3072.0;
     private static final double ZOOM_CAP_FULL = 16384.0;
     private static final long ZOOM_HOLD_MS = 3000L;
@@ -69,6 +69,7 @@ public final class FarTerrainManager {
     private volatile int generation;
     private ThreadPoolExecutor pool;
     private volatile FarStore store;
+    private volatile Thread closing;
     private final java.util.concurrent.atomic.AtomicBoolean flushing = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.ExecutorService flusher = java.util.concurrent.Executors
             .newSingleThreadExecutor(r -> {
@@ -145,6 +146,9 @@ public final class FarTerrainManager {
     private int pixelVotes;
     private boolean zoomedView;
     private volatile double zoomK = 2.0;
+    private static final long NO_TARGET = Long.MIN_VALUE;
+    private volatile long zoomTarget = NO_TARGET;
+    private long lastSelTarget = NO_TARGET;
     private volatile double zoomCap = ZOOM_CAP_FULL;
     private float basePixelScale = 700.0f;
     private int fogShrinkFrames;
@@ -372,6 +376,14 @@ public final class FarTerrainManager {
                 }
                 nativeReady = true;
             }
+            Thread pendingClose = closing;
+            if (pendingClose != null) {
+                try {
+                    pendingClose.join(10000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             NativeBridge.nFarClear();
             FarSeedSource sd = null;
             try {
@@ -408,7 +420,14 @@ public final class FarTerrainManager {
         IntegratedServer server = mc.getSingleplayerServer();
         if (server != null) {
             try {
-                world = "sp_" + server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+                Path root = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+                world = "sp_" + root.getFileName();
+                try {
+                    long created = java.nio.file.Files.readAttributes(root,
+                            java.nio.file.attribute.BasicFileAttributes.class).creationTime().toMillis();
+                    world += "_" + Long.toHexString(created);
+                } catch (java.io.IOException ignored) {
+                }
             } catch (RuntimeException ignored) {
             }
         } else if (mc.getCurrentServer() != null) {
@@ -450,6 +469,7 @@ public final class FarTerrainManager {
                 }
             }, "metalrender-far-close");
             closer.setDaemon(false);
+            closing = closer;
             closer.start();
         }
         if (nativeReady) {
@@ -741,13 +761,19 @@ public final class FarTerrainManager {
                 swapDirty = true;
             }
         }
+        if (!zoomedView) {
+            zoomTarget = NO_TARGET;
+        } else if (frame % 4 == 0) {
+            zoomTarget = findTarget(mc, camX, camY, camZ);
+        }
         double dx = camX - lastSelX;
         double dz = camZ - lastSelZ;
         boolean zoomed = lastPixelScale > 0.0f && pixelScale != lastPixelScale;
+        boolean retarget = zoomTarget != lastSelTarget;
         boolean turned = viewX * lastViewX
                 + viewZ * lastViewZ < (zoomedView ? Math.max(0.85f, viewCos + (1.0f - viewCos) * 0.6f) : 0.85f);
         boolean selectDue = Double.isNaN(lastSelX) || rd != lastSelRd || zoomed
-                || ((dx * dx + dz * dz > 32 * 32 || turned || ((int) Math.floor(camX) >> 4) != lastSelChunkX
+                || ((dx * dx + dz * dz > 32 * 32 || turned || retarget || ((int) Math.floor(camX) >> 4) != lastSelChunkX
                         || ((int) Math.floor(camZ) >> 4) != lastSelChunkZ) && System.nanoTime() - lastSelectNs >= 80_000_000L)
                 || frame % 600 == 0;
         if (selectDue) {
@@ -759,6 +785,7 @@ public final class FarTerrainManager {
             lastPixelScale = pixelScale;
             lastViewX = viewX;
             lastViewZ = viewZ;
+            lastSelTarget = zoomTarget;
             select(camX, camZ, rd);
             lastSelX = camX;
             lastSelZ = camZ;
@@ -1084,6 +1111,9 @@ public final class FarTerrainManager {
         double mx = FarKeys.originX(key) + sz * 0.5 - cx;
         double mz = FarKeys.originZ(key) + sz * 0.5 - cz;
         double ml = Math.sqrt(mx * mx + mz * mz);
+        if (zoomedView && (inTarget(key) || (FarKeys.level(key) < FarKeys.MAX_LEVEL && inTarget(FarKeys.parent(key))))) {
+            return 0.0f;
+        }
         if (zoomedView && FarKeys.level(key) <= 1 && inSpot(key, cx, cz)) {
             return (float) (d * 0.0005);
         }
@@ -1106,6 +1136,74 @@ public final class FarTerrainManager {
             return true;
         }
         return aimed(mx, mz, ml, sz);
+    }
+
+    private boolean inTarget(long key) {
+        long t = zoomTarget;
+        if (t == NO_TARGET) {
+            return false;
+        }
+        int bx0 = ((int) (t >> 32) - 1) << 4;
+        int bz0 = ((int) t - 1) << 4;
+        int x0 = FarKeys.originX(key);
+        int z0 = FarKeys.originZ(key);
+        int s = FarKeys.size(FarKeys.level(key));
+        return x0 < bx0 + 48 && x0 + s > bx0 && z0 < bz0 + 48 && z0 + s > bz0;
+    }
+
+    private long findTarget(Minecraft mc, double camX, double camY, double camZ) {
+        FarStore s = store;
+        var ent = mc.getCameraEntity();
+        if (s == null || ent == null) {
+            return NO_TARGET;
+        }
+        var look = ent.getViewVector(1.0f);
+        double prev = 0.0;
+        double t = 2.0;
+        double limit = Math.max(64.0, farRadius);
+        while (t < limit) {
+            double x = camX + look.x * t;
+            double z = camZ + look.z * t;
+            if (camY + look.y * t <= surfaceAt(s, (int) Math.floor(x), (int) Math.floor(z))) {
+                double lo = prev;
+                double hi = t;
+                for (int i = 0; i < 8; i++) {
+                    double m = (lo + hi) * 0.5;
+                    if (camY + look.y * m <= surfaceAt(s, (int) Math.floor(camX + look.x * m),
+                            (int) Math.floor(camZ + look.z * m))) {
+                        hi = m;
+                    } else {
+                        lo = m;
+                    }
+                }
+                int hx = (int) Math.floor(camX + look.x * hi) >> 4;
+                int hz = (int) Math.floor(camZ + look.z * hi) >> 4;
+                return ((long) hx << 32) | (hz & 0xFFFFFFFFL);
+            }
+            prev = t;
+            t += Math.max(2.0, t * 0.005);
+        }
+        return NO_TARGET;
+    }
+
+    private int surfaceAt(FarStore s, int x, int z) {
+        for (int lv = 0; lv <= FarKeys.MAX_LEVEL; lv++) {
+            FarTileData td = s.peek(FarKeys.containing(lv, x, z));
+            if (td == null) {
+                continue;
+            }
+            int idx = ((z - FarKeys.originZ(td.key)) >> lv) * FarTileData.N + ((x - FarKeys.originX(td.key)) >> lv);
+            if (td.kind(idx) == FarTileData.MISSING) {
+                continue;
+            }
+            int[] col = td.column(idx);
+            int top = Integer.MIN_VALUE;
+            for (int k = 0; k + 2 < col.length; k += 3) {
+                top = Math.max(top, FarTileData.y0(col[k]) + FarTileData.len(col[k]));
+            }
+            return top == Integer.MIN_VALUE ? Integer.MIN_VALUE : top * FarKeys.vunit(lv) + minY;
+        }
+        return Integer.MIN_VALUE;
     }
 
     private boolean inSpot(long key, double cx, double cz) {
@@ -1205,7 +1303,7 @@ public final class FarTerrainManager {
             return;
         }
         int lv = FarKeys.level(key);
-        if (lv > 4) {
+        if (lv > 0 && zoomedView && inTarget(key)) {
             for (int i = 0; i < 4; i++) {
                 visit(FarKeys.child(key, i), cx, cz, r, out);
             }
@@ -1506,6 +1604,17 @@ public final class FarTerrainManager {
         long nextKey = 0;
         float nextPri = Float.MAX_VALUE;
         boolean hasNext = false;
+        if (zoomedView && zoomTarget != NO_TARGET) {
+            for (int i = 0; i < desiredOrder.size(); i++) {
+                long key = desiredOrder.getLong(i);
+                if (priority(key, cx, cz) != 0.0f) {
+                    break;
+                }
+                if (!live.contains(key) && !built.contains(key) && !inflight.contains(key) && !uploaded.contains(key)) {
+                    submitBuild(key, 0.0);
+                }
+            }
+        }
         while (inflight.size() < cap) {
             while (!hasNext && requestCursor < desiredOrder.size() && scanned < 1024) {
                 long key = desiredOrder.getLong(requestCursor++);
