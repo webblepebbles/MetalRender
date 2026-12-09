@@ -20,7 +20,6 @@ final class MetalRenderSettings {
     final MetalRenderConfig config;
     private int pendingTargetFps;
     private int pendingMaxMemMb;
-    private boolean pendingDeepDebugNextRun;
 
     private final int initialBiomeDetail;
     private int initialLeafCulling;
@@ -40,7 +39,6 @@ final class MetalRenderSettings {
         config = Objects.requireNonNullElseGet(MetalRenderClient.getConfig(), MetalRenderConfig::load);
         pendingTargetFps = config.targetFrameRate;
         pendingMaxMemMb = config.maxMemoryMB;
-        pendingDeepDebugNextRun = MetalRenderConfig.isOneRunDeepDebugRequested();
 
         initialBiomeDetail = config.biomeTransitionDetail;
         initialLeafCulling = config.leafCullingMode;
@@ -60,7 +58,6 @@ final class MetalRenderSettings {
     void save(boolean renderDistanceChanged) {
         config.targetFrameRate = pendingTargetFps;
         config.maxMemoryMB = pendingMaxMemMb;
-        MetalRenderConfig.setOneRunDeepDebugRequested(pendingDeepDebugNextRun);
         config.save();
 
         boolean metalFlip = config.enableMetalRendering != initialMetalOn;
@@ -115,12 +112,7 @@ final class MetalRenderSettings {
     void addRenderer(Controls controls) {
         controls.section("Renderer");
         controls.toggle("Metal Rendering", () -> config.enableMetalRendering, v -> config.enableMetalRendering = v);
-        if (MetalRenderConfig.isDeepDebugActive()) {
-            controls.info("Deep Debug Status", "this one this run");
-        } else {
-            controls.toggle("Deep Debug Next Run", () -> pendingDeepDebugNextRun, v -> pendingDeepDebugNextRun = v);
-            controls.info("Deep Debug Status", () -> pendingDeepDebugNextRun ? "ok for next launch" : "Off");
-        }
+        controls.toggle("Deep Debug", MetalRenderConfig::isDeepDebugActive, MetalRenderConfig::setDeepDebugActive);
         controls.section("Hardware");
         controls.info("GPU", MetalHardwareChecker.getDeviceName());
         controls.info("Metal", MetalRenderClient.isMetalAvailable() ? "Supported" : "Not Available");

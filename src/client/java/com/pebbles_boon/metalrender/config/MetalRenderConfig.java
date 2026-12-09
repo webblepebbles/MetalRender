@@ -358,6 +358,10 @@ public final class MetalRenderConfig {
         return deepDebugActive;
     }
 
+    public static void setDeepDebugActive(boolean enabled) {
+        deepDebugActive = enabled;
+    }
+
     public static boolean isOneRunDeepDebugRequested() {
         try {
             return java.nio.file.Files.exists(deepDebugFlagFile());
