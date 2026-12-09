@@ -27,6 +27,9 @@ public final class SpirvTranslation {
     public record ReflectedBinding(String name, int set, int binding, int kind, int slot) {
     }
 
+    record Snapshot(ByteBuffer vertex, ByteBuffer fragment) {
+    }
+
     public record ShaderPackResult(String msl, int[] bindingTable, List<ReflectedBinding> reflection) {
     }
 
@@ -77,9 +80,26 @@ public final class SpirvTranslation {
         this.textureSlots = textureSlots;
     }
 
-    static SpirvTranslation create(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create) {
+    static Snapshot snapshot(CompiledRenderPipeline.CreateInfo create) {
+        ByteBuffer vertex = null;
+        ByteBuffer fragment = null;
+        for (SpvModule module : create.shaders()) {
+            if (module == null) {
+                continue;
+            }
+            if (module.type() == ShaderType.VERTEX) {
+                vertex = direct(module.spv());
+            } else if (module.type() == ShaderType.FRAGMENT) {
+                fragment = direct(module.spv());
+            }
+        }
+        return new Snapshot(vertex, fragment);
+    }
+
+    static SpirvTranslation create(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
+            Snapshot snapshot) {
         try {
-            return translate(device, create);
+            return translate(device, create, snapshot);
         } catch (Exception | LinkageError e) {
             MetalLogger.warn("spirv translation of %s failed: %s", create.name(), e);
             return null;
@@ -87,7 +107,7 @@ public final class SpirvTranslation {
     }
 
     private static SpirvTranslation translate(MetalDeviceBackend device,
-            CompiledRenderPipeline.CreateInfo create) throws Exception {
+            CompiledRenderPipeline.CreateInfo create, Snapshot snapshot) throws Exception {
         SpvModule vertex = null;
         SpvModule fragment = null;
         for (SpvModule module : create.shaders()) {
@@ -102,6 +122,12 @@ public final class SpirvTranslation {
         }
         if (vertex == null || fragment == null) {
             MetalLogger.warn("pipeline %s has no vertex and fragment spirv", create.name());
+            return null;
+        }
+        ByteBuffer vertexSpv = snapshot.vertex();
+        ByteBuffer fragmentSpv = snapshot.fragment();
+        if (vertexSpv == null || fragmentSpv == null || !validSpirv(vertexSpv) || !validSpirv(fragmentSpv)) {
+            MetalLogger.warn("pipeline %s has no valid spirv snapshot", create.name());
             return null;
         }
         Map<String, SpvModule.Reflection.Descriptor> vertexDescriptors = descriptors(vertex);
@@ -123,15 +149,15 @@ public final class SpirvTranslation {
             addBinding(fragmentTable, fragmentDescriptors.get(name), kind, slot);
         }
 
-        long vertexLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), direct(vertex.spv()),
-                length(vertex.spv()), true, toArray(vertexTable));
+        long vertexLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), vertexSpv,
+                vertexSpv.remaining(), true, toArray(vertexTable));
         if (vertexLibrary == 0) {
             MetalLogger.warn("pipeline %s vertex translation failed: %s", create.name(),
                     MetalNative.nLastError());
             return null;
         }
-        long fragmentLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), direct(fragment.spv()),
-                length(fragment.spv()), false, toArray(fragmentTable));
+        long fragmentLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), fragmentSpv,
+                fragmentSpv.remaining(), false, toArray(fragmentTable));
         if (fragmentLibrary == 0) {
             MetalLogger.warn("pipeline %s fragment translation failed: %s", create.name(),
                     MetalNative.nLastError());
@@ -248,20 +274,31 @@ public final class SpirvTranslation {
         return layout.size() == 1 ? null : toArray(layout);
     }
 
-    private static int length(ByteBuffer spv) {
-        ByteBuffer source = spv.duplicate();
-        if (!source.hasRemaining()) {
-            source.clear();
-        }
-        return source.remaining();
+    private static boolean validSpirv(ByteBuffer spv) {
+        return spv.remaining() >= 20 && spv.getInt(spv.position()) == 0x07230203;
     }
 
     private static ByteBuffer direct(ByteBuffer spv) {
-        ByteBuffer source = spv.duplicate();
+        ByteBuffer source = spv.duplicate().order(ByteOrder.nativeOrder());
         if (!source.hasRemaining()) {
             source.clear();
         }
-        ByteBuffer copy = ByteBuffer.allocateDirect(source.remaining()).order(ByteOrder.nativeOrder());
+        int words = source.remaining() / 4;
+        int base = source.position();
+        int valid = 0;
+        if (words >= 5) {
+            valid = 5;
+            while (valid < words) {
+                int count = source.getInt(base + valid * 4) >>> 16;
+                if (count == 0 || valid + count > words) {
+                    break;
+                }
+                valid += count;
+            }
+        }
+        int bytes = valid > 0 ? valid * 4 : source.remaining();
+        source.limit(base + bytes);
+        ByteBuffer copy = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
         copy.put(source);
         copy.flip();
         return copy;

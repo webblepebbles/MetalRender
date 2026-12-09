@@ -76,7 +76,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
     private final SpirvTranslation translation;
 
     MetalCompiledPipeline(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
-            RenderPipeline info) {
+            RenderPipeline info, SpirvTranslation.Snapshot snapshot) {
         this.device = device;
         this.info = info;
         this.name = create.name();
@@ -84,7 +84,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         this.drawable = info != null && FamilyTable.drawable(info, family);
         List<VertexFormat> bindings = info != null ? info.getVertexFormatBindings() : List.of();
         VertexFormat format = !bindings.isEmpty() ? bindings.get(0) : null;
-        this.translation = info != null && drawable ? null : SpirvTranslation.create(device, create);
+        this.translation = info != null && drawable ? null : SpirvTranslation.create(device, create, snapshot);
         this.vertexLayout = translation != null ? translation.vertexLayout()
                 : buildVertexLayout(create, format);
         if (System.getenv("METALRENDER_LAYOUT_LOG") != null && format != null && family != FamilyTable.Family.UNMAPPED) {
@@ -272,7 +272,8 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
                     depthFormat, blend, writeMask, topology);
             if (translated == 0) {
                 failed = true;
-                MetalLogger.error("translated pipeline %s failed: %s", name, MetalNative.nLastError());
+                MetalLogger.error("translated pipeline %s failed (color=%d depth=%d): %s", name, colorFormat,
+                        depthFormat, MetalNative.nLastError());
                 return 0;
             }
             states.put(key, translated);

@@ -271,8 +271,10 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     @Override
     public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo info) {
         FamilyTable.logCoverage();
+        SpirvTranslation.Snapshot snapshot = SpirvTranslation.snapshot(info);
         return () -> {
-            MetalCompiledPipeline pipeline = new MetalCompiledPipeline(this, info, FamilyTable.findOrSynthesize(info));
+            MetalCompiledPipeline pipeline = new MetalCompiledPipeline(this, info, FamilyTable.findOrSynthesize(info),
+                    snapshot);
             pipelines.add(pipeline);
             return pipeline;
         };
