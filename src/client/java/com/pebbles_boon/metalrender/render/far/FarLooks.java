@@ -537,8 +537,8 @@ public final class FarLooks {
         float[] vf = new float[4];
         for (int i = 0; i < 4; i++) {
             long packed = q.packedUV(i);
-            float u = Float.intBitsToFloat((int) packed);
-            float v = Float.intBitsToFloat((int) (packed >> 32));
+            float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(packed);
+            float v = net.minecraft.client.model.geom.builders.UVPair.unpackV(packed);
             uf[i] = du != 0 ? (u - sp.getU0()) / du : 0;
             vf[i] = dv != 0 ? (v - sp.getV0()) / dv : 0;
         }

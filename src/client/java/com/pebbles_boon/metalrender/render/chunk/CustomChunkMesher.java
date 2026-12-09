@@ -3232,8 +3232,8 @@ public class CustomChunkMesher {
                         qpy[i] = p.y();
                         qpz[i] = p.z();
                         long packedUV = found.packedUV(i);
-                        qu[i] = Float.intBitsToFloat((int) packedUV);
-                        qv[i] = Float.intBitsToFloat((int) (packedUV >> 32));
+                        qu[i] = net.minecraft.client.model.geom.builders.UVPair.unpackU(packedUV);
+                        qv[i] = net.minecraft.client.model.geom.builders.UVPair.unpackV(packedUV);
                     }
                     float plane;
                     switch (dir) {
@@ -4384,8 +4384,8 @@ public class CustomChunkMesher {
                     y += face.getStepY() * GRASS_OVERLAY_OFFSET;
                     z += face.getStepZ() * GRASS_OVERLAY_OFFSET;
                 }
-                float u = Float.intBitsToFloat((int) packedUV);
-                float v = Float.intBitsToFloat((int) (packedUV >> 32));
+                float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(packedUV);
+                float v = net.minecraft.client.model.geom.builders.UVPair.unpackV(packedUV);
                 if (glassDu != null) {
                     u += glassDu[i];
                     v += glassDv[i];
@@ -4496,8 +4496,8 @@ public class CustomChunkMesher {
                 float span = axisComponent(quad.position(hi), axis) - axisComponent(quad.position(lo), axis);
                 long pl = quad.packedUV(lo);
                 long ph = quad.packedUV(hi);
-                float gu = (Float.intBitsToFloat((int) ph) - Float.intBitsToFloat((int) pl)) / span;
-                float gv = (Float.intBitsToFloat((int) (ph >> 32)) - Float.intBitsToFloat((int) (pl >> 32))) / span;
+                float gu = (net.minecraft.client.model.geom.builders.UVPair.unpackU(ph) - net.minecraft.client.model.geom.builders.UVPair.unpackU(pl)) / span;
+                float gv = (net.minecraft.client.model.geom.builders.UVPair.unpackV(ph) - net.minecraft.client.model.geom.builders.UVPair.unpackV(pl)) / span;
                 for (int i = 0; i < 4; i++) {
                     float c = axisComponent(quad.position(i), axis);
                     if (joinPlus && c > 0.9999f) {

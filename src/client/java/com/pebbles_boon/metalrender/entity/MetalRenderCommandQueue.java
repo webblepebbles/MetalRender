@@ -866,8 +866,8 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             } catch (Exception ignored) {
                 return;
             }
-            float u = Float.intBitsToFloat((int) packed);
-            float v = Float.intBitsToFloat((int) (packed >> 32));
+            float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(packed);
+            float v = net.minecraft.client.model.geom.builders.UVPair.unpackV(packed);
             Vector3f p = new Vector3f(pos.x(), pos.y(), pos.z());
             try {
                 matrices.last().pose().transformPosition(p);

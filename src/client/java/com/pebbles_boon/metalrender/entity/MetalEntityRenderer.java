@@ -847,8 +847,8 @@ public class MetalEntityRenderer {
             } catch (Exception ignored) {
                 return;
             }
-            float u = Float.intBitsToFloat((int) packed);
-            float v = Float.intBitsToFloat((int) (packed >> 32));
+            float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(packed);
+            float v = net.minecraft.client.model.geom.builders.UVPair.unpackV(packed);
             metalVertexConsumer.vertex(ox + pos.x(), oy + pos.y(), oz + pos.z(),
                     color, u, v, 0, light, nx, ny, nz);
         }
