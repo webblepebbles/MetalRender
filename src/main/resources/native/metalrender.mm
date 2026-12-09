@@ -8785,19 +8785,24 @@ static void mr_arena_encode_water(id<MTLRenderCommandEncoder> enc) {
     [enc setVertexBuffer:g_arenaExtBuf offset:0 atIndex:9];
     [enc setFragmentBuffer:g_arenaExtBuf offset:0 atIndex:9];
   }
-  for (int li = 12; li < kArenaLists; li++) {
-    if (li >= 18 && li < 30)
-      continue;
-    id<MTLRenderPipelineState> waterPso = li < 18 && g_pipelineArenaSlim[2] ? g_pipelineArenaSlim[2] : g_pipelineArenaWater;
-    [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(waterPso)];
-    [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
-    [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
-                     indexType:MTLIndexTypeUInt16
-                   indexBuffer:g_arenaQuadIdx
-             indexBufferOffset:0
-                indirectBuffer:g_arenaArgs[slot]
-          indirectBufferOffset:(NSUInteger)li * 20];
-    g_drawCallCount++;
+  int phases = g_terrainPsoOverride ? 1 : 2;
+  for (int p = 0; p < phases; p++) {
+    uint32_t phase = g_terrainPsoOverride ? 0u : (uint32_t)(p + 1);
+    [enc setFragmentBytes:&phase length:sizeof(phase) atIndex:10];
+    for (int li = 12; li < kArenaLists; li++) {
+      if (li >= 18 && li < 30)
+        continue;
+      id<MTLRenderPipelineState> waterPso = li < 18 && g_pipelineArenaSlim[2] ? g_pipelineArenaSlim[2] : g_pipelineArenaWater;
+      [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(waterPso)];
+      [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
+      [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                       indexType:MTLIndexTypeUInt16
+                     indexBuffer:g_arenaQuadIdx
+               indexBufferOffset:0
+                  indirectBuffer:g_arenaArgs[slot]
+            indirectBufferOffset:(NSUInteger)li * 20];
+      g_drawCallCount++;
+    }
   }
   g_currentPipeline = nil;
 }

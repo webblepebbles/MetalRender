@@ -92,10 +92,13 @@ inline half4 terrain_shade_cutout(half4 texColor, half4 color, half2 lightUV, fl
 }
 
 inline half4 terrain_shade_water(half4 texColor, half4 color, half2 lightUV, float2 fogDist,
-                                 texture2d<half> lightmap, constant FogUniforms& fog) {
+                                 texture2d<half> lightmap, constant FogUniforms& fog, uint phase = 0u) {
     half vertAlpha = color.a;
     bool flagged = vertAlpha > half(0.994h) && vertAlpha < half(0.998h);
     bool water = flagged || vertAlpha < half(0.99h);
+    if ((phase == 1u && !water) || (phase == 2u && water)) {
+        discard_fragment();
+    }
     half alpha;
     if (water) {
         if (texColor.a < half(0.5h)) {

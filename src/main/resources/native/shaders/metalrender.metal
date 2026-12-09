@@ -336,10 +336,11 @@ fragment half4 fragment_arena_water(
     constant FogUniforms& fog [[buffer(6)]],
     constant TerrainFogRecon& recon [[buffer(7)]],
     device const uint* arena [[buffer(5)]],
-    device const uint2* sprites [[buffer(8)]]
+    device const uint2* sprites [[buffer(8)]],
+    constant uint& phase [[buffer(10)]]
 ) {
     half4 tex = sample_terrain_tiled(blockAtlas, kTerrAtlasSamplerAniso, in, arena, sprites);
-    return terrain_shade_water(tex, in.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    return terrain_shade_water(tex, in.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog, phase);
 }
 
 fragment half4 fragment_arena_solid_slim(
@@ -369,10 +370,11 @@ fragment half4 fragment_arena_water_slim(
     texture2d<half> blockAtlas  [[texture(0)]],
     texture2d<half> lightmap    [[texture(1)]],
     constant FogUniforms& fog [[buffer(6)]],
-    constant TerrainFogRecon& recon [[buffer(7)]]
+    constant TerrainFogRecon& recon [[buffer(7)]],
+    constant uint& phase [[buffer(10)]]
 ) {
     half4 tex = blockAtlas.sample(kTerrAtlasSamplerAniso, in.texCoord);
-    return terrain_shade_water(tex, in.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    return terrain_shade_water(tex, in.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog, phase);
 }
 
 struct TerrainFragArgs {
