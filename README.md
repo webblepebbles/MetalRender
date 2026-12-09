@@ -26,12 +26,12 @@ If you experience and bugs or issues please report them in the Issues tab or joi
 
 Please Note, All of these devices have to be on AT LEAST macOS 27
 
-- MacBook Air M1 2020 or later
-- MacBook Pro M1 2020 or Later
-- Mac Studio March 2022 or Later
-- Mac Mini 2020 or later
-- MacBook Neo 2026 or later
-- MacBook PROLED XDR 2026 or later
+- M1 MacBook Air or later
+- M1 MacBook Pro or Later
+- M1 Max/Ultra Mac Studio or Later
+- M1 Mac Mini or later
+- A18 Pro MacBook Neo or later
+- M5 Pro/Max MacBook Pro with PROLED XDR or later
 
 ## Features
 
