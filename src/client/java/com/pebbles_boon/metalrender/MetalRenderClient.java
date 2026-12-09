@@ -63,7 +63,6 @@ public class MetalRenderClient implements ClientModInitializer {
             MetalLogger.info("deep debug on");
         }
         MetalRenderCommands.register();
-        com.pebbles_boon.metalrender.util.AutoShot.register();
         if (!config.enableMetalRendering) {
             MetalLogger.info("metalrender off");
         }
