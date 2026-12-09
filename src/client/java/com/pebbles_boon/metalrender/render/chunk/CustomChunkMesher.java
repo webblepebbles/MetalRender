@@ -2827,7 +2827,7 @@ public class CustomChunkMesher {
             ChunkMeshData mesh = new ChunkMeshData(bufferHandle, quadCount, chunkX, chunkY, chunkZ,
                     context.buildPlayerCX, context.buildPlayerCY, context.buildPlayerCZ,
                     visibilityMask, facingQuadCounts, lodTier,
-                    computeMissingNeighborMask(context.world, chunkX, chunkZ),
+                    builder.missingNeighbors,
                     opaqueFormat);
             mesh.tiered = tiered;
             synchronized (dirtyGeneration) {
@@ -2953,6 +2953,7 @@ public class CustomChunkMesher {
         private boolean[] greedyCovered = null;
         private int greedyMergedQuads = 0;
         private int greedyCoveredFaces = 0;
+        final byte missingNeighbors;
 
         MeshBuilder(GrowableStagingBuffer solidBuffer, GrowableStagingBuffer waterBuffer,
                 BlockStateModelSet blockModels,
@@ -2967,6 +2968,7 @@ public class CustomChunkMesher {
             this.chunkY = chunkY;
             this.chunkZ = chunkZ;
             this.lodTier = lodTier;
+            this.missingNeighbors = computeMissingNeighborMask(context.world, chunkX, chunkZ);
             MetalRenderConfig cfg = MetalRenderClient.getConfig();
             this.fastLeaves = cfg != null && cfg.leafCullingMode == 0;
             this.smoothGlassEnabled = cfg == null || cfg.smoothGlass;
@@ -3936,7 +3938,14 @@ public class CustomChunkMesher {
             for (Direction dir : ALL_DIRECTIONS) {
                 if (dir.getAxis() == Direction.Axis.Y)
                     continue;
-                BlockState neighbor = getPaddedBlockState(lx + dir.getStepX(), ly, lz + dir.getStepZ());
+                int nx = lx + dir.getStepX();
+                int nz = lz + dir.getStepZ();
+                if (isWater && ((nx < 0 && (missingNeighbors & NEIGHBOR_MISSING_MINUS_X) != 0)
+                        || (nx > 15 && (missingNeighbors & NEIGHBOR_MISSING_PLUS_X) != 0)
+                        || (nz < 0 && (missingNeighbors & NEIGHBOR_MISSING_MINUS_Z) != 0)
+                        || (nz > 15 && (missingNeighbors & NEIGHBOR_MISSING_PLUS_Z) != 0)))
+                    continue;
+                BlockState neighbor = getPaddedBlockState(nx, ly, nz);
                 if (!net.minecraft.client.renderer.block.FluidRenderer.shouldRenderFace(fluid, self, dir,
                         neighbor != null ? neighbor.getFluidState()
                                 : net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState()))
