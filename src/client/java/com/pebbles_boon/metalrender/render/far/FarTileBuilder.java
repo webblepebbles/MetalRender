@@ -107,7 +107,7 @@ public final class FarTileBuilder {
                 if (level > 0 && FarLooks.shape(header) == FarLooks.SHAPE_CROSS) {
                     continue;
                 }
-                int rgb = col[k + 2] & 0xFFFFFF;
+                int rgb = quantize(col[k + 2] & 0xFFFFFF, level);
                 int ph = (rgb * 0x9E3779B1) >>> 23;
                 while (palSlot[ph] >= 0 && palKey[ph] != rgb) {
                     ph = (ph + 1) & 511;
@@ -300,6 +300,19 @@ public final class FarTileBuilder {
         int top = (lo & 1023) + ((lo >>> 10) & 1023) + 1;
         int light = ((lo >>> 24) & 15) | (((lo >>> 20) & 15) << 4);
         return (top & 1023) | (((hi >>> 16) & 255) << 10) | (light << 18);
+    }
+
+    private static int quantize(int rgb, int level) {
+        if (level == 0) {
+            return rgb;
+        }
+        int bits = level <= 2 ? 2 : 3;
+        int half = 1 << (bits - 1);
+        int mask = 0xFF & ~((1 << bits) - 1);
+        int r = Math.min(255, ((rgb >> 16) & 255) + half) & mask;
+        int g = Math.min(255, ((rgb >> 8) & 255) + half) & mask;
+        int b = Math.min(255, (rgb & 255) + half) & mask;
+        return (r << 16) | (g << 8) | b;
     }
 
     private static int nearest(int[] palette, int n, int rgb) {
