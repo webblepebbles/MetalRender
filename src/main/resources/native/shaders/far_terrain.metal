@@ -554,7 +554,22 @@ kernel void far_cull(
         ready = simd_sum(ready);
         bool whole = ix0 == cx0 && iz0 == cz0 && ix1 == cx0 + cn - 1 && iz1 == cz0 + cn - 1;
         if (whole && ready == n) {
-            return;
+            bool inner = cx0 > p.nearBox.x && iz0 > p.nearBox.y && cx0 + cn <= p.nearBox.z && cz0 + cn <= p.nearBox.w;
+            uint edge = 0u;
+            if (inner) {
+                uint ring = uint(cn + 1) * 4u;
+                for (uint i = lane; i < ring; i += 32u) {
+                    uint side = i / uint(cn + 1);
+                    int t = int(i % uint(cn + 1));
+                    int cx = side == 0u ? cx0 - 1 + t : side == 1u ? cx0 + cn : side == 2u ? cx0 + cn - t : cx0 - 1;
+                    int cz = side == 0u ? cz0 - 1 : side == 1u ? cz0 - 1 + t : side == 2u ? cz0 + cn : cz0 + cn - t;
+                    edge += mask[uint(cx & 127) + uint(cz & 127) * 128u] == 0u ? 1u : 0u;
+                }
+                edge = simd_sum(edge);
+            }
+            if (inner && edge == 0u) {
+                return;
+            }
         }
         masked = ready > 0u;
     }
@@ -613,6 +628,7 @@ struct FarVOut {
     uint   look [[flat]];
     uint   level [[flat]];
     float2 fade [[flat]];
+    float  pullZ [[center_no_perspective]];
     float3 extNormal [[function_constant(kFarExtOn)]];
     float3 extRel [[function_constant(kFarExtOn)]];
     float3 extMid [[function_constant(kFarExtOn)]];
@@ -645,6 +661,7 @@ vertex FarVOut far_vs(
     out.look = 0u;
     out.level = 0u;
     out.fade = float2(1.0f, 0.0f);
+    out.pullZ = 0.0f;
     if (kFarExtOn) {
         out.extNormal = float3(0.0f, 1.0f, 0.0f);
         out.extRel = float3(0.0f);
@@ -740,15 +757,23 @@ vertex FarVOut far_vs(
         p = float3(xs[kTerrFaceVerts[fv][corner * 3u]], ys[kTerrFaceVerts[fv][corner * 3u + 1u]],
                    zs[kTerrFaceVerts[fv][corner * 3u + 2u]]);
     }
+    bool waterTop = far_cls(header) == 2u && ((header >> 10) & 0x3Fu) == 0x3Fu && ((header >> 23) & 1u) == 0u &&
+                    p.y >= hi.y - 0.001f;
     if (rec.level > 0u && far_cls(header) == 2u) {
         float lift = float(rec.minY) + p.y - float(dp.seaY);
         if (lift > 0.0f && lift < float(1u << min(rec.level, kFarVCap))) {
             p.y -= lift;
         }
     }
+    if (waterTop) {
+        p.y -= 1.0f / 9.0f;
+    }
     int3 origin = int3(rec.ox, rec.minY, rec.oz);
     float3 rel = (float3(origin - dp.camBlock.xyz) + p) - dp.camFrac.xyz;
-    float4 clip = projectionMatrix * (modelViewMatrix * float4(rel, 1.0f));
+    float4 view = modelViewMatrix * float4(rel, 1.0f);
+    float4 clip = projectionMatrix * view;
+    float4 pulled = projectionMatrix * float4(view.xyz * max(0.05f, 1.0f - 0.25f / max(length(view.xyz), 1.0f)), 1.0f);
+    out.pullZ = pulled.z / pulled.w;
     if (dp.reverseZ != 0u) {
         clip.z *= (1.0f - dp.depthPush);
     } else {
@@ -904,6 +929,7 @@ inline half4 far_sample_sprite(texture2d<half> atlas, sampler smp, device const 
 }
 
 struct FarSurface {
+    bool band;
     //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
     half4 tex;
     half4 color;
@@ -911,7 +937,7 @@ struct FarSurface {
 
 inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, device const uint2* sprites,
                               device const uint* looks, device const uchar* mask, bool masked, uint shading,
-                              device const half4* avg, constant int4& nearBox) {
+                              device const half4* avg, constant int4& nearBox, bool blend) {
     if (in.fade.x < 1.0f || in.fade.y > 0.0f) {
         uint2 pp = uint2(in.position.xy) & 3u;
         float b = (float(kFarBayer[pp.y * 4u + pp.x]) + 0.5f) / 16.0f;
@@ -933,14 +959,36 @@ inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, de
         default: cellF = floor(p - float3(0.0f, 0.0f, 0.0f)); stRaw = float2(p.x, p.y); break;
     }
     int3 cell = int3(cellF) + in.origin;
+    uint vshift = min(in.level, kFarVCap);
+    float hs = float(1u << in.level);
+    stRaw /= face <= 1u ? float2(hs) : float2(hs, float(1u << vshift));
     float2 gx = dfdx(stRaw);
     float2 gy = dfdy(stRaw);
+    bool band = false;
     if (masked) {
         int cx = cell.x >> 4;
         int cz = cell.z >> 4;
         if (cx >= nearBox.x && cx <= nearBox.z && cz >= nearBox.y && cz <= nearBox.w &&
             mask[uint(cx & 127) + uint(cz & 127) * 128u] != 0u) {
-            discard_fragment();
+            int lx = cell.x & 15;
+            int lz = cell.z & 15;
+            int d = 99;
+            if (blend) {
+                int nx = lx < 8 ? cx - 1 : cx + 1;
+                int nz = lz < 8 ? cz - 1 : cz + 1;
+                if (nx < nearBox.x || nx > nearBox.z || mask[uint(nx & 127) + uint(cz & 127) * 128u] == 0u) {
+                    d = min(d, lx < 8 ? lx : 15 - lx);
+                }
+                if (nz < nearBox.y || nz > nearBox.w || mask[uint(cx & 127) + uint(nz & 127) * 128u] == 0u) {
+                    d = min(d, lz < 8 ? lz : 15 - lz);
+                }
+            }
+            uint2 pp = uint2(in.position.xy) & 3u;
+            float b = (float(kFarBayer[pp.y * 4u + pp.x]) + 0.5f) / 16.0f;
+            if (d >= 6 || b >= 1.0f - (float(d) + 0.5f) / 6.0f) {
+                discard_fragment();
+            }
+            band = true;
         }
     }
     float2 st = clamp(fract(stRaw), float2(0.0005f), float2(0.9995f));
@@ -951,7 +999,7 @@ inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, de
     uint fslot = face <= 5u ? face : 1u;
     float foot = max(max(abs(gx.x), abs(gx.y)), max(abs(gy.x), abs(gy.y)));
     float variantFoot = in.level >= 3u ? 0.5f : 1.0f;
-    uint v = (nvar <= 1u || foot > variantFoot) ? 0u : far_pick_variant(cell, weights, nvar);
+    uint v = (nvar <= 1u || foot > variantFoot) ? 0u : far_pick_variant(int3(cell.x >> in.level, cell.y >> vshift, cell.z >> in.level), weights, nvar);
     uint entry = lk[2u + fslot * 4u + v];
     uint sprite = entry & 0x1FFFu;
     uint code = (entry >> 13) & 7u;
@@ -960,6 +1008,7 @@ inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, de
     bool baseTint = ((header >> (10u + fslot)) & 1u) != 0u;
     bool ovTint = ((header >> (16u + fslot)) & 1u) != 0u;
     FarSurface out;
+    out.band = band;
     half4 base = half4(1.0h);
     bool leaf = ((header >> 22) & 1u) != 0u;
     bool fastLeaf = leaf && (shading & 64u) != 0u;
@@ -986,7 +1035,12 @@ inline FarSurface far_surface(FarVOut in, texture2d<half> atlas, sampler smp, de
 
 constant bool kFarMasked [[function_constant(0)]];
 
-fragment half4 far_fs_solid(
+struct FarFragOut {
+    half4 color [[color(0)]];
+    float depth [[depth(any), function_constant(kFarMasked)]];
+};
+
+fragment FarFragOut far_fs_solid(
     FarVOut in [[stage_in]],
     texture2d<half> blockAtlas [[texture(0)]],
     texture2d<half> lightmap [[texture(1)]],
@@ -999,11 +1053,16 @@ fragment half4 far_fs_solid(
     device const half4* avg [[buffer(12)]],
     constant int4& nearBox [[buffer(13)]]
 ) {
-    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSampler, sprites, looks, mask, kFarMasked, shading, avg, nearBox);
-    return terrain_shade_solid(s.tex, s.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSampler, sprites, looks, mask, kFarMasked, shading, avg, nearBox, true);
+    FarFragOut o;
+    o.color = terrain_shade_solid(s.tex, s.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    if (kFarMasked) {
+        o.depth = s.band ? saturate(in.pullZ) : in.position.z;
+    }
+    return o;
 }
 
-fragment half4 far_fs_cutout(
+fragment FarFragOut far_fs_cutout(
     FarVOut in [[stage_in]],
     texture2d<half> blockAtlas [[texture(0)]],
     texture2d<half> lightmap [[texture(1)]],
@@ -1016,8 +1075,13 @@ fragment half4 far_fs_cutout(
     device const half4* avg [[buffer(12)]],
     constant int4& nearBox [[buffer(13)]]
 ) {
-    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSampler, sprites, looks, mask, kFarMasked, shading, avg, nearBox);
-    return terrain_shade_cutout(s.tex, s.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSampler, sprites, looks, mask, kFarMasked, shading, avg, nearBox, true);
+    FarFragOut o;
+    o.color = terrain_shade_cutout(s.tex, s.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
+    if (kFarMasked) {
+        o.depth = s.band ? saturate(in.pullZ) : in.position.z;
+    }
+    return o;
 }
 
 fragment half4 far_fs_water(
@@ -1033,6 +1097,6 @@ fragment half4 far_fs_water(
     device const half4* avg [[buffer(12)]],
     constant int4& nearBox [[buffer(13)]]
 ) {
-    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSamplerAniso, sprites, looks, mask, kFarMasked, shading, avg, nearBox);
+    FarSurface s = far_surface(in, blockAtlas, kTerrAtlasSamplerAniso, sprites, looks, mask, kFarMasked, shading, avg, nearBox, false);
     return terrain_shade_water(s.tex, s.color, in.lightUV, terrain_fog_dist(in.position, recon), lightmap, fog);
 }
