@@ -17,11 +17,6 @@ final class MetalSurfaceBackend implements GpuSurfaceBackend {
     }
 
     @Override
-    public boolean isDXGI() {
-        return false;
-    }
-
-    @Override
     public void configure(GpuSurface.Configuration configuration) {
         surface.setVsync(configuration.presentMode() != GpuSurface.PresentMode.IMMEDIATE);
         surface.syncSize();

@@ -19,13 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class FogFarMixin {
     @Inject(method = "setupFog", at = @At("RETURN"), require = 0)
     private void metalrender$extendFog(Camera camera, int renderDistance, DeltaTracker delta, float darken,
-            ClientLevel level, boolean metalrender$flag, CallbackInfoReturnable<FogData> cir) {
+            ClientLevel level, CallbackInfoReturnable<FogData> cir) {
         FarTerrainManager far = FarTerrainManager.get();
         FogData data = cir.getReturnValue();
         if (data == null || !far.active() || camera == null) {
             return;
         }
-        if (camera.getFogType() != FogType.NONE) {
+        if (camera.getFluidInCamera() != FogType.NONE) {
             return;
         }
         if (camera.entity() instanceof LivingEntity living

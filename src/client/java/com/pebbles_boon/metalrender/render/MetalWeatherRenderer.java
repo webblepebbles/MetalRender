@@ -11,7 +11,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.WeatherEffectRenderer;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -373,7 +373,7 @@ public class MetalWeatherRenderer {
                 return 0;
             }
             Identifier id = rain ? RAIN_LOCATION : SNOW_LOCATION;
-            TextureHandle tex = GlTextureAccess.handle(id);
+            AbstractTexture tex = GlTextureAccess.handle(id);
             if (MetalRenderClient.isBackendMode()) {
                 return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
             }

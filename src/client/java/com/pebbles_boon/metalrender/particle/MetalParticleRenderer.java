@@ -21,7 +21,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -570,7 +570,7 @@ public class MetalParticleRenderer {
         if (atlasId == null || mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        TextureHandle tex = GlTextureAccess.handle(atlasId);
+        AbstractTexture tex = GlTextureAccess.handle(atlasId);
         return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
     }
 
@@ -582,7 +582,7 @@ public class MetalParticleRenderer {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null)
                 return 0;
-            TextureHandle tex = GlTextureAccess.handle(atlasId);
+            AbstractTexture tex = GlTextureAccess.handle(atlasId);
             if (tex == null)
                 return 0;
             var gpuTex = GlTextureAccess.gpuTexture(tex);

@@ -7,9 +7,8 @@ import java.io.InputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.renderer.texture.ExternalTextureProvider;
-import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -42,7 +41,7 @@ public class StartupBlockerScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         if (!loggedRender) {
             loggedRender = true;
             MetalLogger.info("startup_blocker: wendew %dx%d", width, height);
@@ -66,7 +65,7 @@ public class StartupBlockerScreen extends Screen {
         int drawX = (width - drawWidth) / 2;
         int drawY = IMAGE_TOP + Math.max(0, (availableHeight - drawHeight) / 2);
 
-        ctx.blit(GuiPipeline.TEXTURED, RUNTIME_IMAGE, drawX, drawY, 0.0f,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, RUNTIME_IMAGE, drawX, drawY, 0.0f,
                 0.0f, drawWidth, drawHeight, runtimeImageWidth,
                 runtimeImageHeight);
     }
@@ -89,8 +88,9 @@ public class StartupBlockerScreen extends Screen {
             NativeImage image = NativeImage.read(stream);
             runtimeImageWidth = image.getWidth();
             runtimeImageHeight = image.getHeight();
-            TextureResources resources = TextureResources.from2dImage(() -> "metalrender_startup_blocker", image);
-            mc.getTextureManager().registerProvider(RUNTIME_IMAGE, new ExternalTextureProvider(resources));
+            DynamicTexture texture = new DynamicTexture(() -> "metalrender_startup_blocker", image);
+            mc.getTextureManager().register(RUNTIME_IMAGE, texture);
+            texture.upload();
             runtimeImageLoaded = true;
             MetalLogger.info("startup_blocker: img weady %dx%d",
                     runtimeImageWidth, runtimeImageHeight);

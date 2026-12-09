@@ -6,7 +6,6 @@ import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import java.util.List;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.TransientMemory;
@@ -340,31 +339,19 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     public RenderPassBackend createRenderPass(RenderPassDescriptor descriptor) {
         MetalTextureView color = null;
         Optional<Vector4fc> clearColor = Optional.empty();
-        RenderPassLayout.Subpass subpass = descriptor.layout().subpass(0);
-        List<RenderPassDescriptor.Attachment> attachments = descriptor.attachments();
-        for (int i = 0; i < subpass.colorAttachments().size(); i++) {
-            int index = subpass.colorAttachments().getByte(i);
-            if (index < 0 || index >= attachments.size()) {
-                continue;
-            }
-            RenderPassDescriptor.Attachment attachment = attachments.get(index);
+        for (RenderPassDescriptor.Attachment<Optional<Vector4fc>> attachment : descriptor.colorAttachments()) {
             if (attachment != null && attachment.textureView() != null) {
                 color = (MetalTextureView) attachment.textureView();
-                clearColor = attachment.clearValue() != null && attachment.clearValue().color() != null
-                        ? Optional.of(attachment.clearValue().color()) : Optional.empty();
+                clearColor = attachment.clearValue() != null ? attachment.clearValue() : Optional.empty();
                 break;
             }
         }
         MetalTextureView depth = null;
         OptionalDouble clearDepth = OptionalDouble.empty();
-        int depthIndex = subpass.depthStencilAttachment();
-        if (depthIndex >= 0 && depthIndex < attachments.size()) {
-            RenderPassDescriptor.Attachment attachment = attachments.get(depthIndex);
-            if (attachment != null && attachment.textureView() != null) {
-                depth = (MetalTextureView) attachment.textureView();
-                clearDepth = attachment.clearValue() != null
-                        ? OptionalDouble.of(attachment.clearValue().depth()) : OptionalDouble.empty();
-            }
+        if (descriptor.depthAttachment() != null && descriptor.depthAttachment().textureView() != null) {
+            depth = (MetalTextureView) descriptor.depthAttachment().textureView();
+            clearDepth = descriptor.depthAttachment().clearValue() != null
+                    ? descriptor.depthAttachment().clearValue() : OptionalDouble.empty();
         }
         String label = descriptor.label() != null ? descriptor.label().get() : null;
         MetalRenderPassBackend pass = new MetalRenderPassBackend(this, device, label, color, depth,
@@ -553,8 +540,15 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     }
 
     @Override
-    public void copyTextureToBuffer(GpuTexture texture, GpuBuffer buffer, long offset, int mipLevel, int x,
-            int y, int width, int height) {
+    public void copyTextureToBuffer(GpuTexture texture, GpuBuffer buffer, long offset, Runnable onDone,
+            int mipLevel) {
+        copyTextureToBuffer(texture, buffer, offset, onDone, mipLevel, 0, 0, texture.getWidth(mipLevel),
+                texture.getHeight(mipLevel));
+    }
+
+    @Override
+    public void copyTextureToBuffer(GpuTexture texture, GpuBuffer buffer, long offset, Runnable onDone,
+            int mipLevel, int x, int y, int width, int height) {
         MetalTexture src = (MetalTexture) texture;
         MetalBuffer dst = (MetalBuffer) buffer;
         int rowBytes = width * texture.getFormat().blockSize();
@@ -563,10 +557,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         MetalNative.nCtxCopyTextureToBuffer(ctx, src.handle(), 0, mipLevel, x, y, width, height,
                 dst.handle(), offset, rowBytes, rowBytes * height);
         dst.lastUseFrame = openSerial;
-    }
-
-    @Override
-    public void clearStencilTexture(GpuTexture texture, byte stencil) {
+        RenderSystem.queueFencedTask(onDone);
     }
 
     @Override

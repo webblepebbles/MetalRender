@@ -4,7 +4,7 @@ import com.pebbles_boon.metalrender.util.MetalLogger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Overlay;
-import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 public class StartupBlockerOverlay extends Overlay {
@@ -35,7 +35,7 @@ public class StartupBlockerOverlay extends Overlay {
     private static boolean loggedRender;
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx) {
+    public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         if (!loggedRender) {
             loggedRender = true;
             MetalLogger.info("startup_blocker: overlay wendew");
@@ -96,17 +96,17 @@ public class StartupBlockerOverlay extends Overlay {
         int footnoteX = (ctx.guiWidth() - footnoteWidth) / 2;
         int footnoteY = bottomTextY + bottomTextHeight + FOOTNOTE_GAP;
 
-        ctx.blit(GuiPipeline.TEXTURED, TEXT.id, textX, textY, 0.0f, 0.0f,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, TEXT.id, textX, textY, 0.0f, 0.0f,
                 textWidth, textHeight, TEXT.width, TEXT.height, TEXT.width,
                 TEXT.height);
-        ctx.blit(GuiPipeline.TEXTURED, IMAGE.id, imageX, imageY, 0.0f, 0.0f,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, IMAGE.id, imageX, imageY, 0.0f, 0.0f,
                 imageWidth, imageHeight, IMAGE.width, IMAGE.height, IMAGE.width,
                 IMAGE.height);
-        ctx.blit(GuiPipeline.TEXTURED, BOTTOM_TEXT.id, bottomTextX,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, BOTTOM_TEXT.id, bottomTextX,
                 bottomTextY, 0.0f, 0.0f, bottomTextWidth, bottomTextHeight,
                 BOTTOM_TEXT.width, BOTTOM_TEXT.height, BOTTOM_TEXT.width,
                 BOTTOM_TEXT.height);
-        ctx.blit(GuiPipeline.TEXTURED, FOOTNOTE.id, footnoteX, footnoteY,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, FOOTNOTE.id, footnoteX, footnoteY,
                 0.0f, 0.0f, footnoteWidth, footnoteHeight, FOOTNOTE.width,
                 FOOTNOTE.height, FOOTNOTE.width, FOOTNOTE.height);
     }

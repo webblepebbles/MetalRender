@@ -66,10 +66,7 @@ public class MetalOptionSlider extends AbstractSliderButton {
     }
 
     @Override
-    public void extractWidgetRenderState(GuiGraphicsExtractor ctx) {
-        int mx = ctx.mouseX();
-        int my = ctx.mouseY();
-        float delta = ctx.partialTicks();
+    public void extractWidgetRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         UiTheme theme = MetalRenderSettingsScreen.getActiveTheme();
         boolean glass = theme == UiTheme.LIQUID_GLASS;

@@ -44,7 +44,7 @@ public class WorldRendererBlitMixin {
     private void metalrender$beginWorldFrame(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
             CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
-            boolean renderEntityOutline,
+            org.joml.Vector4f fogColor, boolean renderEntityOutline, boolean metalrender$flag,
             CallbackInfo ci) {
         metalrender$frameActive = false;
         metalrender$activeRenderer = null;
@@ -165,7 +165,7 @@ public class WorldRendererBlitMixin {
     private void metalrender$notifyHostFrameEnd(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
             CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
-            boolean renderEntityOutline,
+            org.joml.Vector4f fogColor, boolean renderEntityOutline, boolean metalrender$flag,
             CallbackInfo ci) {
         com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi
                 .getShaderHost();
@@ -182,7 +182,7 @@ public class WorldRendererBlitMixin {
     private void metalrender$endWorldFrame(
             GraphicsResourceAllocator allocator, boolean renderBlockOutline,
             CameraRenderState cameraRenderState, GpuBufferSlice fogBuffer,
-            boolean renderEntityOutline,
+            org.joml.Vector4f fogColor, boolean renderEntityOutline, boolean metalrender$flag,
             CallbackInfo ci) {
         if (!metalrender$frameActive) {
             return;

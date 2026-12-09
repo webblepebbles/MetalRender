@@ -24,7 +24,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.BlockBreakingRenderState;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
@@ -489,7 +489,7 @@ public class MetalEntityRenderer {
                 LivingEntityRenderer<?, LivingEntityRenderState, ?> typedRenderer = (LivingEntityRenderer<?, LivingEntityRenderState, ?>) livingRenderer;
                 Identifier textureId = typedRenderer.getTextureLocation(livingState);
                 if (textureId != null) {
-                    TextureHandle mcTexture = GlTextureAccess.handle(
+                    AbstractTexture mcTexture = GlTextureAccess.handle(
                             textureId);
                     if (mcTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(mcTexture)) instanceof GlTextureAccess.Gl glTexture) {
                         captured.glTextureId = glTexture.glId();
@@ -534,7 +534,7 @@ public class MetalEntityRenderer {
         if (mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        TextureHandle texture = GlTextureAccess.handle(textureId);
+        AbstractTexture texture = GlTextureAccess.handle(textureId);
         if (texture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
@@ -651,7 +651,7 @@ public class MetalEntityRenderer {
         if (mc == null || mc.getTextureManager() == null) {
             return null;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
         if (GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas) {
             return atlas.getSprite(spriteId);
         }
@@ -663,7 +663,7 @@ public class MetalEntityRenderer {
         if (mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
         if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
@@ -1027,7 +1027,7 @@ public class MetalEntityRenderer {
 
             Identifier itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
             TextureAtlasSprite sprite = null;
-            TextureHandle itemsTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_ITEMS);
+            AbstractTexture itemsTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_ITEMS);
             if (GlTextureAccess.atlasOf(itemsTexture) instanceof TextureAtlas itemsAtlas) {
                 sprite = itemsAtlas.getSprite(Identifier.fromNamespaceAndPath(
                         itemId.getNamespace(), "item/" + itemId.getPath()));
@@ -1344,7 +1344,7 @@ public class MetalEntityRenderer {
             if (mc == null || mc.getTextureManager() == null) {
                 return 0;
             }
-            TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+            AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
             if (!(atlasTexture != null
                     && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture)
                     || glTexture.glId() != glTextureId) {

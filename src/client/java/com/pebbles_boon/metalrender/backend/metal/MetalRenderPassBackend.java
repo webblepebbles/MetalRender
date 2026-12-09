@@ -150,11 +150,6 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         }
     }
 
-    @Override
-    public void nextSubpass() {
-    }
-
-    @Override
     public void setViewport(int x, int y, int width, int height) {
         viewportSet = true;
         viewportX = x;

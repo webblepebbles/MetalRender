@@ -26,7 +26,7 @@
   ],
   "depends": {
     "fabricloader": "*",
-    "minecraft": ">=26.4-rc.1",
+    "minecraft": "~26.3",
     "fabric-api": "*"
   },
   "suggests": {

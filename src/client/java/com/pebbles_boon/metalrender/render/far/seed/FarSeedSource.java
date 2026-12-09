@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.NoiseBiomeResolver;
+import net.minecraft.world.level.biome.BiomeResolver;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
@@ -80,7 +80,7 @@ public final class FarSeedSource {
     }
     private final DensitySampler density;
     private final DensitySampler surface;
-    private final ThreadLocal<NoiseBiomeResolver> resolvers;
+    private final ThreadLocal<BiomeResolver> resolvers;
 
     private FarSeedSource(RandomState random, NoiseGeneratorSettings settings, BiomeSource biomes, int minY,
             int height, long seed, String settingsName, boolean volumetric) {
@@ -219,7 +219,7 @@ public final class FarSeedSource {
             Holder<NoiseGeneratorSettings> settings = lookup.lookupOrThrow(Registries.NOISE_SETTINGS)
                     .getOrThrow(NoiseGeneratorSettings.OVERWORLD);
             HolderGetter<NormalNoise> noises = lookup.lookupOrThrow(Registries.NOISE);
-            RandomState random = RandomState.createForTesting(noises, seed, settings.value());
+            RandomState random = RandomState.create(noises, seed, settings.value());
             Holder<MultiNoiseBiomeSourceParameterList> preset = lookup
                     .lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                     .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);

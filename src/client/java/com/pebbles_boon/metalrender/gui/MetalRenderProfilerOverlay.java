@@ -21,8 +21,7 @@ public final class MetalRenderProfilerOverlay implements HudElement {
     private static final int OFFSET_Y = 4;
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context) {
-        DeltaTracker tickCounter = context.deltaTracker();
+    public void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
         MetalRenderProfiler profiler = MetalRenderProfiler.getInstance();
         if (!profiler.isVisible()) {
             return;

@@ -1,9 +1,10 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
-import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.pipeline.SpvModule;
+import com.mojang.renderpearl.backend.api.SpvModule;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -80,10 +81,11 @@ public final class SpirvTranslation {
         this.textureSlots = textureSlots;
     }
 
-    static Snapshot snapshot(CompiledRenderPipeline.CreateInfo create) {
+    static Snapshot snapshot(BackendRenderPipeline.CreateInfo create) {
         ByteBuffer vertex = null;
         ByteBuffer fragment = null;
-        for (SpvModule module : create.shaders()) {
+        for (BackendRenderPipeline.CreateInfo.Shader shader : create.shaders()) {
+            SpvModule module = shader == null ? null : shader.module();
             if (module == null) {
                 continue;
             }
@@ -96,7 +98,7 @@ public final class SpirvTranslation {
         return new Snapshot(vertex, fragment);
     }
 
-    static SpirvTranslation create(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
+    static SpirvTranslation create(MetalDeviceBackend device, BackendRenderPipeline.CreateInfo create,
             Snapshot snapshot) {
         try {
             return translate(device, create, snapshot);
@@ -107,10 +109,11 @@ public final class SpirvTranslation {
     }
 
     private static SpirvTranslation translate(MetalDeviceBackend device,
-            CompiledRenderPipeline.CreateInfo create, Snapshot snapshot) throws Exception {
+            BackendRenderPipeline.CreateInfo create, Snapshot snapshot) throws Exception {
         SpvModule vertex = null;
         SpvModule fragment = null;
-        for (SpvModule module : create.shaders()) {
+        for (BackendRenderPipeline.CreateInfo.Shader shader : create.shaders()) {
+            SpvModule module = shader == null ? null : shader.module();
             if (module == null) {
                 continue;
             }
@@ -140,7 +143,7 @@ public final class SpirvTranslation {
         }
         List<Integer> vertexTable = new ArrayList<>();
         List<Integer> fragmentTable = new ArrayList<>();
-        for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+        for (BindGroupLayout.UniformDescription uniform : create.uniforms()) {
             String name = uniform.name();
             boolean texture = uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER;
             int slot = texture ? textureSlots.get(name) : bufferSlots.get(name);
@@ -169,12 +172,12 @@ public final class SpirvTranslation {
                 textureSlots);
     }
 
-    private static boolean assignSlots(CompiledRenderPipeline.CreateInfo create,
+    private static boolean assignSlots(BackendRenderPipeline.CreateInfo create,
             Map<String, Integer> bufferSlots, Map<String, Integer> textureSlots, boolean extendedBindings) {
         int nextFree = 0;
         int maxTextureSlot = extendedBindings ? EXTENDED_MAX_TEXTURE_SLOT : MAX_TEXTURE_SLOT;
         boolean[] usedTextures = new boolean[maxTextureSlot + 1];
-        for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+        for (BindGroupLayout.UniformDescription uniform : create.uniforms()) {
             String name = uniform.name();
             if (uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER) {
                 int known = MetalBindings.textureSlot(name, -1);
@@ -196,7 +199,7 @@ public final class SpirvTranslation {
                 bufferSlots.put(name, texel);
             }
         }
-        for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+        for (BindGroupLayout.UniformDescription uniform : create.uniforms()) {
             String name = uniform.name();
             boolean image = uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER;
             if (image && !textureSlots.containsKey(name)) {
@@ -253,13 +256,13 @@ public final class SpirvTranslation {
         table.add(slot);
     }
 
-    private static int[] vertexLayout(CompiledRenderPipeline.CreateInfo create) {
+    private static int[] vertexLayout(BackendRenderPipeline.CreateInfo create) {
         if (create.vertexBuffers().isEmpty() || create.attribBindings().isEmpty()) {
             return null;
         }
         List<Integer> layout = new ArrayList<>();
         layout.add(create.vertexBuffers().get(0).stride());
-        for (CompiledRenderPipeline.CreateInfo.AttribBinding binding : create.attribBindings()) {
+        for (BackendRenderPipeline.CreateInfo.AttribBinding binding : create.attribBindings()) {
             if (binding.bufferSlot() != 0) {
                 continue;
             }

@@ -1,7 +1,7 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
-import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.RenderPipelines;
 
 public final class FamilyTable {
     public enum Family {
@@ -208,10 +208,9 @@ public final class FamilyTable {
     }
 
     static List<RenderPipeline> staticPipelines() {
-        return RenderPipelines.staticPipelinesToPrecompile()
-                .map(com.mojang.blaze3d.pipeline.PipelineCache.Key::pipeline)
-                .distinct()
-                .toList();
+        List<RenderPipeline> all = new java.util.ArrayList<>(RenderPipelines.requiredPipelines());
+        all.addAll(RenderPipelines.optionalPipelines());
+        return all;
     }
 
     public static synchronized void register(RenderPipeline pipeline) {
@@ -228,7 +227,7 @@ public final class FamilyTable {
     }
 
     static synchronized RenderPipeline findOrSynthesize(
-            CompiledRenderPipeline.CreateInfo info) {
+            BackendRenderPipeline.CreateInfo info) {
         RenderPipeline found = find(info.name());
         boolean glint = info.uniforms().stream().anyMatch(u -> "GlintSampler".equals(u.name()));
         if (glint || (found != null && found.getShaderDefines().flags().contains("GLINT"))) {
@@ -284,7 +283,7 @@ public final class FamilyTable {
 
     private static int textVariant(RenderPipeline pipeline, String path) {
         var flags = pipeline.getShaderDefines().flags();
-        boolean seeThrough = !flags.contains("AFFECTED_BY_FOG_AND_LIGHT");
+        boolean seeThrough = flags.contains("IS_SEE_THROUGH") || flags.contains("IS_GUI");
         if ("core/text_background".equals(path)) {
             return seeThrough ? 14 : 11;
         }

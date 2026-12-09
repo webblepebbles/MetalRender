@@ -7,7 +7,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 
 public final class GlTextureAccess {
@@ -46,15 +46,15 @@ public final class GlTextureAccess {
         }
     }
 
-    public static GpuTexture gpuTexture(TextureHandle handle) {
+    public static GpuTexture gpuTexture(AbstractTexture handle) {
         if (handle == null) {
             return null;
         }
-        GpuTextureView view = handle.textureView();
+        GpuTextureView view = handle.getTextureView();
         return view == null ? null : view.texture();
     }
 
-    public static int glId(TextureHandle handle) {
+    public static int glId(AbstractTexture handle) {
         return glId((Object) gpuTexture(handle));
     }
 
@@ -68,11 +68,11 @@ public final class GlTextureAccess {
         return null;
     }
 
-    public static Gl gl(TextureHandle handle) {
+    public static Gl gl(AbstractTexture handle) {
         return gl((Object) gpuTexture(handle));
     }
 
-    public static TextureAtlas atlasOf(TextureHandle handle) {
+    public static TextureAtlas atlasOf(AbstractTexture handle) {
         if (handle == null) {
             return null;
         }
@@ -82,7 +82,7 @@ public final class GlTextureAccess {
         }
         TextureAtlas[] found = new TextureAtlas[1];
         mc.getAtlasManager().forEach((id, atlas) -> {
-            if (found[0] == null && atlas.getTexture() == handle) {
+            if (found[0] == null && atlas == handle) {
                 found[0] = atlas;
             }
         });
@@ -103,14 +103,14 @@ public final class GlTextureAccess {
         return found[0];
     }
 
-    public static TextureHandle handle(Identifier location) {
+    public static AbstractTexture handle(Identifier location) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return null;
         }
         TextureAtlas atlas = atlas(location);
         if (atlas != null) {
-            return atlas.getTexture();
+            return atlas;
         }
         return mc.getTextureManager() == null ? null : mc.getTextureManager().getTexture(location);
     }

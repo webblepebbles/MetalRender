@@ -9,7 +9,7 @@ import com.pebbles_boon.metalrender.sodium.mixins.accessor.TextureAtlasAccessor;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -91,7 +91,7 @@ public class MetalTextureManager {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null)
                 return;
-            TextureHandle atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
+            AbstractTexture atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
             if (atlasTexture == null) {
                 MetalLogger.info("atlas not weady");
                 blockAtlasLoaded = true;
@@ -208,7 +208,7 @@ public class MetalTextureManager {
     public void updateBlockAtlas() {
         if (MetalRenderClient.isBackendMode()) {
             Minecraft mc = Minecraft.getInstance();
-            TextureHandle atlasTexture = mc != null ? GlTextureAccess.handle(BLOCKS_ATLAS_ID) : null;
+            AbstractTexture atlasTexture = mc != null ? GlTextureAccess.handle(BLOCKS_ATLAS_ID) : null;
             if (atlasTexture != null && GlTextureAccess.gpuTexture(atlasTexture) instanceof MetalTexture metalTex
                     && metalTex.handle() != blockAtlasTexture) {
                 borrowBlockAtlas(metalTex);
@@ -237,7 +237,7 @@ public class MetalTextureManager {
             }
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) return;
-            TextureHandle atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
+            AbstractTexture atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
             if (atlasTexture == null || !(GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTex) || glTex.glId() == 0) return;
             if (ATLAS_RECTS && glTex.texture() != blockAtlasSource) {
                 loadBlockAtlas();

@@ -23,7 +23,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -1735,7 +1735,7 @@ public class CustomChunkMesher {
         if (mc == null || mc.getTextureManager() == null) {
             return null;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
         return GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas ? atlas.getSprite(id) : null;
     }
 
@@ -1744,7 +1744,7 @@ public class CustomChunkMesher {
         if (mc == null || mc.getTextureManager() == null) {
             return null;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
         if (!(GlTextureAccess.atlasOf(atlasTexture) instanceof TextureAtlas atlas)) {
             return null;
         }

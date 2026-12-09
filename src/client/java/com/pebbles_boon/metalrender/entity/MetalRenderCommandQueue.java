@@ -22,7 +22,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -300,7 +300,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             if (mc == null || mc.getTextureManager() == null) {
                 return 0;
             }
-            TextureHandle texture = GlTextureAccess.handle(textureId);
+            AbstractTexture texture = GlTextureAccess.handle(textureId);
             if (texture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
                 return glTexture.glId();
             }
@@ -527,7 +527,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 !(vertexConsumer instanceof MetalVertexConsumer mvc)) {
             return;
         }
-        TextureHandle texture = GlTextureAccess.handle((net.minecraft.resources.Identifier) breakingLocations().get(progress));
+        AbstractTexture texture = GlTextureAccess.handle((net.minecraft.resources.Identifier) breakingLocations().get(progress));
         if (!(GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl gl)) return;
         int start = mvc.getVertexCount();
         for (BlockStateModelPart part : parts) {
@@ -1024,7 +1024,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
         if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
@@ -1036,7 +1036,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (mc == null || mc.getTextureManager() == null) {
             return 0;
         }
-        TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_ITEMS);
+        AbstractTexture atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_ITEMS);
         if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }

@@ -27,10 +27,10 @@ repositories {
         }
 }
 dependencies {
-    minecraft "com.mojang:minecraft:26.4"
-    implementation "net.fabricmc:fabric-loader:0.20.1"
-    implementation "net.fabricmc.fabric-api:fabric-api:0.169.2+26.4"
-    implementation "maven.modrinth:modmenu:22.0.0-rc.1"
+    minecraft "com.mojang:minecraft:26.3"
+    implementation "net.fabricmc:fabric-loader:0.19.5"
+    implementation "net.fabricmc.fabric-api:fabric-api:0.163.0+26.3"
+    implementation "maven.modrinth:modmenu:21.0.0"
     implementation "org.lwjgl:lwjgl:3.3.3"
     implementation "org.lwjgl:lwjgl-glfw:3.3.3"
     implementation "org.lwjgl:lwjgl:3.3.3:natives-macos"

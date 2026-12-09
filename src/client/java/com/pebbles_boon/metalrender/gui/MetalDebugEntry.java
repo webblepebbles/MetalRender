@@ -2,28 +2,25 @@ package com.pebbles_boon.metalrender.gui;
 
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.util.MetalLogger;
+import java.lang.reflect.Field;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.core.registries.BuiltInClientRegistries;
-import net.minecraft.client.core.registries.ClientRegistries;
-import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
-import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 
 public final class MetalDebugEntry implements DebugScreenEntry {
-    private static final DebugGroup DBG_GRP = DebugGroup.Builder.titled("MetalRender").build();
-    private static final ResourceKey<DebugScreenEntry> DBG_ID = ResourceKey.create(
-            ClientRegistries.DEBUG_SCREEN_ENTRY, Identifier.fromNamespaceAndPath("metalrender", "debug"));
+    private static final Identifier DBG_GRP = Identifier.fromNamespaceAndPath("metalrender", "debug_group");
+    private static final Identifier DBG_ID = Identifier.fromNamespaceAndPath("metalrender", "debug");
     private static final String ACTIVE_LINE = "%sMetalRender %s rendering";
     private static final String[] DEATH_TPL = {
             "MetalRender was pricked to death",
@@ -43,8 +40,8 @@ public final class MetalDebugEntry implements DebugScreenEntry {
 
     public static void register() {
         try {
-            Registry.register(BuiltInClientRegistries.DEBUG_SCREEN_ENTRY, DBG_ID, new MetalDebugEntry());
-        } catch (RuntimeException err) {
+            registry().put(DBG_ID, new MetalDebugEntry());
+        } catch (ReflectiveOperationException err) {
             MetalLogger.error("easter egg fail", err);
         }
     }
@@ -100,6 +97,15 @@ public final class MetalDebugEntry implements DebugScreenEntry {
         wasOn = false;
         return "%s%s".formatted(ChatFormatting.RED,
                 DEATH_TPL[deathIx].replace("[PlayerName]", plyr));
+    }
+
+    private static Map<Identifier, DebugScreenEntry> registry()
+            throws ReflectiveOperationException {
+        Field f = DebugScreenEntries.class.getDeclaredField("ENTRIES_BY_ID");
+        f.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<Identifier, DebugScreenEntry> reg = (Map<Identifier, DebugScreenEntry>) f.get(null);
+        return reg;
     }
 
     private static String dispVer() {
