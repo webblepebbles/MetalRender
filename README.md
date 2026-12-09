@@ -297,7 +297,7 @@ Try:
 3. Make sure you have:
    - Minecraft **26.1+**
    - Fabric Loader **0.19.5+**
-   - Fabric API **0.152.1+**
+   - Fabric API **0.152.1.1+**
 
 ---
 

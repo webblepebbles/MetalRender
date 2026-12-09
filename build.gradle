@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.pebbles_boon.metalrender"
-version = "v2.1"
+version = "v2.1.1"
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)

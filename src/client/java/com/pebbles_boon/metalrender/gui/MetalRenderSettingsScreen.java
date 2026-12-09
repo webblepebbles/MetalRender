@@ -690,7 +690,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             maxTitleW = Math.max(40, pw - (tx - px) - 18 - dotsW);
         }
         String title = "MetalRender";
-        String version = "Settings  \u2022  v2.1"; 
+        String version = "Settings  \u2022  v2.1.1"; 
         int titleW = font.width(title);
         int versionW = font.width(version);
         if (titleW + 6 + versionW > maxTitleW) {
