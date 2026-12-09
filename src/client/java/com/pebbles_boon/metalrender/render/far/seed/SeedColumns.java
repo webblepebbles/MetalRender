@@ -134,12 +134,12 @@ public final class SeedColumns {
                     if ((x & 1) == 0 && (z & 1) == 0) {
                         sv = half[hz * 17 + hx];
                     } else if ((z & 1) == 0) {
-                        sv = (half[hz * 17 + hx] + half[hz * 17 + hx + 1] + 1) >> 1;
+                        sv = Math.max(half[hz * 17 + hx], half[hz * 17 + hx + 1]);
                     } else if ((x & 1) == 0) {
-                        sv = (half[hz * 17 + hx] + half[(hz + 1) * 17 + hx] + 1) >> 1;
+                        sv = Math.max(half[hz * 17 + hx], half[(hz + 1) * 17 + hx]);
                     } else {
-                        sv = (half[hz * 17 + hx] + half[hz * 17 + hx + 1] + half[(hz + 1) * 17 + hx]
-                                + half[(hz + 1) * 17 + hx + 1] + 2) >> 2;
+                        sv = Math.max(Math.max(half[hz * 17 + hx], half[hz * 17 + hx + 1]),
+                                Math.max(half[(hz + 1) * 17 + hx], half[(hz + 1) * 17 + hx + 1]));
                     }
                     surface[i] = sv;
                     if (((x | z) & 1) != 0) {
@@ -418,10 +418,10 @@ public final class SeedColumns {
     private static int solve(FarSeedSource src, int x, int z, int level, int hint) {
         int lo = src.minY + 1;
         int hi = src.minY + src.height - 2;
-        int est = Math.max(lo, Math.min(hi, src.surfaceEstimate(x, z)));
         if (level >= 3) {
-            return est;
+            return Math.max(lo, Math.min(hi, src.sharedSurfaceEstimate(x, z)));
         }
+        int est = Math.max(lo, Math.min(hi, src.surfaceEstimate(x, z)));
         int step = Math.max(4, Math.min(16, 1 << level));
         int prec = Math.max(1, (1 << level) >> 1);
         int y = Math.min(hi, est + 8);
@@ -516,7 +516,7 @@ public final class SeedColumns {
     private static void placeTrees(FarSeedSource src, int ox, int oz, int size, int w, int[] surface,
             FarBiomeStyle[] styles, int[] canopyLo, int[] canopyHi, BlockState[] canopyState, int[] trunkLo,
             int[] trunkHi, BlockState[] trunkState, int level) {
-        int reach = 4;
+        int reach = FarTreeTemplates.REACH;
         int minGrid = Integer.MAX_VALUE;
         for (FarBiomeStyle s : styles) {
             if (s.treeGrid > 0) {
@@ -560,6 +560,35 @@ public final class SeedColumns {
                     FarBiomeStyle.Species sp = style.species[(int) ((h >>> 48) & 0xFF) % style.species.length];
                     int th = sp.minHeight() + (int) ((h >>> 4) & 0xF) % (sp.maxHeight() - sp.minHeight() + 1);
                     int base = surface[ci];
+                    int[] tpl = FarTreeTemplates.pick(sp, h);
+                    if (tpl != null) {
+                        for (int e : tpl) {
+                            int bx = tx + FarTreeTemplates.dx(e);
+                            int bz = tz + FarTreeTemplates.dz(e);
+                            int lx = Math.floorDiv(bx - ox, w);
+                            int lz = Math.floorDiv(bz - oz, w);
+                            if (lx < 0 || lx > 31 || lz < 0 || lz > 31) {
+                                continue;
+                            }
+                            if (w > 1 && (bx != ox + lx * w + (w >> 1) || bz != oz + lz * w + (w >> 1))) {
+                                continue;
+                            }
+                            int i = lz * 32 + lx;
+                            int y = base + 1 + FarTreeTemplates.dy(e);
+                            if (FarTreeTemplates.log(e)) {
+                                if (level == 0) {
+                                    trunkLo[i] = Math.min(trunkLo[i], y);
+                                    trunkHi[i] = Math.max(trunkHi[i], y);
+                                    trunkState[i] = sp.log();
+                                }
+                                continue;
+                            }
+                            canopyLo[i] = Math.min(canopyLo[i], y);
+                            canopyHi[i] = Math.max(canopyHi[i], y);
+                            canopyState[i] = sp.leaves();
+                        }
+                        continue;
+                    }
                     int r = sp.radius();
                     for (int dz = -r - 1; dz <= r + 1; dz++) {
                         for (int dx = -r - 1; dx <= r + 1; dx++) {

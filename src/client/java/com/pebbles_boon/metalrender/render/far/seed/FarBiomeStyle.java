@@ -23,11 +23,11 @@ public final class FarBiomeStyle {
     public static final Species JUNGLE = new Species(st(Blocks.JUNGLE_LOG), st(Blocks.JUNGLE_LEAVES), 7, 14, 3,
             //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
             Canopy.TALL);
-    public static final Species ACACIA = new Species(st(Blocks.ACACIA_LOG), st(Blocks.ACACIA_LEAVES), 5, 7, 3,
+    public static final Species ACACIA = new Species(st(Blocks.ACACIA_LOG), st(Blocks.ACACIA_LEAVES), 6, 9, 3,
             Canopy.FLAT);
     public static final Species DARK_OAK = new Species(st(Blocks.DARK_OAK_LOG), st(Blocks.DARK_OAK_LEAVES), 6, 8, 3,
             Canopy.BLOB);
-    public static final Species CHERRY = new Species(st(Blocks.CHERRY_LOG), st(Blocks.CHERRY_LEAVES), 5, 7, 3,
+    public static final Species CHERRY = new Species(st(Blocks.CHERRY_LOG), st(Blocks.CHERRY_LEAVES), 8, 10, 4,
             Canopy.FLAT);
     public static final Species MANGROVE = new Species(st(Blocks.MANGROVE_LOG), st(Blocks.MANGROVE_LEAVES), 6, 9, 3,
             Canopy.BLOB);

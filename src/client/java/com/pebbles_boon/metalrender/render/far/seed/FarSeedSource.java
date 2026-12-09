@@ -29,7 +29,7 @@ import net.minecraft.world.level.levelgen.densityfunction.op.RangeChoiceFunction
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
 public final class FarSeedSource {
-    public static final int ALGORITHM = 11;
+    public static final int ALGORITHM = 13;
 
     public final RandomState random;
     public final BiomeSource biomes;
@@ -43,23 +43,40 @@ public final class FarSeedSource {
     public final net.minecraft.world.level.block.state.BlockState defaultBlock;
     public volatile FarStructures structures;
     public volatile boolean blend = true;
-    private final it.unimi.dsi.fastutil.longs.Long2IntMap heights = it.unimi.dsi.fastutil.longs.Long2IntMaps
-            .synchronize(new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap());
+    private static final int HEIGHT_GEN_CAP = 1_000_000;
+    private volatile it.unimi.dsi.fastutil.longs.Long2IntMap heights = newHeightMap();
+    private volatile it.unimi.dsi.fastutil.longs.Long2IntMap heightsOld = newHeightMap();
+
+    private static it.unimi.dsi.fastutil.longs.Long2IntMap newHeightMap() {
+        return it.unimi.dsi.fastutil.longs.Long2IntMaps.synchronize(
+                new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap());
+    }
 
     private static long heightKey(int x, int z) {
         return ((long) (x >> 2) << 32) | ((z >> 2) & 0xFFFFFFFFL);
     }
 
     public int cachedHeight(int x, int z) {
-        return heights.getOrDefault(heightKey(x, z), Integer.MIN_VALUE);
+        long key = heightKey(x, z);
+        int v = heights.getOrDefault(key, Integer.MIN_VALUE);
+        if (v != Integer.MIN_VALUE) {
+            return v;
+        }
+        return heightsOld.getOrDefault(key, Integer.MIN_VALUE);
     }
 
     public void cacheHeight(int x, int z, int y) {
-        if (heights.size() > 1_500_000) {
-            heights.clear();
+        var current = heights;
+        if (current.size() >= HEIGHT_GEN_CAP) {
+            synchronized (this) {
+                if (heights == current) {
+                    heightsOld = current;
+                    heights = newHeightMap();
+                }
+            }
+            current = heights;
         }
-        heights.put(heightKey(x, z), y);
-    //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+        current.put(heightKey(x, z), y);
     }
     private final DensitySampler density;
     private final DensitySampler surface;
@@ -95,6 +112,34 @@ public final class FarSeedSource {
 
     public float density(int x, int y, int z) {
         return density.sampleValue(SamplerContext.EMPTY_UNCACHED, x, y, z);
+    }
+
+    private static final int SURFACE_GEN_CAP = 600_000;
+    private volatile it.unimi.dsi.fastutil.longs.Long2IntMap sharedSurface = newHeightMap();
+    private volatile it.unimi.dsi.fastutil.longs.Long2IntMap sharedSurfaceOld = newHeightMap();
+
+    public int sharedSurfaceEstimate(int x, int z) {
+        long key = ((long) x << 32) | (z & 0xFFFFFFFFL);
+        int v = sharedSurface.getOrDefault(key, Integer.MIN_VALUE);
+        if (v == Integer.MIN_VALUE) {
+            v = sharedSurfaceOld.getOrDefault(key, Integer.MIN_VALUE);
+        }
+        if (v != Integer.MIN_VALUE) {
+            return v;
+        }
+        v = surfaceEstimate(x, z);
+        var current = sharedSurface;
+        if (current.size() >= SURFACE_GEN_CAP) {
+            synchronized (this) {
+                if (sharedSurface == current) {
+                    sharedSurfaceOld = current;
+                    sharedSurface = newHeightMap();
+                }
+            }
+            current = sharedSurface;
+        }
+        current.put(key, v);
+        return v;
     }
 
     public int surfaceEstimate(int x, int z) {
