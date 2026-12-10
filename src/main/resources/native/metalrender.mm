@@ -7597,6 +7597,7 @@ static std::vector<uint32_t> g_arenaSlotFree;
 static uint32_t g_arenaSlotHigh = 0;
 static uint32_t g_arenaSlotCap = 0;
 static std::unordered_map<int64_t, ArenaSec> g_arenaSecs;
+static std::atomic<uint32_t> g_arenaLiveSections{0};
 static std::vector<ArenaRetire> g_arenaRetire;
 static uint64_t g_arenaPubCounter = 0;
 static uint64_t g_arenaSetGen = 0;
@@ -8298,7 +8299,8 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
   if (!cmd || !depth || !g_arenaHizEnabled || !g_arenaHizFromDepth || !g_arenaHizDown || !g_device)
     return;
   static const uint32_t kHizMinSections = 1500;
-  if (g_arenaSlotHigh < kHizMinSections && !mr_far_active()) {
+  if (g_arenaLiveSections.load(std::memory_order_relaxed) < kHizMinSections && !mr_far_active()) {
+    g_hizDiag[kHizDiagSkipThreshold].fetch_add(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> hl(g_arenaHizMutex);
     g_arenaHizPending.valid = false;
     g_arenaHizBuilt.valid = false;
@@ -8505,6 +8507,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     std::lock_guard<std::mutex> lock(g_arenaMutex);
     mr_arena_collect_locked();
     mr_arena_evict_locked();
+    g_arenaLiveSections.store((uint32_t)g_arenaSecs.size(), std::memory_order_relaxed);
     int slot = (int)(g_backendFrameInProgress.load(std::memory_order_acquire) & 1u);
     ArenaFrameBufs &fb = g_arenaFrame[slot];
     [fb.arena release];
