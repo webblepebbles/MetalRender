@@ -7468,6 +7468,20 @@ static std::mutex g_arenaHizMutex;
 static ArenaHizSnap g_arenaHizPending = {};
 static ArenaHizSnap g_arenaHizBuilt = {};
 static std::atomic<long long> g_arenaHizCulled{0};
+enum {
+  kHizDiagBuilt = 0,
+  kHizDiagSkipThreshold,
+  kHizDiagSkipStale,
+  kHizDiagSkipDepth,
+  kHizDiagCullOn,
+  kHizDiagCullOffDisabled,
+  kHizDiagCullOffInvalid,
+  kHizDiagCullOffFrame,
+  kHizDiagCullOffMoved,
+  kHizDiagUnitCulled,
+  kHizDiagCount
+};
+static std::atomic<long long> g_hizDiag[kHizDiagCount];
 static std::atomic<long long> g_arenaCullGpuUs{0};
 
 struct ArenaRangeAlloc {
@@ -8211,7 +8225,8 @@ static bool mr_arena_mesh_ready() {
          g_arenaMeshArgs[1];
 }
 
-static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, uint32_t listCap) {
+static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, uint32_t listCap,
+                                     bool diag = false) {
   float vp[16];
   for (int c = 0; c < 4; c++) {
     for (int r = 0; r < 4; r++) {
@@ -8249,8 +8264,17 @@ static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, u
   }
   uint64_t frameNow = g_backendFrameInProgress.load(std::memory_order_acquire);
   double ox = g_camX - built.cam[0], oy = g_camY - built.cam[1], oz = g_camZ - built.cam[2];
-  if (g_arenaHizEnabled && built.valid && g_arenaHizTex && built.frame + 1 == frameNow &&
-      ox * ox + oy * oy + oz * oz < 16.0 * 16.0) {
+  bool hizOn = g_arenaHizEnabled && built.valid && g_arenaHizTex && built.frame + 1 == frameNow &&
+               ox * ox + oy * oy + oz * oz < 16.0 * 16.0;
+  if (diag) {
+    int reason = hizOn                              ? kHizDiagCullOn
+                 : !g_arenaHizEnabled               ? kHizDiagCullOffDisabled
+                 : !built.valid || !g_arenaHizTex   ? kHizDiagCullOffInvalid
+                 : built.frame + 1 != frameNow      ? kHizDiagCullOffFrame
+                                                    : kHizDiagCullOffMoved;
+    g_hizDiag[reason].fetch_add(1, std::memory_order_relaxed);
+  }
+  if (hizOn) {
     for (int c = 0; c < 4; c++)
       for (int r = 0; r < 4; r++) {
         float sum = 0;
@@ -8287,8 +8311,10 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
     g_arenaHizPending.valid = false;
   }
   uint64_t frameNow = g_backendFrameInProgress.load(std::memory_order_acquire);
-  if (!snap.valid || snap.frame != frameNow)
+  if (!snap.valid || snap.frame != frameNow) {
+    g_hizDiag[kHizDiagSkipStale].fetch_add(1, std::memory_order_relaxed);
     return;
+  }
   if (depth.pixelFormat != MTLPixelFormatDepth32Float || depth.textureType != MTLTextureType2D ||
       depth.sampleCount != 1 || (depth.usage & MTLTextureUsageShaderRead) == 0 ||
       depth.storageMode == MTLStorageModeMemoryless) {
@@ -8298,6 +8324,7 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
       dbg("arena: terrain depth not readable (fmt=%d usage=%d), hi-z off\n", (int)depth.pixelFormat,
           (int)depth.usage);
     }
+    g_hizDiag[kHizDiagSkipDepth].fetch_add(1, std::memory_order_relaxed);
     return;
   }
   uint32_t dw = (uint32_t)depth.width, dh = (uint32_t)depth.height;
@@ -8351,6 +8378,7 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
         threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
   }
   [ce endEncoding];
+  g_hizDiag[kHizDiagBuilt].fetch_add(1, std::memory_order_relaxed);
   std::lock_guard<std::mutex> hl(g_arenaHizMutex);
   g_arenaHizBuilt = snap;
 }
@@ -8517,7 +8545,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     fb.valid = true;
     g_arenaDrawSlot = slot;
     ArenaCullFrame frame;
-    mr_arena_fill_cull_frame(frame, g_arenaSlotHigh, g_arenaListCap);
+    mr_arena_fill_cull_frame(frame, g_arenaSlotHigh, g_arenaListCap, true);
     fb.meshPath = mr_arena_mesh_ready();
     memcpy(fb.camBlock, frame.camBlock, sizeof(fb.camBlock));
     memcpy(fb.camFrac, frame.camFrac, sizeof(fb.camFrac));
