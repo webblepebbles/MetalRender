@@ -557,12 +557,20 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 }
 
 - (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder queue:(MRQueue *)queue {
+  return [self initWithEncoder:encoder queue:queue afterStages:MTLStageAll];
+}
+
+- (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder
+                          queue:(MRQueue *)queue
+                    afterStages:(MTLStages)after {
   if ((self = [super init])) {
     _raw = [encoder retain];
     _queue = queue;
     _table = [queue tableFor:kTblCompute];
     _first = true;
-    [_raw barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:MTL4VisibilityOptionDevice];
+    [_raw barrierAfterQueueStages:after
+                     beforeStages:after == MTLStageAll ? MTLStageAll : MTLStageDispatch
+                visibilityOptions:MTL4VisibilityOptionDevice];
     [_raw setArgumentTable:_table];
   }
   return self;
@@ -767,6 +775,13 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
   if (!raw)
     return nil;
   return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc] initWithEncoder:raw queue:_queue] autorelease];
+}
+- (id<MTLComputeCommandEncoder>)computeCommandEncoderAfterStages:(MTLStages)stages {
+  id<MTL4ComputeCommandEncoder> raw = [_cb4 computeCommandEncoder];
+  if (!raw)
+    return nil;
+  return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc] initWithEncoder:raw queue:_queue
+                                                                  afterStages:stages] autorelease];
 }
 - (id<MTLComputeCommandEncoder>)computeCommandEncoderWithDispatchType:(MTLDispatchType)type {
   return [self computeCommandEncoder];

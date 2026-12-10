@@ -39,6 +39,9 @@ MTLGPUAddress mr_m4_ring_bytes(const void *bytes, NSUInteger length);
 
 @interface MRComputeEnc : NSObject <MTLComputeCommandEncoder, MTLBlitCommandEncoder>
 - (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder queue:(MRQueue *)queue;
+- (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder
+                          queue:(MRQueue *)queue
+                    afterStages:(MTLStages)after;
 @property(nonatomic, readonly) id<MTL4ComputeCommandEncoder> raw;
 @end
 
@@ -53,4 +56,5 @@ MTLGPUAddress mr_m4_ring_bytes(const void *bytes, NSUInteger length);
 @property(nonatomic, readonly) NSArray *waits;
 @property(nonatomic) uint64_t doneValue;
 - (void)setTimes:(CFTimeInterval)start end:(CFTimeInterval)end error:(NSError *)error;
+- (id<MTLComputeCommandEncoder>)computeCommandEncoderAfterStages:(MTLStages)stages;
 @end
