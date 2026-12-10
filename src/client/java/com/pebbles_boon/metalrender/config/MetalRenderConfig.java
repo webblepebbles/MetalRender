@@ -44,6 +44,7 @@ public final class MetalRenderConfig {
     public boolean enableProgrammableBlending = false;
     public boolean enableIndirectCommandBuffers = true;
     public boolean enableCameraFacingCulling = true;
+    public boolean hizCulling = true;
     public String uiTheme = "LIQUID_GLASS";
     public float glassOpacity = 0.30f;
     public String glassTint = "NONE";
@@ -148,6 +149,8 @@ public final class MetalRenderConfig {
                     cfg.enableIndirectCommandBuffers = obj.get("enableIndirectCommandBuffers").getAsBoolean();
                 if (obj.has("enableCameraFacingCulling"))
                     cfg.enableCameraFacingCulling = obj.get("enableCameraFacingCulling").getAsBoolean();
+                if (obj.has("hizCulling"))
+                    cfg.hizCulling = obj.get("hizCulling").getAsBoolean();
 
                 if (obj.has("hiddenFluidCulling"))
                     cfg.hiddenFluidCulling = obj.get("hiddenFluidCulling").getAsBoolean();
@@ -347,6 +350,7 @@ public final class MetalRenderConfig {
             obj.addProperty("enableProgrammableBlending", enableProgrammableBlending);
             obj.addProperty("enableIndirectCommandBuffers", enableIndirectCommandBuffers);
             obj.addProperty("enableCameraFacingCulling", enableCameraFacingCulling);
+            obj.addProperty("hizCulling", hizCulling);
             obj.addProperty("hiddenFluidCulling", hiddenFluidCulling);
             obj.addProperty("improvedFluidShaping", improvedFluidShaping);
             obj.addProperty("smoothGlass", smoothGlass);
