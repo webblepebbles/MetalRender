@@ -34,6 +34,46 @@ public final class MetalHardwareChecker {
         }
     }
 
+    public static int appleFamily() {
+        return appleFamilyForDevice(getDeviceName());
+    }
+
+    static int appleFamilyForDevice(String name) {
+        if (name == null) {
+            return 0;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("Apple\\s+([AM])(\\d+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(name);
+        if (!m.find()) {
+            return 0;
+        }
+        boolean mSeries = m.group(1).equalsIgnoreCase("M");
+        int n = Integer.parseInt(m.group(2));
+        if (mSeries) {
+            return switch (n) {
+                case 1 -> 7;
+                case 2 -> 8;
+                case 3, 4 -> 9;
+                default -> n >= 5 ? 10 : 0;
+            };
+        }
+        return switch (n) {
+            case 8 -> 2;
+            case 9, 10 -> 3;
+            case 11 -> 4;
+            case 12 -> 5;
+            case 13 -> 6;
+            case 14 -> 7;
+            case 15, 16 -> 8;
+            case 17, 18 -> 9;
+            default -> n >= 19 ? 10 : 0;
+        };
+    }
+
+    public static boolean supportsAppleFamily(int family) {
+        return appleFamily() >= family;
+    }
+
     public static boolean appleSilicon() {
         String arch = System.getProperty("os.arch", "").toLowerCase();
         return arch.contains("aarch64") || arch.contains("arm64");
