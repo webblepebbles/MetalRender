@@ -2,6 +2,7 @@ package com.pebbles_boon.metalrender.config;
 
 public final class MetalRenderConfig {
     public boolean enableMetalRendering = true;
+    public boolean hardwareProfiled = false;
     public boolean useVanillaVideoSettings = false;
     public boolean enableDebugOverlay = false;
     public volatile int leafCullingMode = 1;
@@ -104,6 +105,8 @@ public final class MetalRenderConfig {
                 String raw = java.nio.file.Files.readString(path);
                 com.google.gson.JsonObject obj = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
 
+                if (obj.has("hardwareProfiled"))
+                    cfg.hardwareProfiled = obj.get("hardwareProfiled").getAsBoolean();
                 if (obj.has("enableMetalRendering"))
                     cfg.enableMetalRendering = obj.get("enableMetalRendering").getAsBoolean();
                 if (obj.has("useVanillaVideoSettings"))
@@ -244,10 +247,68 @@ public final class MetalRenderConfig {
         } catch (Exception e) {
         }
 
+        boolean firstRun = !cfg.hardwareProfiled;
+        if (firstRun) {
+            cfg.applyHardwareDefaults();
+            cfg.hardwareProfiled = true;
+        }
+
         cfg.enableMetalRendering = getBool("metalrender.enabled", cfg.enableMetalRendering);
         cfg.loadFeatureFlags();
         loadFromSystemProperties();
+        if (firstRun) {
+            cfg.save();
+        }
         return cfg;
+    }
+
+    private void applyHardwareDefaults() {
+        int family = com.pebbles_boon.metalrender.nativebridge.MetalHardwareChecker.appleFamily();
+        boolean known = family > 0;
+        String chip = com.pebbles_boon.metalrender.nativebridge.MetalHardwareChecker.getDeviceName();
+
+        boolean mesh = known ? family >= 7
+                : com.pebbles_boon.metalrender.nativebridge.MetalHardwareChecker.supportsMeshShaders();
+        boolean icb = known ? family >= 3 : nativeIndirectSupported();
+        boolean argBuf = !known || family >= 2;
+        boolean metalFx = known && family >= 7;
+        boolean progBlend = !known || family >= 2;
+
+        StringBuilder off = new StringBuilder();
+        if (!mesh && enableMeshShaders) {
+            enableMeshShaders = false;
+            off.append(" meshShaders");
+        }
+        if (!icb) {
+            if (enableIndirectCommandBuffers) off.append(" indirectCommandBuffers");
+            if (gpuDrivenTerrain) off.append(" gpuDrivenTerrain");
+            enableIndirectCommandBuffers = false;
+            gpuDrivenTerrain = false;
+        }
+        if (!argBuf && enableArgumentBuffers) {
+            enableArgumentBuffers = false;
+            off.append(" argumentBuffers");
+        }
+        if (!metalFx && metalFXTemporalEnabled) {
+            metalFXTemporalEnabled = false;
+            off.append(" metalFXTemporal");
+        }
+        if (!progBlend && enableProgrammableBlending) {
+            enableProgrammableBlending = false;
+            off.append(" programmableBlending");
+        }
+        com.pebbles_boon.metalrender.util.MetalLogger.info(
+                "first-run hardware check: chip=%s appleFamily=%s disabled:%s",
+                chip, known ? family : "unknown", off.length() == 0 ? " none" : off);
+    }
+
+    private static boolean nativeIndirectSupported() {
+        try {
+            return com.pebbles_boon.metalrender.nativebridge.NativeBridge.isLibLoaded()
+                    && com.pebbles_boon.metalrender.nativebridge.NativeBridge.nSupportsIndirect();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private MetalRenderConfig() {
@@ -264,6 +325,7 @@ public final class MetalRenderConfig {
 
         try {
             com.google.gson.JsonObject obj = new com.google.gson.JsonObject();
+            obj.addProperty("hardwareProfiled", hardwareProfiled);
             obj.addProperty("enableMetalRendering", enableMetalRendering);
             obj.addProperty("useVanillaVideoSettings", useVanillaVideoSettings);
             obj.addProperty("enableDebugOverlay", enableDebugOverlay);
