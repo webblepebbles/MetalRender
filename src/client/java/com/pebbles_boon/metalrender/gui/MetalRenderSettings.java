@@ -184,6 +184,7 @@ final class MetalRenderSettings {
         controls.section("Metal Features");
         controls.toggle("Camera-Facing Face Culling", () -> config.enableCameraFacingCulling,
                 v -> config.enableCameraFacingCulling = v);
+        controls.toggle("Hi-Z Occlusion Culling", () -> config.hizCulling, v -> config.hizCulling = v);
         controls.toggle("Argument Buffers", () -> config.enableArgumentBuffers, v -> config.enableArgumentBuffers = v);
         controls.toggle("Indirect CMD Buffers", () -> config.enableIndirectCommandBuffers, v -> config.enableIndirectCommandBuffers = v);
         controls.toggle("Mesh Shaders", () -> config.enableMeshShaders, v -> config.enableMeshShaders = v);
