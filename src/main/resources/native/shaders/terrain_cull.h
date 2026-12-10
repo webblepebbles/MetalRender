@@ -98,6 +98,13 @@ inline bool terr_unit_facing(UnitRecord unit, float3 cam, constant TerrainCullFr
     return true;
 }
 
+inline bool terr_unit_box_frustum(UnitRecord unit, float3 rel, constant TerrainCullFrame& f) {
+    uint b = unit.box;
+    float3 lo = float3(float(b & 31u), float((b >> 5) & 31u), float((b >> 10) & 31u)) - 8.0f;
+    float3 hi = float3(float((b >> 15) & 31u), float((b >> 20) & 31u), float((b >> 25) & 31u)) - 8.0f;
+    return terr_box_visible(f, rel + lo, rel + hi);
+}
+
 inline bool terr_unit_box_keep(UnitRecord unit, float3 rel, constant TerrainCullFrame& f,
                                texture2d<float> hiz) {
     uint b = unit.box;

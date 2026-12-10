@@ -221,6 +221,7 @@ kernel void terrain_cull_reset(
     atomic_store_explicit(&stats[5], 0u, memory_order_relaxed);
     atomic_store_explicit(&stats[6], 0u, memory_order_relaxed);
     atomic_store_explicit(&stats[7], 0u, memory_order_relaxed);
+    atomic_store_explicit(&stats[8], 0u, memory_order_relaxed);
 }
 
 kernel void terrain_cull(
@@ -261,6 +262,7 @@ kernel void terrain_cull(
     uint lodQuads[3] = {0u, 0u, 0u};
     uint faceInput = 0u;
     uint faceRemoved = 0u;
+    uint hizUnits = 0u;
     for (uint base = 0u; base < sec.unitCount; base += 32u) {
         uint u = base + lane;
         uint li = kTerrLists;
@@ -282,6 +284,8 @@ kernel void terrain_cull(
                     if (tier < 3u) {
                         lodQuads[tier] += count;
                     }
+                } else if ((f.hizFlags & 1u) != 0u && terr_unit_box_frustum(unit, rel, f)) {
+                    hizUnits++;
                 }
             }
         }
@@ -321,7 +325,11 @@ kernel void terrain_cull(
     uint totalLod0 = simd_sum(lodQuads[0]);
     uint totalLod1 = simd_sum(lodQuads[1]);
     uint totalLod2 = simd_sum(lodQuads[2]);
+    uint totalHizUnits = simd_sum(hizUnits);
     if (lane == 0u) {
+        if (totalHizUnits > 0u) {
+            atomic_fetch_add_explicit(&stats[8], totalHizUnits, memory_order_relaxed);
+        }
         if (totalFaceInput > 0u) {
             atomic_fetch_add_explicit(&stats[3], totalFaceInput, memory_order_relaxed);
             atomic_fetch_add_explicit(&stats[4], totalFaceRemoved, memory_order_relaxed);

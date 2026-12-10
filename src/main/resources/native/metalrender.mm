@@ -7654,7 +7654,7 @@ static bool mr_arena_alloc_buffers_locked() {
     g_arenaLists[i] = [g_device mr_newBufferWithLength:(NSUInteger)g_arenaListCap * 8 * kArenaLists
                                             options:MTLResourceStorageModeShared];
     g_arenaArgs[i] = [g_device mr_newBufferWithLength:1024 options:MTLResourceStorageModeShared];
-    g_arenaStats[i] = [g_device mr_newBufferWithLength:32 options:MTLResourceStorageModeShared];
+    g_arenaStats[i] = [g_device mr_newBufferWithLength:64 options:MTLResourceStorageModeShared];
     g_arenaMeshArgs[i] = [g_device mr_newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
   }
   if (!g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaLists[0] || !g_arenaLists[1] || !g_arenaArgs[0] ||
@@ -8606,6 +8606,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
         for (int tier = 0; tier < 3; tier++)
           g_arenaDrawnLodQuads[tier].store((long long)st[5 + tier], std::memory_order_relaxed);
         g_arenaHizCulled.store((long long)st[2], std::memory_order_relaxed);
+        g_hizDiag[kHizDiagUnitCulled].store((long long)st[8], std::memory_order_relaxed);
         g_arenaFaceCullInput.store(st[3], std::memory_order_relaxed);
         g_arenaFaceCullRemoved.store(st[4], std::memory_order_relaxed);
         if (oracle) {
