@@ -904,6 +904,31 @@ public final class MetalRenderProfiler {
         sb.append(String.format(Locale.ROOT, "meshes_built=%d uploads=%d scanned=%d drawn=%d",
                 meshesBuilt, uploadsDone, chunksScanned, chunksDrawn));
         MetalLogger.info(sb.toString());
+        logGpuBreakdown();
+    }
+
+    private void logGpuBreakdown() {
+        long[] backend = nativeLongs(3, out -> com.pebbles_boon.metalrender.backend.metal.MetalBackendStats.read(out));
+        long[] arena = nativeLongs(11, out -> NativeBridge.nArenaStats(out));
+        int[] faceCull = new int[3];
+        MetalWorldRenderer wr = MetalRenderClient.getWorldRenderer();
+        if (wr != null) {
+            try {
+                faceCull = wr.getCameraFacingCullStats();
+            } catch (Throwable ignored) {
+            }
+        }
+        int rd = -1;
+        try {
+            rd = net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance();
+        } catch (Throwable ignored) {
+        }
+        MetalLogger.info(String.format(Locale.ROOT,
+                "[gpu] encoders=%d arena_cull=%.2fms arena_live_quads=%d arena_drawn_quads=%d arena_live=%.0fMB "
+                        + "hiz_culled_sections=%d face_cull_removed=%d/%d swap=%.2fms limiter=%.2fms rd=%d tiers=%s",
+                backend[0], arena[10] / 1000.0, arena[5], arena[9], arena[0] / 1048576.0,
+                hizCulledSections(), faceCull[2], faceCull[1], swapMs, limiterMs, rd,
+                com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher.tiersActive()));
     }
 
     private static double pct(double part, double total) {

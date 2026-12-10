@@ -45,6 +45,7 @@ public final class NativeLoader {
                 makeExecutable(dylibPath);
                 removeQuarantine(dylibPath);
                 adhocSign(dylibPath);
+                writeStamp(DYLIB_RESOURCE, dylibPath);
             }
             loadedPath = dylibPath.toAbsolutePath();
             System.load(loadedPath.toString());
@@ -54,6 +55,7 @@ public final class NativeLoader {
                 if (!Files.exists(libPath) || isOutdated(METALLIB_RESOURCE, libPath)) {
                     extractResource(METALLIB_RESOURCE, libPath);
                     removeQuarantine(libPath);
+                    writeStamp(METALLIB_RESOURCE, libPath);
                 }
                 metallibPath = libPath.toAbsolutePath();
             } catch (IllegalStateException missing) {
@@ -81,18 +83,46 @@ public final class NativeLoader {
     }
 
     private static boolean isOutdated(String resourcePath, Path file) {
-        try (InputStream in = NativeLoader.class.getResourceAsStream(resourcePath)) {
-            if (in == null) {
+        try {
+            String bundled = resourceHash(resourcePath);
+            if (bundled == null) {
                 return false;
             }
-            long bundledSize = in.available();
-            if (bundledSize <= 0) {
-                byte[] bundled = in.readAllBytes();
-                bundledSize = bundled.length;
-            }
-            return Files.size(file) != bundledSize;
+            Path stamp = stampPath(file);
+            return !Files.exists(stamp) || !bundled.equals(Files.readString(stamp).trim());
         } catch (IOException e) {
             return true;
+        }
+    }
+
+    private static void writeStamp(String resourcePath, Path file) {
+        try {
+            String hash = resourceHash(resourcePath);
+            if (hash != null) {
+                Files.writeString(stampPath(file), hash);
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static Path stampPath(Path file) {
+        return file.resolveSibling(file.getFileName() + ".sha256");
+    }
+
+    private static String resourceHash(String resourcePath) throws IOException {
+        try (InputStream in = NativeLoader.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                return null;
+            }
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                digest.update(buf, 0, n);
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
         }
     }
 
