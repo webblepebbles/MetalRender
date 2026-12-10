@@ -446,7 +446,8 @@ public class CustomChunkMesher {
             boolean gpuCull = MetalRenderConfig.getBool("metalrender.gpuCull", true);
             boolean oracle = MetalRenderConfig.getBool("metalrender.cullOracle", false);
             arenaReady = NativeBridge.nArenaConfigure(renderDistanceChunks, capMb, gpuCull, oracle);
-            NativeBridge.nSetArenaHizCull(MetalRenderConfig.getBool("metalrender.hizCull", true));
+            MetalRenderConfig cfg = MetalRenderClient.getConfig();
+            NativeBridge.nSetArenaHizCull(MetalRenderConfig.getBool("metalrender.hizCull", cfg == null || cfg.hizCulling));
             MetalLogger.info("terrain arena %s (cap %d MB, gpuCull=%s, oracle=%s)", arenaReady ? "ready" : "unavailable",
                     capMb, gpuCull, oracle);
         } catch (Throwable t) {

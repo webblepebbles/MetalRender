@@ -2901,6 +2901,7 @@ public class MetalWorldRenderer {
                     config.enableIndirectCommandBuffers, config.enableMeshShaders,
                     requestArgumentBuffers, config.enableProgrammableBlending);
             NativeBridge.nSetCameraFacingCulling(config.enableCameraFacingCulling);
+            NativeBridge.nSetArenaHizCull(MetalRenderConfig.getBool("metalrender.hizCull", config.hizCulling));
             NativeBridge.nSetOldFrustumFailsafe(MetalRenderConfig.getBool("metalrender.oldFrustumFailsafe", false));
             gpuDrivenEnabled = NativeBridge.nIsGPUDrivenActive();
             MetalLogger.info(
