@@ -8361,7 +8361,9 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
     g_arenaHizDepthW = dw;
     g_arenaHizDepthH = dh;
   }
-  id<MTLComputeCommandEncoder> ce = [cmd computeCommandEncoder];
+  id<MTLComputeCommandEncoder> ce = [cmd respondsToSelector:@selector(computeCommandEncoderAfterStages:)]
+                                       ? [(MRCmdBuf *)cmd computeCommandEncoderAfterStages:MTLStageFragment]
+                                       : [cmd computeCommandEncoder];
   if (!ce)
     return;
   ce.label = @"metalrender terrain hi-z";
