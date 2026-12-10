@@ -230,6 +230,8 @@ public final class NativeBridge {
 
     public static native void nSetArenaHizCull(boolean enabled);
 
+    public static native int nArenaHizDiag(long[] out);
+
     public static native long nGetArenaHizCulled();
 
     public static native void nArenaSetSprites(java.nio.ByteBuffer data, int count);

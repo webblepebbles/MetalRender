@@ -8921,6 +8921,21 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetArenaHizCull(JN
   g_arenaHizEnabled = enabled == JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaHizDiag(JNIEnv *env, jclass, jlongArray out) {
+  if (!out)
+    return 0;
+  jlong values[kHizDiagCount + 2];
+  for (int i = 0; i < kHizDiagCount; i++)
+    values[i] = i == kHizDiagUnitCulled ? (jlong)g_hizDiag[i].load(std::memory_order_relaxed)
+                                        : (jlong)g_hizDiag[i].exchange(0, std::memory_order_relaxed);
+  values[kHizDiagCount] = (jlong)g_arenaSlotHigh;
+  values[kHizDiagCount + 1] = g_arenaHizEnabled ? 1 : 0;
+  jsize n = std::min<jsize>(env->GetArrayLength(out), kHizDiagCount + 2);
+  env->SetLongArrayRegion(out, 0, n, values);
+  return n;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetArenaHizCulled(JNIEnv *, jclass) {
   return (jlong)g_arenaHizCulled.load(std::memory_order_relaxed);
