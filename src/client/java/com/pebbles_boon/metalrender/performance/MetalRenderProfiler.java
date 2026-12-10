@@ -929,6 +929,18 @@ public final class MetalRenderProfiler {
                 backend[0], arena[10] / 1000.0, arena[5], arena[9], arena[0] / 1048576.0,
                 hizCulledSections(), faceCull[2], faceCull[1], swapMs, limiterMs, rd,
                 com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher.tiersActive()));
+        long[] hiz = new long[12];
+        try {
+            if (NativeBridge.nArenaHizDiag(hiz) < 12) {
+                return;
+            }
+        } catch (Throwable t) {
+            return;
+        }
+        MetalLogger.info(String.format(Locale.ROOT,
+                "[hiz] enabled=%d slot_high=%d built=%d skip_threshold=%d skip_stale=%d skip_depth=%d "
+                        + "cull_on=%d off_disabled=%d off_invalid=%d off_frame=%d off_moved=%d units_culled=%d",
+                hiz[11], hiz[10], hiz[0], hiz[1], hiz[2], hiz[3], hiz[4], hiz[5], hiz[6], hiz[7], hiz[8], hiz[9]));
     }
 
     private static double pct(double part, double total) {
