@@ -38,17 +38,21 @@ import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.util.ARGB;
 
 public class MetalRenderSettingsScreen extends Screen implements MetalRenderSettings.Controls {
-    private static final Identifier LOGO = Identifier.fromNamespaceAndPath("metalrender", "textures/metalrender_transparent.png");
+    private static final Identifier LOGO = Identifier.fromNamespaceAndPath("metalrender",
+            "textures/metalrender_transparent.png");
 
     private static final class GlassBackdrop implements AutoCloseable {
         private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("metalrender", "settings_glass");
-        private static final GuiPipeline SURFACE = GuiPipeline.of(() -> pipeline(GuiPipeline.TEXTURED.pipeline(), "glass"));
+        private static final GuiPipeline SURFACE = GuiPipeline
+                .of(() -> pipeline(GuiPipeline.TEXTURED.pipeline(), "glass"));
         private static final RenderPipeline BLUR = pipeline(RenderPipelines.ENTITY_OUTLINE_BLIT, "glass_blur");
         private GpuTexture scene, blurred;
         private GpuTextureView sceneView, blurredView;
         private final TextureHandle textureAlias = new TextureHandle() {
             @Override
-            public GpuTextureView textureView() { return blurredView; }
+            public GpuTextureView textureView() {
+                return blurredView;
+            }
 
             @Override
             public GpuSampler sampler() {
@@ -60,16 +64,20 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             var builder = RenderPipeline.builder()
                     .withLocation(Identifier.fromNamespaceAndPath("metalrender", "pipeline/" + name))
                     .withVertexShader(source.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX))
-                    .withFragmentShader(source.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
+                    .withFragmentShader(
+                            source.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT))
                     .withShaderDefine(name.equals("glass") ? "METALRENDER_GLASS" : "METALRENDER_GLASS_BLUR")
                     .withPrimitiveTopology(source.getPrimitiveTopology())
                     .withColorTargetState(name.equals("glass") ? source.getColorTargetStates().get(0)
-                            : new com.mojang.renderpearl.api.pipeline.ColorTargetState(java.util.Optional.empty(), com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_ALL))
-                    .withDepthStencilState(java.util.Optional.ofNullable(source.getDepthStencilState())).withCull(false);
+                            : new com.mojang.renderpearl.api.pipeline.ColorTargetState(java.util.Optional.empty(),
+                                    com.mojang.renderpearl.api.pipeline.ColorTargetState.WRITE_ALL))
+                    .withDepthStencilState(java.util.Optional.ofNullable(source.getDepthStencilState()))
+                    .withCull(false);
             if (!source.getVertexFormatBindings().isEmpty())
                 builder.withVertexBinding(0, source.getVertexFormatBinding(0));
             var layout = com.mojang.renderpearl.api.pipeline.BindGroupLayout.builder();
-            var existing = com.mojang.renderpearl.api.pipeline.BindGroupLayout.flattenUniforms(source.getBindGroupLayouts()).stream()
+            var existing = com.mojang.renderpearl.api.pipeline.BindGroupLayout
+                    .flattenUniforms(source.getBindGroupLayouts()).stream()
                     .filter(u -> u.type() == com.mojang.renderpearl.api.pipeline.UniformType.COMBINED_IMAGE_SAMPLER)
                     .map(com.mojang.renderpearl.api.pipeline.BindGroupLayout.UniformDescription::name).toList();
             String sampler = name.equals("glass") ? "Sampler0" : "InSampler";
@@ -95,8 +103,10 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             close();
             var device = RenderSystem.getDevice();
             int usage = GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT;
-            scene = device.createTexture("Settings glass scene", usage, main.getColorTexture().getFormat(), width, height, 1, 1);
-            blurred = device.createTexture("Settings glass frost", usage, main.getColorTexture().getFormat(), width, height, 1, 1);
+            scene = device.createTexture("Settings glass scene", usage, main.getColorTexture().getFormat(), width,
+                    height, 1, 1);
+            blurred = device.createTexture("Settings glass frost", usage, main.getColorTexture().getFormat(), width,
+                    height, 1, 1);
             sceneView = device.createTextureView(scene);
             blurredView = device.createTextureView(blurred);
             mc.getTextureManager().registerProvider(TEXTURE, new ExternalTextureProvider(textureAlias, (id, path) -> {
@@ -108,15 +118,20 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
                 return;
             var encoder = RenderSystem.getDevice().createCommandEncoder();
             var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-            var downsampleLayout = com.pebbles_boon.metalrender.render.PassLayouts.of("settings_glass_downsample", sceneView, null);
-            var frostLayout = com.pebbles_boon.metalrender.render.PassLayouts.of("settings_glass_frost", blurredView, null);
-            try (var pass = encoder.createRenderPass(() -> "Settings glass downsample", downsampleLayout, sceneView, java.util.Optional.empty())) {
+            var downsampleLayout = com.pebbles_boon.metalrender.render.PassLayouts.of("settings_glass_downsample",
+                    sceneView, null);
+            var frostLayout = com.pebbles_boon.metalrender.render.PassLayouts.of("settings_glass_frost", blurredView,
+                    null);
+            try (var pass = encoder.createRenderPass(() -> "Settings glass downsample", downsampleLayout, sceneView,
+                    java.util.Optional.empty())) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(BLUR, downsampleLayout.subpass(0)));
                 RenderSystem.bindDefaultUniforms(pass);
-                pass.setUniform("InSampler", Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTextureView(), sampler);
+                pass.setUniform("InSampler",
+                        Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTextureView(), sampler);
                 pass.draw(3, 1, 0, 0);
             }
-            try (var pass = encoder.createRenderPass(() -> "Settings glass frost", frostLayout, blurredView, java.util.Optional.empty())) {
+            try (var pass = encoder.createRenderPass(() -> "Settings glass frost", frostLayout, blurredView,
+                    java.util.Optional.empty())) {
                 pass.setPipeline(RenderSystem.getCompiledPipeline(BLUR, frostLayout.subpass(0)));
                 RenderSystem.bindDefaultUniforms(pass);
                 pass.setUniform("InSampler", sceneView, sampler);
@@ -150,13 +165,18 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         public void close() {
             if (blurredView != null)
                 Minecraft.getInstance().getTextureManager().release(TEXTURE);
-            if (sceneView != null) sceneView.close();
-            if (blurredView != null) blurredView.close();
-            if (scene != null) scene.close();
-            if (blurred != null) blurred.close();
+            if (sceneView != null)
+                sceneView.close();
+            if (blurredView != null)
+                blurredView.close();
+            if (scene != null)
+                scene.close();
+            if (blurred != null)
+                blurred.close();
             sceneView = null;
             blurredView = null;
-            //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+            // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile
+            // of tokens!
             scene = null;
             blurred = null;
         }
@@ -234,6 +254,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             all[BUILTIN_TABS.length + i] = extra.get(i).title();
         return all;
     }
+
     private static final String[] TAB_ICONS = {
             "\u25A3", "\u2605", "\u2736", "\u26A1", "\u2699", "\u2630", "\u25B2"
     };
@@ -274,6 +295,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             time = now;
         }
     }
+
     private int totalContentHeight = 0;
 
     private int px, py, pw, ph;
@@ -690,7 +712,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             maxTitleW = Math.max(40, pw - (tx - px) - 18 - dotsW);
         }
         String title = "MetalRender";
-        String version = "Settings  \u2022  v2.1.1"; 
+        String version = "Settings  \u2022  v2.1.2";
         int titleW = font.width(title);
         int versionW = font.width(version);
         if (titleW + 6 + versionW > maxTitleW) {
@@ -764,11 +786,10 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             int bw = sw - 8;
             boolean sel = i == selectedTab;
             boolean hov = !sel && mx >= bx && mx < bx + bw && my >= by && my < by + btnH;
-            if (hov)
-                {
-                    fillRounded(ctx, bx, by, bw, btnH, C_TAB_PILL_HOVER, 8);
-                    glassOverlay(ctx, bx, by, bw, btnH, 8);
-                }
+            if (hov) {
+                fillRounded(ctx, bx, by, bw, btnH, C_TAB_PILL_HOVER, 8);
+                glassOverlay(ctx, bx, by, bw, btnH, 8);
+            }
             String icon = i < TAB_ICONS.length ? TAB_ICONS[i] : "\u25CF";
             int iconCol = sel ? C_TAB_TEXT_ACTIVE : (hov ? C_TEXT_ACCENT : C_TEXT_SEC);
             ctx.text(font, Component.literal(icon), bx + 10, by + (btnH - 14) / 2, iconCol, false);
@@ -1366,15 +1387,16 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             } else if (reg != null) {
                 reg.builder().accept(this);
             }
-        } else switch (selectedTab) {
-            case 0 -> buildVideo();
-            case 1 -> settings.addRenderer(this);
-            case 2 -> buildQuality();
-            case 3 -> settings.addPerformance(this);
-            case 4 -> settings.addAdvanced(this);
-            case 5 -> buildThemes();
-            case 6 -> settings.addFarTerrain(this);
-        }
+        } else
+            switch (selectedTab) {
+                case 0 -> buildVideo();
+                case 1 -> settings.addRenderer(this);
+                case 2 -> buildQuality();
+                case 3 -> settings.addPerformance(this);
+                case 4 -> settings.addAdvanced(this);
+                case 5 -> buildThemes();
+                case 6 -> settings.addFarTerrain(this);
+            }
         computeLayout();
         for (Row r : rows)
             if (r.type == RT.SLIDER && r.slider != null)
