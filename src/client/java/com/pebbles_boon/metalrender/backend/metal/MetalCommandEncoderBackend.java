@@ -3,6 +3,7 @@ package com.pebbles_boon.metalrender.backend.metal;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuFence;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
@@ -373,6 +374,22 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         Vector4fc argb = clearColor.orElse(null);
         boolean doClearDepth = depth != null && clearDepth.isPresent();
         double depthValue = clearDepth.orElse(1.0);
+        RenderPass.RenderArea area = descriptor.renderArea();
+        boolean partial = area != null && (doClearColor || doClearDepth)
+                && (area.x() != 0 || area.y() != 0 || area.width() < pass.targetWidth
+                        || area.height() < pass.targetHeight);
+        boolean rectColor = partial && doClearColor;
+        boolean rectDepth = partial && doClearDepth;
+        if (partial) {
+            if (color != null) {
+                flushPendingClears(color.texture());
+            }
+            if (depth != null) {
+                flushPendingClears(depth.texture());
+            }
+            doClearColor = false;
+            doClearDepth = false;
+        }
         if (color != null) {
             MetalTexture texture = color.texture();
             if (doClearColor) {
@@ -411,6 +428,16 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
             }
         } else {
             encodingPass = pass;
+        }
+        if (rectColor || rectDepth) {
+            if (!isEncoding(pass)) {
+                endEncoder();
+                beginEncoder(pass, null, false, 0.0);
+            }
+            Vector4fc c = rectColor ? argb : new org.joml.Vector4f(0f, 0f, 0f, 0f);
+            MetalNative.nCtxClearRect(ctx, area.x(), area.y(), area.width(), area.height(), c.x(), c.y(), c.z(),
+                    c.w(), (float) depthValue, rectDepth);
+            invalidateBindings();
         }
         currentPass = pass;
         return pass;
