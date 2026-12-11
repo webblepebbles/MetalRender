@@ -19,6 +19,9 @@
     ],
     "modmenu": [
       "com.pebbles_boon.metalrender.compat.ModMenuIntegration"
+    ],
+    "mixinsquared": [
+      "com.pebbles_boon.metalrender.medic.MedicSession$MedicStore$MedicMixinCanceller"
     ]
   },
   "mixins": [
