@@ -551,6 +551,7 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(
       return 0;
     }
     view.wantsLayer = YES;
+    window.opaque = YES;
     CAMetalLayer *layer = [[CAMetalLayer alloc] init];
     layer.device = g_device;
     mr_m4_attach_layer(layer);
