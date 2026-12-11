@@ -1,7 +1,7 @@
 package com.pebbles_boon.metalrender.render.far.seed;
 
-import com.pebbles_boon.metalrender.sodium.mixins.accessor.SinglePoolElementAccessor;
-import com.pebbles_boon.metalrender.sodium.mixins.accessor.StructureTemplateAccessor;
+import com.pebbles_boon.metalrender.mixins.accessor.SinglePoolElementAccessor;
+import com.pebbles_boon.metalrender.mixins.accessor.StructureTemplateAccessor;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.util.ArrayList;
 import java.util.List;

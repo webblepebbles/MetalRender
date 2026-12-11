@@ -17,7 +17,7 @@ import com.pebbles_boon.metalrender.performance.AdaptiveResolutionController;
 import com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher;
 import com.pebbles_boon.metalrender.render.far.FarTerrainManager;
 import com.pebbles_boon.metalrender.render.lod.LodPolicy;
-import com.pebbles_boon.metalrender.sodium.backend.MeshShaderBackend;
+import com.pebbles_boon.metalrender.backend.MeshShaderBackend;
 import com.pebbles_boon.metalrender.performance.BuildBudgetEstimator;
 import com.pebbles_boon.metalrender.performance.PerformanceController;
 import com.pebbles_boon.metalrender.performance.MetalRenderProfiler;

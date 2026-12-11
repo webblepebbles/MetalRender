@@ -2,7 +2,7 @@ package com.pebbles_boon.metalrender.render.far;
 
 import com.pebbles_boon.metalrender.render.GlTextureAccess;
 import com.pebbles_boon.metalrender.render.chunk.QuadTiers;
-import com.pebbles_boon.metalrender.sodium.mixins.accessor.WeightedVariantsAccessor;
+import com.pebbles_boon.metalrender.mixins.accessor.WeightedVariantsAccessor;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
