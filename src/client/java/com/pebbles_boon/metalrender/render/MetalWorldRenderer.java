@@ -1165,7 +1165,7 @@ public class MetalWorldRenderer {
 
     private void runBackendDraw(com.mojang.renderpearl.api.commands.RenderPass pass, String label,
             ExternalDraw draw) {
-        Object backend = ((com.pebbles_boon.metalrender.sodium.mixins.accessor.RenderPassAccessor) (Object) pass)
+        Object backend = ((com.pebbles_boon.metalrender.mixins.accessor.RenderPassAccessor) (Object) pass)
                 .metalrender$getBackend();
         if (!(backend instanceof com.pebbles_boon.metalrender.backend.metal.MetalRenderPassBackend metalPass)) {
             return;

@@ -5,7 +5,7 @@ import com.pebbles_boon.metalrender.backend.metal.MetalTexture;
 import com.pebbles_boon.metalrender.nativebridge.NativeBridge;
 import com.pebbles_boon.metalrender.config.MetalRenderConfig;
 import com.pebbles_boon.metalrender.performance.MetalRenderProfiler;
-import com.pebbles_boon.metalrender.sodium.mixins.accessor.TextureAtlasAccessor;
+import com.pebbles_boon.metalrender.mixins.accessor.TextureAtlasAccessor;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
@@ -48,6 +48,11 @@ public class MetalTextureManager {
     private long lastFullReadMs;
     private Object blockAtlasSource;
     public static volatile boolean atlasDirty = true;
+    private static volatile boolean lightmapDirty = true;
+
+    public static void markLightmapDirty() {
+        lightmapDirty = true;
+    }
 
     private static final int ATLAS_MIN_UPLOAD_INTERVAL = 1;
     private static final int ATLAS_HEARTBEAT_FRAMES = 1800;
@@ -471,16 +476,18 @@ public class MetalTextureManager {
             Minecraft mc = Minecraft.getInstance();
             long gameTime = mc != null && mc.level != null ? mc.level.getGameTime()
                     : Long.MIN_VALUE;
-            if (gameTime == lastLightmapObservedGameTime)
+            boolean forced = lightmapDirty;
+            lightmapDirty = false;
+            if (!forced && gameTime == lastLightmapObservedGameTime)
                 return;
             lastLightmapObservedGameTime = gameTime;
-            if (lastUploadedLightmapGameTime != Long.MIN_VALUE &&
+            if (!forced && lastUploadedLightmapGameTime != Long.MIN_VALUE &&
                     gameTime != Long.MIN_VALUE &&
                     gameTime - lastUploadedLightmapGameTime < LIGHTMAP_MIN_GAME_TIME_DELTA) {
                 return;
             }
             lightmapFramesSinceUpload++;
-            if (lightmapFramesSinceUpload < LIGHTMAP_MIN_UPLOAD_INTERVAL)
+            if (!forced && lightmapFramesSinceUpload < LIGHTMAP_MIN_UPLOAD_INTERVAL)
                 return;
             lightmapFramesSinceUpload = 0;
             uploadLightmap();
