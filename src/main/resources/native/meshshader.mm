@@ -316,7 +316,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_uploadMeshletBu
     return;
   if (!g_subChunkBuffer || g_subChunkBuffer.length < totalSize) {
     g_subChunkBuffer = [g_device mr_newBufferWithLength:totalSize
-                                             options:MTLStorageModeShared];
+                                                options:MTLStorageModeShared];
   }
   memcpy([g_subChunkBuffer contents], ptr, totalSize);
   g_gpuSubChunkCount = (uint32_t)count;
@@ -365,14 +365,14 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_createTerrainMe
       handles[i] = (jlong)h;
       meshDbg("Created terrain mesh pipeline[%d] handle=0x%llx (%s)\n", i,
               (unsigned long long)h, specs[i].fragmentFunc);
-    //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+      // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a
+      // pile of tokens!
     } else {
       meshDbg("Failed terrain mesh pipeline[%d] (%s): %s\n", i,
               specs[i].fragmentFunc,
               error ? [[error localizedDescription] UTF8String] : "unknown");
       NSLog(@"[MetalRender] terrain mesh pipeline[%d] (%s) failed: %@", i,
-            specs[i].fragmentFunc,
-            error ? [error localizedDescription] : nil);
+            specs[i].fragmentFunc, error ? [error localizedDescription] : nil);
     }
   }
   g_meshPipelineCount = (uint32_t)g_meshPipelines.size();
@@ -380,7 +380,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_createTerrainMe
 
   if (handles[0] != 0)
     g_pipelineMeshOpaque = g_meshPipelines[(uint64_t)handles[0]].pipeline;
-    g_pipelineMeshCutout = g_meshPipelines[(uint64_t)handles[1]].pipeline;
+  g_pipelineMeshCutout = g_meshPipelines[(uint64_t)handles[1]].pipeline;
   if (handles[2] != 0)
     g_pipelineMeshEmissive = g_meshPipelines[(uint64_t)handles[2]].pipeline;
 
@@ -403,7 +403,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_uploadClusterVi
       [g_clusterVisibilityBuffer release];
     g_clusterVisibilityBuffer =
         [g_device mr_newBufferWithLength:(NSUInteger)len
-                              options:MTLStorageModeShared];
+                                 options:MTLStorageModeShared];
   }
   jbyte *bytes = env->GetByteArrayElements(data, nullptr);
   if (bytes) {
@@ -482,9 +482,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_createTransluce
   size_t idxSize = (size_t)cap * sizeof(uint32_t);
   size_t keySize = (size_t)cap * sizeof(float);
   id<MTLBuffer> idxBuf = [g_device mr_newBufferWithLength:idxSize
-                                               options:MTLStorageModeShared];
+                                                  options:MTLStorageModeShared];
   id<MTLBuffer> keyBuf = [g_device mr_newBufferWithLength:keySize
-                                               options:MTLStorageModeShared];
+                                                  options:MTLStorageModeShared];
   if (!idxBuf || !keyBuf) {
     if (idxBuf)
       [idxBuf release];
@@ -508,8 +508,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_dispatchTranslu
   SortSSBO &ssbo = it->second;
   int n = std::min((int)count, ssbo.capacity);
   int sortCount = nextPowerOfTwo(n);
-  if (n <= 0 || sortCount > ssbo.capacity || !ensureTranslucencySortPipeline() ||
-      !g_queue) {
+  if (n <= 0 || sortCount > ssbo.capacity ||
+      !ensureTranslucencySortPipeline() || !g_queue) {
     return 0;
   }
   uint32_t *indices = (uint32_t *)[ssbo.indexBuffer contents];
@@ -528,9 +528,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_dispatchTranslu
     return 0;
   }
   [encoder setComputePipelineState:g_translucencySortPipeline];
-  NSUInteger threadgroupSize = std::min(
-      (NSUInteger)sortCount,
-      g_translucencySortPipeline.maxTotalThreadsPerThreadgroup);
+  NSUInteger threadgroupSize =
+      std::min((NSUInteger)sortCount,
+               g_translucencySortPipeline.maxTotalThreadsPerThreadgroup);
   for (uint32_t k = 2; k <= (uint32_t)sortCount; k <<= 1) {
     for (uint32_t j = k >> 1; j > 0; j >>= 1) {
       TranslucencySortParams params = {(uint32_t)sortCount, j, k, 0};
@@ -548,8 +548,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_dispatchTranslu
   return n;
 }
 
-extern "C" int metalrenderSortTranslucency(const float *keys,
-                                      uint32_t *order, int count) {
+extern "C" int metalrenderSortTranslucency(const float *keys, uint32_t *order,
+                                           int count) {
   if (!keys || !order || count <= 0 || !g_device) {
     return 0;
   }
@@ -568,10 +568,10 @@ extern "C" int metalrenderSortTranslucency(const float *keys,
       }
       id<MTLBuffer> indexBuffer = [g_device
           mr_newBufferWithLength:(NSUInteger)capacity * sizeof(uint32_t)
-                      options:MTLStorageModeShared];
-      id<MTLBuffer> keyBuffer = [g_device
-          mr_newBufferWithLength:(NSUInteger)capacity * sizeof(float)
-                      options:MTLStorageModeShared];
+                         options:MTLStorageModeShared];
+      id<MTLBuffer> keyBuffer =
+          [g_device mr_newBufferWithLength:(NSUInteger)capacity * sizeof(float)
+                                   options:MTLStorageModeShared];
       if (!indexBuffer || !keyBuffer) {
         if (indexBuffer)
           [indexBuffer release];
@@ -586,8 +586,9 @@ extern "C" int metalrenderSortTranslucency(const float *keys,
     SortSSBO &ssbo = g_sortSSBOs[handle];
     memcpy([ssbo.keyBuffer contents], keys, (size_t)count * sizeof(float));
   }
-  int sorted = Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_dispatchTranslucencySort(
-      nullptr, nullptr, (jlong)handle, count);
+  int sorted =
+      Java_com_pebbles_1boon_metalrender_nativebridge_MeshShaderNative_dispatchTranslucencySort(
+          nullptr, nullptr, (jlong)handle, count);
   if (sorted <= 0) {
     return 0;
   }

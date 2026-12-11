@@ -1,8 +1,8 @@
 #import "mr_m4.h"
 #import <Cocoa/Cocoa.h>
+#import <CoreVideo/CoreVideo.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
-#import <CoreVideo/CoreVideo.h>
 #include <algorithm>
 #include <atomic>
 #include <jni.h>
@@ -20,7 +20,8 @@
 
 extern id<MTLDevice> g_device;
 
-#define MR_JNI(name) Java_com_pebbles_1boon_metalrender_backend_metal_MetalNative_##name
+#define MR_JNI(name)                                                           \
+  Java_com_pebbles_1boon_metalrender_backend_metal_MetalNative_##name
 
 static std::string g_backendLastError;
 
@@ -71,7 +72,8 @@ static std::mutex g_presentStatsMutex;
 static double g_lastPresentedTime = 0.0;
 static double g_presentIntervals[8192];
 static size_t g_presentIntervalCount = 0;
-static uint64_t g_presentCallbacks = 0, g_presentUnavailable = 0, g_presentOutOfOrder = 0, g_presentOverflow = 0;
+static uint64_t g_presentCallbacks = 0, g_presentUnavailable = 0,
+                g_presentOutOfOrder = 0, g_presentOverflow = 0;
 static std::atomic<uint64_t> g_nextRefreshNs{0};
 static std::atomic<uint64_t> g_refreshPeriodNs{0};
 static std::atomic<uint64_t> g_linkTick{0};
@@ -81,7 +83,7 @@ std::atomic<uint64_t> g_backendFrameInProgress{1};
 std::atomic<uint64_t> g_backendCompletedFrame{0};
 struct MRContext;
 static MRContext *g_backendCtx = nullptr;
- //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! 
+// VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!
 struct MRSampleRange {
   int slot = 0;
   int first = 0;
@@ -197,14 +199,19 @@ bool mr_arena_hiz_enabled();
 
 static void mr_end_encoders(MRContext *ctx) {
   if (ctx->render) {
-    id<MTLTexture> terrainDepth = ctx->terrainPass && ctx->deadDepth != ctx->renderDepth ? ctx->renderDepth : nil;
+    id<MTLTexture> terrainDepth =
+        ctx->terrainPass && ctx->deadDepth != ctx->renderDepth
+            ? ctx->renderDepth
+            : nil;
     ctx->terrainPass = false;
     if (ctx->renderDepth) {
-      [ctx->render setDepthStoreAction:(ctx->deadDepth == ctx->renderDepth) ? MTLStoreActionDontCare
-                                                                           : MTLStoreActionStore];
+      [ctx->render setDepthStoreAction:(ctx->deadDepth == ctx->renderDepth)
+                                           ? MTLStoreActionDontCare
+                                           : MTLStoreActionStore];
     }
     for (int i = 0; i < ctx->colorCount && i < 8; i++)
-      [ctx->render setColorStoreAction:(MTLStoreAction)ctx->colorStore[i] atIndex:(NSUInteger)i];
+      [ctx->render setColorStoreAction:(MTLStoreAction)ctx->colorStore[i]
+                               atIndex:(NSUInteger)i];
     ctx->colorCount = 0;
     [ctx->render endEncoding];
     [ctx->render release];
@@ -252,8 +259,10 @@ static void mr_setup_timestamps(MRContext *ctx) {
     return;
   const char *interval = getenv("METALRENDER_GPU_SAMPLE_INTERVAL");
   if (interval)
-    ctx->profileInterval = (uint32_t)std::max(1, std::min(1024, atoi(interval)));
-  if (![ctx->device supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary])
+    ctx->profileInterval =
+        (uint32_t)std::max(1, std::min(1024, atoi(interval)));
+  if (![ctx->device
+          supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary])
     return;
   id<MTLCounterSet> tsSet = nil;
   for (id<MTLCounterSet> set in ctx->device.counterSets) {
@@ -265,13 +274,15 @@ static void mr_setup_timestamps(MRContext *ctx) {
   if (!tsSet)
     return;
   for (int i = 0; i < MR_SAMPLE_SLOTS; i++) {
-    MTLCounterSampleBufferDescriptor *d = [[[MTLCounterSampleBufferDescriptor alloc] init] autorelease];
+    MTLCounterSampleBufferDescriptor *d =
+        [[[MTLCounterSampleBufferDescriptor alloc] init] autorelease];
     d.counterSet = tsSet;
     d.storageMode = MTLStorageModeShared;
     d.sampleCount = MR_SAMPLES_PER_SLOT;
     d.label = @"metalrender timestamps";
     NSError *error = nil;
-    ctx->sampleBuffers[i] = [ctx->device newCounterSampleBufferWithDescriptor:d error:&error];
+    ctx->sampleBuffers[i] =
+        [ctx->device newCounterSampleBufferWithDescriptor:d error:&error];
     if (!ctx->sampleBuffers[i]) {
       for (int j = 0; j < i; j++) {
         [ctx->sampleBuffers[j] release];
@@ -302,15 +313,20 @@ static int mr_pass_category(const std::string &label) {
   return 4;
 }
 
-static void mr_attach_samples(MRContext *ctx, MTLRenderPassDescriptor *rp, const std::string &label) {
-  if (!ctx->timestampsEnabled || ctx->profileFrame % ctx->profileInterval != 0 ||
+static void mr_attach_samples(MRContext *ctx, MTLRenderPassDescriptor *rp,
+                              const std::string &label) {
+  if (!ctx->timestampsEnabled ||
+      ctx->profileFrame % ctx->profileInterval != 0 ||
       ctx->sampleCursor + 2 > MR_SAMPLES_PER_SLOT)
     return;
   int index = ctx->sampleCursor;
-  rp.sampleBufferAttachments[0].sampleBuffer = ctx->sampleBuffers[ctx->sampleSlot];
+  rp.sampleBufferAttachments[0].sampleBuffer =
+      ctx->sampleBuffers[ctx->sampleSlot];
   rp.sampleBufferAttachments[0].startOfVertexSampleIndex = (NSUInteger)index;
-  rp.sampleBufferAttachments[0].endOfFragmentSampleIndex = (NSUInteger)(index + 1);
-  rp.sampleBufferAttachments[0].startOfFragmentSampleIndex = MTLCounterDontSample;
+  rp.sampleBufferAttachments[0].endOfFragmentSampleIndex =
+      (NSUInteger)(index + 1);
+  rp.sampleBufferAttachments[0].startOfFragmentSampleIndex =
+      MTLCounterDontSample;
   rp.sampleBufferAttachments[0].endOfVertexSampleIndex = MTLCounterDontSample;
   ctx->sampleCats[ctx->sampleCursor / 2] = (uint8_t)mr_pass_category(label);
   ctx->sampleLabels[ctx->sampleCursor / 2] = mr_pass_label_id(label);
@@ -318,19 +334,24 @@ static void mr_attach_samples(MRContext *ctx, MTLRenderPassDescriptor *rp, const
   ctx->cmdHasSamples = true;
 }
 
-static void mr_collect_samples(MRContext *ctx, MRSampleRange range, id<MTLCounterSampleBuffer> buffer,
+static void mr_collect_samples(MRContext *ctx, MRSampleRange range,
+                               id<MTLCounterSampleBuffer> buffer,
                                uint64_t cpuBase, uint64_t gpuBase) {
   if (range.count <= 0)
     return;
-  NSData *data = [buffer resolveCounterRange:NSMakeRange((NSUInteger)range.first, (NSUInteger)range.count)];
-  if (!data || data.length < (NSUInteger)range.count * sizeof(MTLCounterResultTimestamp))
+  NSData *data =
+      [buffer resolveCounterRange:NSMakeRange((NSUInteger)range.first,
+                                              (NSUInteger)range.count)];
+  if (!data ||
+      data.length < (NSUInteger)range.count * sizeof(MTLCounterResultTimestamp))
     return;
   MTLTimestamp cpu = 0, gpu = 0;
   [ctx->device sampleTimestamps:&cpu gpuTimestamp:&gpu];
   double scale = 1.0;
   if (gpu > gpuBase && cpu > cpuBase)
     scale = (double)(cpu - cpuBase) / (double)(gpu - gpuBase);
-  const MTLCounterResultTimestamp *values = (const MTLCounterResultTimestamp *)data.bytes;
+  const MTLCounterResultTimestamp *values =
+      (const MTLCounterResultTimestamp *)data.bytes;
   std::lock_guard<std::mutex> lock(ctx->accMutex);
   for (int i = 0; i + 1 < range.count; i += 2) {
     uint64_t a = values[i].timestamp;
@@ -375,12 +396,14 @@ extern "C" JNIEXPORT jstring JNICALL MR_JNI(nPassReport)(JNIEnv *env, jclass) {
     for (int i = 0; i < (int)g_passLabelNames.size(); i++)
       if (g_passLabelCount[i])
         order.push_back(i);
-    std::sort(order.begin(), order.end(), [](int a, int b) { return g_passLabelMs[a] > g_passLabelMs[b]; });
+    std::sort(order.begin(), order.end(),
+              [](int a, int b) { return g_passLabelMs[a] > g_passLabelMs[b]; });
     char buf[256];
     snprintf(buf, sizeof(buf), "frames=%u", g_passReportFrames);
     out += buf;
     for (int i : order) {
-      snprintf(buf, sizeof(buf), " | %s %.3fms x%.2f", g_passLabelNames[i].c_str(), g_passLabelMs[i] / frames,
+      snprintf(buf, sizeof(buf), " | %s %.3fms x%.2f",
+               g_passLabelNames[i].c_str(), g_passLabelMs[i] / frames,
                (double)g_passLabelCount[i] / frames);
       out += buf;
       g_passLabelMs[i] = 0;
@@ -391,29 +414,35 @@ extern "C" JNIEXPORT jstring JNICALL MR_JNI(nPassReport)(JNIEnv *env, jclass) {
   return env->NewStringUTF(out.c_str());
 }
 
-static CVReturn mr_display_link_callback(CVDisplayLinkRef, const CVTimeStamp *, const CVTimeStamp *outputTime,
-                                         CVOptionFlags, CVOptionFlags *, void *) {
+static CVReturn mr_display_link_callback(CVDisplayLinkRef, const CVTimeStamp *,
+                                         const CVTimeStamp *outputTime,
+                                         CVOptionFlags, CVOptionFlags *,
+                                         void *) {
   double nsPerTick = mr_timebase_ns_per_tick();
   g_nextRefreshNs.store((uint64_t)((double)outputTime->hostTime * nsPerTick));
   g_linkTick.fetch_add(1);
   if (outputTime->videoTimeScale > 0)
-    g_refreshPeriodNs.store((uint64_t)(1e9 * (double)outputTime->videoRefreshPeriod /
-                                       (double)outputTime->videoTimeScale));
+    g_refreshPeriodNs.store(
+        (uint64_t)(1e9 * (double)outputTime->videoRefreshPeriod /
+                   (double)outputTime->videoTimeScale));
   return kCVReturnSuccess;
 }
 
 static void mr_start_display_link() {
   if (g_displayLink)
     return;
-  if (CVDisplayLinkCreateWithCGDisplay(CGMainDisplayID(), &g_displayLink) != kCVReturnSuccess)
+  if (CVDisplayLinkCreateWithCGDisplay(CGMainDisplayID(), &g_displayLink) !=
+      kCVReturnSuccess)
     g_displayLink = nullptr;
   if (!g_displayLink)
     return;
-  CVDisplayLinkSetOutputCallback(g_displayLink, mr_display_link_callback, nullptr);
+  CVDisplayLinkSetOutputCallback(g_displayLink, mr_display_link_callback,
+                                 nullptr);
   CVDisplayLinkStart(g_displayLink);
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nDeviceCreate)(JNIEnv *env, jclass) {
+extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nDeviceCreate)(JNIEnv *env,
+                                                              jclass) {
   @autoreleasepool {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     if (!device) {
@@ -433,7 +462,8 @@ extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nDeviceCreate)(JNIEnv *env, jclas
   }
 }
 
-extern "C" JNIEXPORT jstring JNICALL MR_JNI(nDeviceName)(JNIEnv *env, jclass, jlong device) {
+extern "C" JNIEXPORT jstring JNICALL MR_JNI(nDeviceName)(JNIEnv *env, jclass,
+                                                         jlong device) {
   id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
   return env->NewStringUTF(d ? [[d name] UTF8String] : "unknown");
 }
@@ -442,14 +472,17 @@ extern "C" JNIEXPORT jstring JNICALL MR_JNI(nLastError)(JNIEnv *env, jclass) {
   return env->NewStringUTF(g_backendLastError.c_str());
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nRelease)(JNIEnv *, jclass, jlong object) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nRelease)(JNIEnv *, jclass,
+                                                   jlong object) {
   if (object) {
     id obj = (id)(uintptr_t)object;
     [obj release];
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nLibraryCreate)(JNIEnv *env, jclass, jlong device, jobject data,
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nLibraryCreate)(JNIEnv *env, jclass,
+                                                          jlong device,
+                                                          jobject data,
                                                           jint length) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
@@ -458,7 +491,8 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nLibraryCreate)(JNIEnv *env, jclass, j
       g_backendLastError = "invalid metallib data";
       return 0;
     }
-    dispatch_data_t dd = dispatch_data_create(bytes, (size_t)length, nullptr, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    dispatch_data_t dd = dispatch_data_create(bytes, (size_t)length, nullptr,
+                                              DISPATCH_DATA_DESTRUCTOR_DEFAULT);
     NSError *error = nil;
     id<MTLLibrary> lib = [d newLibraryWithData:dd error:&error];
     dispatch_release(dd);
@@ -477,7 +511,8 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nLibraryCreate)(JNIEnv *env, jclass, j
   }
 }
 
-extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nUniformBlockSizes)(JNIEnv *env, jclass) {
+extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nUniformBlockSizes)(JNIEnv *env,
+                                                                  jclass) {
   jint sizes[MR_BLOCK_COUNT];
   sizes[MR_BLOCK_PROJECTION] = sizeof(MRProjection);
   sizes[MR_BLOCK_DYNAMIC_TRANSFORMS] = sizeof(MRDynamicTransforms);
@@ -502,8 +537,8 @@ extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nUniformBlockSizes)(JNIEnv *env, j
   return out;
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(JNIEnv *, jclass, jlong nsWindow, jint width,
-                                                          jint height, jboolean vsync) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(
+    JNIEnv *, jclass, jlong nsWindow, jint width, jint height, jboolean vsync) {
   @autoreleasepool {
     NSWindow *window = (NSWindow *)(uintptr_t)nsWindow;
     if (!window || !g_device) {
@@ -525,7 +560,8 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(JNIEnv *, jclass, jlon
     layer.displaySyncEnabled = vsync ? YES : NO;
     layer.opaque = YES;
     layer.contentsScale = window.backingScaleFactor;
-    layer.drawableSize = CGSizeMake(width > 0 ? width : 1, height > 0 ? height : 1);
+    layer.drawableSize =
+        CGSizeMake(width > 0 ? width : 1, height > 0 ? height : 1);
     view.layer = layer;
     g_vsyncOn.store(vsync ? true : false);
     mr_start_display_link();
@@ -533,7 +569,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSurfaceCreate)(JNIEnv *, jclass, jlon
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nSurfaceResize)(JNIEnv *, jclass, jlong layerHandle, jint width,
+extern "C" JNIEXPORT void JNICALL MR_JNI(nSurfaceResize)(JNIEnv *, jclass,
+                                                         jlong layerHandle,
+                                                         jint width,
                                                          jint height) {
   CAMetalLayer *layer = (CAMetalLayer *)(uintptr_t)layerHandle;
   if (!layer || width <= 0 || height <= 0)
@@ -541,43 +579,56 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nSurfaceResize)(JNIEnv *, jclass, jlong
   layer.drawableSize = CGSizeMake(width, height);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nSurfaceSetVsync)(JNIEnv *, jclass, jlong layerHandle, jboolean vsync) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nSurfaceSetVsync)(JNIEnv *, jclass,
+                                                           jlong layerHandle,
+                                                           jboolean vsync) {
   CAMetalLayer *layer = (CAMetalLayer *)(uintptr_t)layerHandle;
   if (layer)
     layer.displaySyncEnabled = vsync ? YES : NO;
   g_vsyncOn.store(vsync ? true : false);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nSetPacedPresent)(JNIEnv *, jclass, jboolean enabled) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nSetPacedPresent)(JNIEnv *, jclass,
+                                                           jboolean enabled) {
   g_pacedAllowed.store(enabled ? true : false);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nSetPresentationDiagnostics)(JNIEnv *, jclass, jboolean enabled) {
+extern "C" JNIEXPORT void JNICALL
+MR_JNI(nSetPresentationDiagnostics)(JNIEnv *, jclass, jboolean enabled) {
   g_presentationDiagnostics.store(enabled == JNI_TRUE);
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nBackendStats)(JNIEnv *env, jclass) {
-  jlong values[3] = {(jlong)g_backendEncoders.load(), (jlong)g_backendPresents.load(),
+extern "C" JNIEXPORT jlongArray JNICALL MR_JNI(nBackendStats)(JNIEnv *env,
+                                                              jclass) {
+  jlong values[3] = {(jlong)g_backendEncoders.load(),
+                     (jlong)g_backendPresents.load(),
                      (jlong)g_backendSkippedPresents.load()};
   jlongArray out = env->NewLongArray(3);
   env->SetLongArrayRegion(out, 0, 3, values);
   return out;
 }
 
-extern "C" JNIEXPORT jstring JNICALL MR_JNI(nPresentationReport)(JNIEnv *env, jclass) {
+extern "C" JNIEXPORT jstring JNICALL MR_JNI(nPresentationReport)(JNIEnv *env,
+                                                                 jclass) {
   static uint64_t previousNs = 0, previousSubmitted = 0, previousSkipped = 0;
   uint64_t now = mr_now_ns();
-  uint64_t submitted = g_backendPresents.load(), skipped = g_backendSkippedPresents.load();
+  uint64_t submitted = g_backendPresents.load(),
+           skipped = g_backendSkippedPresents.load();
   std::vector<double> intervals;
   uint64_t callbacks, unavailable, outOfOrder, overflow;
   {
     std::lock_guard<std::mutex> lock(g_presentStatsMutex);
-    intervals.assign(g_presentIntervals, g_presentIntervals + g_presentIntervalCount);
+    intervals.assign(g_presentIntervals,
+                     g_presentIntervals + g_presentIntervalCount);
     g_presentIntervalCount = 0;
-    callbacks = g_presentCallbacks; g_presentCallbacks = 0;
-    unavailable = g_presentUnavailable; g_presentUnavailable = 0;
-    outOfOrder = g_presentOutOfOrder; g_presentOutOfOrder = 0;
-    overflow = g_presentOverflow; g_presentOverflow = 0;
+    callbacks = g_presentCallbacks;
+    g_presentCallbacks = 0;
+    unavailable = g_presentUnavailable;
+    g_presentUnavailable = 0;
+    outOfOrder = g_presentOutOfOrder;
+    g_presentOutOfOrder = 0;
+    overflow = g_presentOverflow;
+    g_presentOverflow = 0;
   }
   double seconds = previousNs ? (now - previousNs) / 1e9 : 0.0;
   char window[32];
@@ -585,37 +636,53 @@ extern "C" JNIEXPORT jstring JNICALL MR_JNI(nPresentationReport)(JNIEnv *env, jc
     snprintf(window, sizeof(window), "%.2fs", seconds);
   else
     snprintf(window, sizeof(window), "initial");
-  uint64_t submittedDelta = submitted - previousSubmitted, skippedDelta = skipped - previousSkipped;
-  previousNs = now; previousSubmitted = submitted; previousSkipped = skipped;
+  uint64_t submittedDelta = submitted - previousSubmitted,
+           skippedDelta = skipped - previousSkipped;
+  previousNs = now;
+  previousSubmitted = submitted;
+  previousSkipped = skipped;
   std::sort(intervals.begin(), intervals.end());
   char report[512];
   if (intervals.empty()) {
-    snprintf(report, sizeof(report), "window=%s submitted=%llu skipped=%llu callbacks=%llu unavailable=%llu out_of_order=%llu overflow=%llu intervals=0 vsync=%s paced=%s",
-             window, (unsigned long long)submittedDelta, (unsigned long long)skippedDelta,
-             (unsigned long long)callbacks, (unsigned long long)unavailable, (unsigned long long)outOfOrder,
-             (unsigned long long)overflow,
-             g_vsyncOn.load() ? "on" : "off", g_pacedAllowed.load() ? "on" : "off");
+    snprintf(
+        report, sizeof(report),
+        "window=%s submitted=%llu skipped=%llu callbacks=%llu unavailable=%llu "
+        "out_of_order=%llu overflow=%llu intervals=0 vsync=%s paced=%s",
+        window, (unsigned long long)submittedDelta,
+        (unsigned long long)skippedDelta, (unsigned long long)callbacks,
+        (unsigned long long)unavailable, (unsigned long long)outOfOrder,
+        (unsigned long long)overflow, g_vsyncOn.load() ? "on" : "off",
+        g_pacedAllowed.load() ? "on" : "off");
   } else {
     double sum = 0;
-    for (double interval : intervals) sum += interval;
+    for (double interval : intervals)
+      sum += interval;
     size_t p95 = (intervals.size() * 95 + 99) / 100 - 1;
     size_t p99 = (intervals.size() * 99 + 99) / 100 - 1;
-    snprintf(report, sizeof(report), "window=%s submitted=%llu skipped=%llu callbacks=%llu unavailable=%llu out_of_order=%llu overflow=%llu intervals=%zu interval_ms(avg=%.2f p95=%.2f p99=%.2f max=%.2f) vsync=%s paced=%s",
-             window, (unsigned long long)submittedDelta, (unsigned long long)skippedDelta,
-             (unsigned long long)callbacks, (unsigned long long)unavailable, (unsigned long long)outOfOrder,
-             (unsigned long long)overflow, intervals.size(), sum / intervals.size(), intervals[p95], intervals[p99], intervals.back(),
-             g_vsyncOn.load() ? "on" : "off", g_pacedAllowed.load() ? "on" : "off");
+    snprintf(
+        report, sizeof(report),
+        "window=%s submitted=%llu skipped=%llu callbacks=%llu unavailable=%llu "
+        "out_of_order=%llu overflow=%llu intervals=%zu interval_ms(avg=%.2f "
+        "p95=%.2f p99=%.2f max=%.2f) vsync=%s paced=%s",
+        window, (unsigned long long)submittedDelta,
+        (unsigned long long)skippedDelta, (unsigned long long)callbacks,
+        (unsigned long long)unavailable, (unsigned long long)outOfOrder,
+        (unsigned long long)overflow, intervals.size(), sum / intervals.size(),
+        intervals[p95], intervals[p99], intervals.back(),
+        g_vsyncOn.load() ? "on" : "off", g_pacedAllowed.load() ? "on" : "off");
   }
   return env->NewStringUTF(report);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPhysicalMemory(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPhysicalMemory(
+    JNIEnv *, jclass) {
   return (jlong)[[NSProcessInfo processInfo] physicalMemory];
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nPreciseSleep(JNIEnv *, jclass, jlong nanos) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nPreciseSleep(
+    JNIEnv *, jclass, jlong nanos) {
   static int kq = -1;
   if (nanos <= 0)
     return 0;
@@ -625,30 +692,36 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nPreciseSleep(JNIEn
     return -1;
   struct kevent64_s change;
   EV_SET64(&change, 1, EVFILT_TIMER, EV_ADD | EV_ENABLE | EV_ONESHOT,
-           NOTE_NSECONDS | NOTE_CRITICAL | NOTE_LEEWAY, (int64_t)nanos, 0, 0, 0);
+           NOTE_NSECONDS | NOTE_CRITICAL | NOTE_LEEWAY, (int64_t)nanos, 0, 0,
+           0);
   struct kevent64_s event;
   int n = kevent64(kq, &change, 1, &event, 1, 0, nullptr);
   return n >= 0 ? 0 : -1;
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nBufferCreate)(JNIEnv *, jclass, jlong device, jlong size,
-                                                         jboolean writeCombined) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nBufferCreate)(
+    JNIEnv *, jclass, jlong device, jlong size, jboolean writeCombined) {
   id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
   MTLResourceOptions options = MTLResourceStorageModeShared;
   if (writeCombined)
     options |= MTLResourceCPUCacheModeWriteCombined;
-  id<MTLBuffer> buffer = [d mr_newBufferWithLength:(NSUInteger)(size > 0 ? size : 4) options:options];
+  id<MTLBuffer> buffer =
+      [d mr_newBufferWithLength:(NSUInteger)(size > 0 ? size : 4)
+                        options:options];
   if (!buffer)
     g_backendLastError = "newBufferWithLength failed";
   return (jlong)(uintptr_t)buffer;
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nBufferContents)(JNIEnv *, jclass, jlong buffer) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nBufferContents)(JNIEnv *, jclass,
+                                                           jlong buffer) {
   id<MTLBuffer> b = (id<MTLBuffer>)(uintptr_t)buffer;
   return b ? (jlong)(uintptr_t)[b contents] : 0;
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nSetLabel)(JNIEnv *env, jclass, jlong object, jstring label) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nSetLabel)(JNIEnv *env, jclass,
+                                                    jlong object,
+                                                    jstring label) {
   if (!object || !label)
     return;
   @autoreleasepool {
@@ -658,8 +731,9 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nSetLabel)(JNIEnv *env, jclass, jlong o
   }
 }
 
-static jlong mr_texture_create(jlong device, jint type, jint format, jint width, jint height, jint depth,
-                               jint arrayLength, jint mipLevels, jint usage, jint storage) {
+static jlong mr_texture_create(jlong device, jint type, jint format, jint width,
+                               jint height, jint depth, jint arrayLength,
+                               jint mipLevels, jint usage, jint storage) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     MTLTextureDescriptor *desc = [[MTLTextureDescriptor alloc] init];
@@ -667,7 +741,9 @@ static jlong mr_texture_create(jlong device, jint type, jint format, jint width,
     desc.pixelFormat = (MTLPixelFormat)format;
     desc.width = (NSUInteger)width;
     desc.height = (NSUInteger)height;
-    desc.depth = (NSUInteger)(desc.textureType == MTLTextureType3D && depth > 0 ? depth : 1);
+    desc.depth =
+        (NSUInteger)(desc.textureType == MTLTextureType3D && depth > 0 ? depth
+                                                                       : 1);
     NSUInteger layers = (NSUInteger)(arrayLength > 0 ? arrayLength : 1);
     switch (desc.textureType) {
     case MTLTextureType2DArray:
@@ -692,20 +768,24 @@ static jlong mr_texture_create(jlong device, jint type, jint format, jint width,
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(JNIEnv *, jclass, jlong device, jint type, jint format,
-                                                          jint width, jint height, jint depthOrLayers,
-                                                          jint mipLevels, jint usage, jint storage) {
-  return mr_texture_create(device, type, format, width, height, depthOrLayers, depthOrLayers, mipLevels, usage,
-                           storage);
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreate)(
+    JNIEnv *, jclass, jlong device, jint type, jint format, jint width,
+    jint height, jint depthOrLayers, jint mipLevels, jint usage, jint storage) {
+  return mr_texture_create(device, type, format, width, height, depthOrLayers,
+                           depthOrLayers, mipLevels, usage, storage);
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureCreateEx)(JNIEnv *, jclass, jlong device, jint type, jint format,
-                                                            jint width, jint height, jint depth, jint arrayLength,
-                                                            jint mipLevels, jint usage, jint storage) {
-  return mr_texture_create(device, type, format, width, height, depth, arrayLength, mipLevels, usage, storage);
+extern "C" JNIEXPORT jlong JNICALL
+MR_JNI(nTextureCreateEx)(JNIEnv *, jclass, jlong device, jint type, jint format,
+                         jint width, jint height, jint depth, jint arrayLength,
+                         jint mipLevels, jint usage, jint storage) {
+  return mr_texture_create(device, type, format, width, height, depth,
+                           arrayLength, mipLevels, usage, storage);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxGenerateMipmaps)(JNIEnv *, jclass, jlong handle, jlong texture) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxGenerateMipmaps)(JNIEnv *, jclass,
+                                                              jlong handle,
+                                                              jlong texture) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   id<MTLTexture> t = (id<MTLTexture>)(uintptr_t)texture;
   if (!ctx || !t || t.mipmapLevelCount < 2)
@@ -713,24 +793,28 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxGenerateMipmaps)(JNIEnv *, jclass, 
   [mr_blit(ctx) generateMipmapsForTexture:t];
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureView)(JNIEnv *, jclass, jlong texture, jint format, jint type,
-                                                        jint baseMip, jint mipCount, jint baseSlice,
-                                                        jint sliceCount) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nTextureView)(
+    JNIEnv *, jclass, jlong texture, jint format, jint type, jint baseMip,
+    jint mipCount, jint baseSlice, jint sliceCount) {
   id<MTLTexture> tex = (id<MTLTexture>)(uintptr_t)texture;
   if (!tex)
     return 0;
-  id<MTLTexture> view = [tex newTextureViewWithPixelFormat:(MTLPixelFormat)format
-                                               textureType:(MTLTextureType)type
-                                                    levels:NSMakeRange((NSUInteger)baseMip, (NSUInteger)mipCount)
-                                                    slices:NSMakeRange((NSUInteger)baseSlice, (NSUInteger)sliceCount)];
+  id<MTLTexture> view =
+      [tex newTextureViewWithPixelFormat:(MTLPixelFormat)format
+                             textureType:(MTLTextureType)type
+                                  levels:NSMakeRange((NSUInteger)baseMip,
+                                                     (NSUInteger)mipCount)
+                                  slices:NSMakeRange((NSUInteger)baseSlice,
+                                                     (NSUInteger)sliceCount)];
   if (!view)
     g_backendLastError = "newTextureViewWithPixelFormat failed";
   return (jlong)(uintptr_t)view;
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreate)(JNIEnv *, jclass, jlong device, jint addressU,
-                                                          jint addressV, jint minFilter, jint magFilter,
-                                                          jint mipFilter, jint maxAnisotropy, jfloat lodMax) {
+extern "C" JNIEXPORT jlong JNICALL
+MR_JNI(nSamplerCreate)(JNIEnv *, jclass, jlong device, jint addressU,
+                       jint addressV, jint minFilter, jint magFilter,
+                       jint mipFilter, jint maxAnisotropy, jfloat lodMax) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     MTLSamplerDescriptor *desc = [[MTLSamplerDescriptor alloc] init];
@@ -749,11 +833,10 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreate)(JNIEnv *, jclass, jlon
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreateEx)(JNIEnv *, jclass, jlong device, jint addressU,
-                                                            jint addressV, jint addressW, jint minFilter,
-                                                            jint magFilter, jint mipFilter, jint maxAnisotropy,
-                                                            jfloat lodMin, jfloat lodMax, jint compareFunction,
-                                                            jint borderColor) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreateEx)(
+    JNIEnv *, jclass, jlong device, jint addressU, jint addressV, jint addressW,
+    jint minFilter, jint magFilter, jint mipFilter, jint maxAnisotropy,
+    jfloat lodMin, jfloat lodMax, jint compareFunction, jint borderColor) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     MTLSamplerDescriptor *desc = [[MTLSamplerDescriptor alloc] init];
@@ -777,7 +860,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSamplerCreateEx)(JNIEnv *, jclass, jl
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nDepthStencilCreate)(JNIEnv *, jclass, jlong device, jint compare,
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nDepthStencilCreate)(JNIEnv *, jclass,
+                                                               jlong device,
+                                                               jint compare,
                                                                jboolean write) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
@@ -823,13 +908,17 @@ static id<MTLBinaryArchive> mr_archive_get() {
   return g_mrArchive;
 }
 
-static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf, id<MTLFunction> ff,
-                                   jintArray vertexLayout, const std::vector<jint> &colorFormats, jint depthFormat,
-                                   const std::vector<jint> &blend, const std::vector<jint> &writeMasks,
-                                   jint topologyClass, const std::string &label, MRAsyncPipeline *async) {
+static jlong
+mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf,
+                      id<MTLFunction> ff, jintArray vertexLayout,
+                      const std::vector<jint> &colorFormats, jint depthFormat,
+                      const std::vector<jint> &blend,
+                      const std::vector<jint> &writeMasks, jint topologyClass,
+                      const std::string &label, MRAsyncPipeline *async) {
   @autoreleasepool {
     NSError *error = nil;
-    MTLRenderPipelineDescriptor *desc = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
+    MTLRenderPipelineDescriptor *desc =
+        [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
     desc.vertexFunction = vf;
     desc.fragmentFunction = ff;
     if (vertexLayout) {
@@ -838,7 +927,8 @@ static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction>
       if (n >= 1 && v[0] > 0) {
         MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
         vd.layouts[MR_SLOT_VERTEX].stride = (NSUInteger)v[0];
-        vd.layouts[MR_SLOT_VERTEX].stepFunction = MTLVertexStepFunctionPerVertex;
+        vd.layouts[MR_SLOT_VERTEX].stepFunction =
+            MTLVertexStepFunctionPerVertex;
         vd.layouts[MR_SLOT_VERTEX].stepRate = 1;
         for (jsize i = 1; i + 2 < n; i += 3) {
           NSUInteger attr = (NSUInteger)v[i];
@@ -853,12 +943,17 @@ static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction>
     desc.depthAttachmentPixelFormat = (MTLPixelFormat)depthFormat;
     desc.inputPrimitiveTopology = (MTLPrimitiveTopologyClass)topologyClass;
     for (size_t i = 0; i < colorFormats.size() && i < 8; i++) {
-      MTLRenderPipelineColorAttachmentDescriptor *att = desc.colorAttachments[i];
+      MTLRenderPipelineColorAttachmentDescriptor *att =
+          desc.colorAttachments[i];
       att.pixelFormat = (MTLPixelFormat)colorFormats[i];
       if (colorFormats[i] == (jint)MTLPixelFormatInvalid)
         continue;
-      att.writeMask = (MTLColorWriteMask)(writeMasks.empty() ? 0xF
-                                                              : writeMasks[i < writeMasks.size() ? i : writeMasks.size() - 1]);
+      att.writeMask =
+          (MTLColorWriteMask)(writeMasks.empty()
+                                  ? 0xF
+                                  : writeMasks[i < writeMasks.size()
+                                                   ? i
+                                                   : writeMasks.size() - 1]);
       if (blend.size() >= (i + 1) * 5 && blend[i * 5]) {
         att.blendingEnabled = YES;
         att.sourceRGBBlendFactor = (MTLBlendFactor)blend[i * 5 + 1];
@@ -876,7 +971,9 @@ static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction>
     }
     if (async) {
       [d newRenderPipelineStateWithDescriptor:desc
-                            completionHandler:^(id<MTLRenderPipelineState> state, NSError *err) {
+                            completionHandler:^(
+                                id<MTLRenderPipelineState> state,
+                                NSError *err) {
                               if (state) {
                                 mr_archive_add_render(desc);
                                 async->pso = [state retain];
@@ -888,7 +985,8 @@ static jlong mr_build_pipeline_mrt(JNIEnv *env, id<MTLDevice> d, id<MTLFunction>
                             }];
       return (jlong)(uintptr_t)async;
     }
-    id<MTLRenderPipelineState> pso = [d newRenderPipelineStateWithDescriptor:desc error:&error];
+    id<MTLRenderPipelineState> pso =
+        [d newRenderPipelineStateWithDescriptor:desc error:&error];
     if (!pso) {
       mr_set_error(error, ("pipeline " + label).c_str());
       return 0;
@@ -909,36 +1007,42 @@ static std::vector<jint> mr_int_vec(JNIEnv *env, jintArray a) {
   return out;
 }
 
-static jlong mr_build_pipeline(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf, id<MTLFunction> ff,
-                                jintArray vertexLayout, jint colorFormat, jint depthFormat, jintArray blend,
-                                jint writeMask, jint topologyClass, const std::string &label) {
+static jlong mr_build_pipeline(JNIEnv *env, id<MTLDevice> d, id<MTLFunction> vf,
+                               id<MTLFunction> ff, jintArray vertexLayout,
+                               jint colorFormat, jint depthFormat,
+                               jintArray blend, jint writeMask,
+                               jint topologyClass, const std::string &label) {
   std::vector<jint> formats{colorFormat};
   std::vector<jint> masks{writeMask};
-  return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend), masks,
+  return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats,
+                               depthFormat, mr_int_vec(env, blend), masks,
                                topologyClass, label, nullptr);
 }
 
-static id<MTLFunction> mr_constant_function(JNIEnv *env, id<MTLLibrary> lib, const std::string &name,
-                                            MTLFunctionConstantValues *values, const char *what) {
+static id<MTLFunction> mr_constant_function(JNIEnv *env, id<MTLLibrary> lib,
+                                            const std::string &name,
+                                            MTLFunctionConstantValues *values,
+                                            const char *what) {
   NSError *error = nil;
-  id<MTLFunction> f = [lib newFunctionWithName:[NSString stringWithUTF8String:name.c_str()]
-                                constantValues:values
-                                         error:&error];
+  id<MTLFunction> f =
+      [lib newFunctionWithName:[NSString stringWithUTF8String:name.c_str()]
+                constantValues:values
+                         error:&error];
   if (!f)
     mr_set_error(error, (std::string(what) + " " + name).c_str());
   return [f autorelease];
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreate)(JNIEnv *env, jclass, jlong device,
-                                                                 jlong library, jstring vertexName,
-                                                                 jstring fragmentName, jintArray constants,
-                                                                 jintArray vertexLayout, jint colorFormat,
-                                                                 jint depthFormat, jintArray blend,
-                                                                 jint writeMask, jint topologyClass) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreate)(
+    JNIEnv *env, jclass, jlong device, jlong library, jstring vertexName,
+    jstring fragmentName, jintArray constants, jintArray vertexLayout,
+    jint colorFormat, jint depthFormat, jintArray blend, jint writeMask,
+    jint topologyClass) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
-    MTLFunctionConstantValues *values = [[[MTLFunctionConstantValues alloc] init] autorelease];
+    MTLFunctionConstantValues *values =
+        [[[MTLFunctionConstantValues alloc] init] autorelease];
     if (constants) {
       jsize n = env->GetArrayLength(constants);
       jint *c = env->GetIntArrayElements(constants, nullptr);
@@ -963,28 +1067,31 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreate)(JNIEnv *env, jc
     NSError *error = nil;
     std::string vn = mr_jstring(env, vertexName);
     std::string fn = mr_jstring(env, fragmentName);
-    id<MTLFunction> vf = [[lib newFunctionWithName:[NSString stringWithUTF8String:vn.c_str()]
-                                    constantValues:values
-                                             error:&error] autorelease];
+    id<MTLFunction> vf =
+        [[lib newFunctionWithName:[NSString stringWithUTF8String:vn.c_str()]
+                   constantValues:values
+                            error:&error] autorelease];
     if (!vf) {
       mr_set_error(error, ("vertex function " + vn).c_str());
       return 0;
     }
-    id<MTLFunction> ff = [[lib newFunctionWithName:[NSString stringWithUTF8String:fn.c_str()]
-                                    constantValues:values
-                                             error:&error] autorelease];
+    id<MTLFunction> ff =
+        [[lib newFunctionWithName:[NSString stringWithUTF8String:fn.c_str()]
+                   constantValues:values
+                            error:&error] autorelease];
     if (!ff) {
       mr_set_error(error, ("fragment function " + fn).c_str());
       return 0;
     }
-    return mr_build_pipeline(env, d, vf, ff, vertexLayout, colorFormat, depthFormat, blend, writeMask,
-                             topologyClass, vn + "/" + fn);
+    return mr_build_pipeline(env, d, vf, ff, vertexLayout, colorFormat,
+                             depthFormat, blend, writeMask, topologyClass,
+                             vn + "/" + fn);
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSpirvLibraryCreate)(JNIEnv *env, jclass, jlong device, jobject spv,
-                                                               jint length, jboolean vertexStage,
-                                                               jintArray bindings) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSpirvLibraryCreate)(
+    JNIEnv *env, jclass, jlong device, jobject spv, jint length,
+    jboolean vertexStage, jintArray bindings) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     void *bytes = spv ? env->GetDirectBufferAddress(spv) : nullptr;
@@ -1002,17 +1109,18 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSpirvLibraryCreate)(JNIEnv *env, jcla
     }
     std::string msl;
     std::string error;
-    if (!mr_spirv_to_msl(words.data(), words.size(), vertexStage == JNI_TRUE, table.data(), table.size(), msl,
-                         error)) {
+    if (!mr_spirv_to_msl(words.data(), words.size(), vertexStage == JNI_TRUE,
+                         table.data(), table.size(), msl, error)) {
       g_backendLastError = "spirv translation failed: " + error;
       return 0;
     }
     MTLCompileOptions *options = [[[MTLCompileOptions alloc] init] autorelease];
     options.languageVersion = MTLLanguageVersion2_4;
     NSError *nsError = nil;
-    id<MTLLibrary> lib = [d newLibraryWithSource:[NSString stringWithUTF8String:msl.c_str()]
-                                         options:options
-                                           error:&nsError];
+    id<MTLLibrary> lib =
+        [d newLibraryWithSource:[NSString stringWithUTF8String:msl.c_str()]
+                        options:options
+                          error:&nsError];
     if (!lib) {
       mr_set_error(nsError, "translated msl failed to compile");
       return 0;
@@ -1028,9 +1136,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nSpirvLibraryCreate)(JNIEnv *env, jcla
   }
 }
 
-extern "C" JNIEXPORT jstring JNICALL MR_JNI(nSpirvToMsl)(JNIEnv *env, jclass, jobject spv, jint length,
-                                                          jint stage, jboolean fixupClip, jboolean flipY,
-                                                          jboolean extended, jintArray bindings) {
+extern "C" JNIEXPORT jstring JNICALL MR_JNI(nSpirvToMsl)(
+    JNIEnv *env, jclass, jobject spv, jint length, jint stage,
+    jboolean fixupClip, jboolean flipY, jboolean extended, jintArray bindings) {
   void *bytes = spv ? env->GetDirectBufferAddress(spv) : nullptr;
   if (!bytes || length < 20 || (length % 4) != 0) {
     g_backendLastError = "invalid spirv module";
@@ -1053,15 +1161,16 @@ extern "C" JNIEXPORT jstring JNICALL MR_JNI(nSpirvToMsl)(JNIEnv *env, jclass, jo
   opts.argumentBuffers = false;
   opts.readWriteTextures = extended == JNI_TRUE;
   std::string msl, error;
-  if (!mr_spirv_to_msl_ex(words.data(), words.size(), opts, table.data(), table.size(), msl, error)) {
+  if (!mr_spirv_to_msl_ex(words.data(), words.size(), opts, table.data(),
+                          table.size(), msl, error)) {
     g_backendLastError = "spirv translation failed: " + error;
     return nullptr;
   }
   return env->NewStringUTF(msl.c_str());
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nMslLibraryCreate)(JNIEnv *env, jclass, jlong device, jstring src,
-                                                             jint major, jint minor) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nMslLibraryCreate)(
+    JNIEnv *env, jclass, jlong device, jstring src, jint major, jint minor) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     const char *c = src ? env->GetStringUTFChars(src, nullptr) : nullptr;
@@ -1072,9 +1181,12 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nMslLibraryCreate)(JNIEnv *env, jclass
     NSString *ns = [NSString stringWithUTF8String:c];
     env->ReleaseStringUTFChars(src, c);
     MTLCompileOptions *options = [[[MTLCompileOptions alloc] init] autorelease];
-    options.languageVersion = (MTLLanguageVersion)(((NSUInteger)major << 16) | (NSUInteger)minor);
+    options.languageVersion =
+        (MTLLanguageVersion)(((NSUInteger)major << 16) | (NSUInteger)minor);
     NSError *nsError = nil;
-    id<MTLLibrary> lib = [d newLibraryWithSource:ns options:options error:&nsError];
+    id<MTLLibrary> lib = [d newLibraryWithSource:ns
+                                         options:options
+                                           error:&nsError];
     if (!lib) {
       mr_set_error(nsError, "msl failed to compile");
       return 0;
@@ -1084,8 +1196,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nMslLibraryCreate)(JNIEnv *env, jclass
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslated)(
-    JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
-    jint colorFormat, jint depthFormat, jintArray blend, jint writeMask, jint topologyClass) {
+    JNIEnv *env, jclass, jlong device, jlong vertexLibrary,
+    jlong fragmentLibrary, jintArray vertexLayout, jint colorFormat,
+    jint depthFormat, jintArray blend, jint writeMask, jint topologyClass) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     id<MTLLibrary> vl = (id<MTLLibrary>)(uintptr_t)vertexLibrary;
@@ -1096,20 +1209,24 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslated)(
       g_backendLastError = "translated library has no entry point";
       return 0;
     }
-    return mr_build_pipeline(env, d, vf, ff, vertexLayout, colorFormat, depthFormat, blend, writeMask,
-                             topologyClass, "translated");
+    return mr_build_pipeline(env, d, vf, ff, vertexLayout, colorFormat,
+                             depthFormat, blend, writeMask, topologyClass,
+                             "translated");
   }
 }
 
-static jlong mr_translated_mrt(JNIEnv *env, jlong device, jlong vertexLibrary, jlong fragmentLibrary,
-                               jintArray vertexLayout, jintArray colorFormats, jint depthFormat, jintArray blend,
-                               jintArray writeMasks, jint topologyClass, bool async) {
+static jlong mr_translated_mrt(JNIEnv *env, jlong device, jlong vertexLibrary,
+                               jlong fragmentLibrary, jintArray vertexLayout,
+                               jintArray colorFormats, jint depthFormat,
+                               jintArray blend, jintArray writeMasks,
+                               jint topologyClass, bool async) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     id<MTLLibrary> vl = (id<MTLLibrary>)(uintptr_t)vertexLibrary;
     id<MTLLibrary> fl = (id<MTLLibrary>)(uintptr_t)fragmentLibrary;
     id<MTLFunction> vf = [[vl newFunctionWithName:@MR_SPIRV_ENTRY] autorelease];
-    id<MTLFunction> ff = fl ? [[fl newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
+    id<MTLFunction> ff =
+        fl ? [[fl newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
     if (!vf || (fl && !ff)) {
       g_backendLastError = "translated library has no entry point";
       return 0;
@@ -1118,8 +1235,10 @@ static jlong mr_translated_mrt(JNIEnv *env, jlong device, jlong vertexLibrary, j
     if (formats.size() > 8)
       formats.resize(8);
     MRAsyncPipeline *a = async ? new MRAsyncPipeline() : nullptr;
-    jlong r = mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend),
-                                    mr_int_vec(env, writeMasks), topologyClass, "translated", a);
+    jlong r = mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats,
+                                    depthFormat, mr_int_vec(env, blend),
+                                    mr_int_vec(env, writeMasks), topologyClass,
+                                    "translated", a);
     if (!r && a)
       delete a;
     return r;
@@ -1127,27 +1246,35 @@ static jlong mr_translated_mrt(JNIEnv *env, jlong device, jlong vertexLibrary, j
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslatedMrt)(
-    JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
-    jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks, jint topologyClass) {
-  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary, vertexLayout, colorFormats, depthFormat,
-                           blend, writeMasks, topologyClass, false);
+    JNIEnv *env, jclass, jlong device, jlong vertexLibrary,
+    jlong fragmentLibrary, jintArray vertexLayout, jintArray colorFormats,
+    jint depthFormat, jintArray blend, jintArray writeMasks,
+    jint topologyClass) {
+  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary,
+                           vertexLayout, colorFormats, depthFormat, blend,
+                           writeMasks, topologyClass, false);
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateTranslatedAsync)(
-    JNIEnv *env, jclass, jlong device, jlong vertexLibrary, jlong fragmentLibrary, jintArray vertexLayout,
-    jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks, jint topologyClass) {
-  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary, vertexLayout, colorFormats, depthFormat,
-                           blend, writeMasks, topologyClass, true);
+    JNIEnv *env, jclass, jlong device, jlong vertexLibrary,
+    jlong fragmentLibrary, jintArray vertexLayout, jintArray colorFormats,
+    jint depthFormat, jintArray blend, jintArray writeMasks,
+    jint topologyClass) {
+  return mr_translated_mrt(env, device, vertexLibrary, fragmentLibrary,
+                           vertexLayout, colorFormats, depthFormat, blend,
+                           writeMasks, topologyClass, true);
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateMrt)(
-    JNIEnv *env, jclass, jlong device, jlong library, jstring vertexName, jstring fragmentName, jintArray constants,
-    jintArray vertexLayout, jintArray colorFormats, jint depthFormat, jintArray blend, jintArray writeMasks,
-    jint topologyClass) {
+    JNIEnv *env, jclass, jlong device, jlong library, jstring vertexName,
+    jstring fragmentName, jintArray constants, jintArray vertexLayout,
+    jintArray colorFormats, jint depthFormat, jintArray blend,
+    jintArray writeMasks, jint topologyClass) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
-    MTLFunctionConstantValues *values = [[[MTLFunctionConstantValues alloc] init] autorelease];
+    MTLFunctionConstantValues *values =
+        [[[MTLFunctionConstantValues alloc] init] autorelease];
     std::vector<jint> c = mr_int_vec(env, constants);
     for (size_t i = 0; i + 2 < c.size(); i += 3) {
       NSUInteger index = (NSUInteger)c[i];
@@ -1166,17 +1293,21 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nRenderPipelineCreateMrt)(
     }
     std::string vn = mr_jstring(env, vertexName);
     std::string fn = mr_jstring(env, fragmentName);
-    id<MTLFunction> vf = mr_constant_function(env, lib, vn, values, "vertex function");
+    id<MTLFunction> vf =
+        mr_constant_function(env, lib, vn, values, "vertex function");
     if (!vf)
       return 0;
-    id<MTLFunction> ff = mr_constant_function(env, lib, fn, values, "fragment function");
+    id<MTLFunction> ff =
+        mr_constant_function(env, lib, fn, values, "fragment function");
     if (!ff)
       return 0;
     std::vector<jint> formats = mr_int_vec(env, colorFormats);
     if (formats.size() > 8)
       formats.resize(8);
-    return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats, depthFormat, mr_int_vec(env, blend),
-                                 mr_int_vec(env, writeMasks), topologyClass, vn + "/" + fn, nullptr);
+    return mr_build_pipeline_mrt(env, d, vf, ff, vertexLayout, formats,
+                                 depthFormat, mr_int_vec(env, blend),
+                                 mr_int_vec(env, writeMasks), topologyClass,
+                                 vn + "/" + fn, nullptr);
   }
 }
 
@@ -1184,12 +1315,14 @@ static jlong mr_compute_translated(jlong device, jlong library, bool async) {
   @autoreleasepool {
     id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
     id<MTLLibrary> lib = (id<MTLLibrary>)(uintptr_t)library;
-    id<MTLFunction> f = lib ? [[lib newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
+    id<MTLFunction> f =
+        lib ? [[lib newFunctionWithName:@MR_SPIRV_ENTRY] autorelease] : nil;
     if (!d || !f) {
       g_backendLastError = "translated compute library has no entry point";
       return 0;
     }
-    MTLComputePipelineDescriptor *desc = [[[MTLComputePipelineDescriptor alloc] init] autorelease];
+    MTLComputePipelineDescriptor *desc =
+        [[[MTLComputePipelineDescriptor alloc] init] autorelease];
     desc.computeFunction = f;
     if (@available(macOS 11.0, *)) {
       id<MTLBinaryArchive> archive = mr_archive_get();
@@ -1200,8 +1333,9 @@ static jlong mr_compute_translated(jlong device, jlong library, bool async) {
       MRAsyncPipeline *a = new MRAsyncPipeline();
       [d newComputePipelineStateWithDescriptor:desc
                                        options:MTLPipelineOptionNone
-                             completionHandler:^(id<MTLComputePipelineState> state, MTLComputePipelineReflection *,
-                                                 NSError *err) {
+                             completionHandler:^(
+                                 id<MTLComputePipelineState> state,
+                                 MTLComputePipelineReflection *, NSError *err) {
                                if (state) {
                                  mr_archive_add_compute(desc);
                                  a->pso = [state retain];
@@ -1214,10 +1348,11 @@ static jlong mr_compute_translated(jlong device, jlong library, bool async) {
       return (jlong)(uintptr_t)a;
     }
     NSError *error = nil;
-    id<MTLComputePipelineState> pso = [d newComputePipelineStateWithDescriptor:desc
-                                                                       options:MTLPipelineOptionNone
-                                                                    reflection:nil
-                                                                         error:&error];
+    id<MTLComputePipelineState> pso =
+        [d newComputePipelineStateWithDescriptor:desc
+                                         options:MTLPipelineOptionNone
+                                      reflection:nil
+                                           error:&error];
     if (!pso) {
       mr_set_error(error, "compute pipeline");
       return 0;
@@ -1227,38 +1362,45 @@ static jlong mr_compute_translated(jlong device, jlong library, bool async) {
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nComputePipelineCreateTranslated)(JNIEnv *, jclass, jlong device,
-                                                                            jlong library) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nComputePipelineCreateTranslated)(
+    JNIEnv *, jclass, jlong device, jlong library) {
   return mr_compute_translated(device, library, false);
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nComputePipelineCreateTranslatedAsync)(JNIEnv *, jclass, jlong device,
-                                                                                 jlong library) {
+extern "C" JNIEXPORT jlong JNICALL
+MR_JNI(nComputePipelineCreateTranslatedAsync)(JNIEnv *, jclass, jlong device,
+                                              jlong library) {
   return mr_compute_translated(device, library, true);
 }
 
-extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nComputePipelineInfo)(JNIEnv *env, jclass, jlong pso) {
+extern "C" JNIEXPORT jintArray JNICALL MR_JNI(nComputePipelineInfo)(JNIEnv *env,
+                                                                    jclass,
+                                                                    jlong pso) {
   id<MTLComputePipelineState> p = (id<MTLComputePipelineState>)(uintptr_t)pso;
   if (!p)
     return nullptr;
-  jint v[3] = {(jint)p.maxTotalThreadsPerThreadgroup, (jint)p.threadExecutionWidth,
+  jint v[3] = {(jint)p.maxTotalThreadsPerThreadgroup,
+               (jint)p.threadExecutionWidth,
                (jint)p.staticThreadgroupMemoryLength};
   jintArray out = env->NewIntArray(3);
   env->SetIntArrayRegion(out, 0, 3, v);
   return out;
 }
 
-extern "C" JNIEXPORT jint JNICALL MR_JNI(nPipelineReady)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT jint JNICALL MR_JNI(nPipelineReady)(JNIEnv *, jclass,
+                                                         jlong handle) {
   MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
   return a ? a->state.load() : -1;
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nPipelineResult)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nPipelineResult)(JNIEnv *, jclass,
+                                                           jlong handle) {
   MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
   return a && a->state.load() == 1 ? (jlong)(uintptr_t)a->pso : 0;
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nPipelineAsyncFree)(JNIEnv *, jclass, jlong handle, jboolean releasePso) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nPipelineAsyncFree)(
+    JNIEnv *, jclass, jlong handle, jboolean releasePso) {
   MRAsyncPipeline *a = (MRAsyncPipeline *)(uintptr_t)handle;
   if (!a || a->state.load() == 0)
     return;
@@ -1267,16 +1409,21 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nPipelineAsyncFree)(JNIEnv *, jclass, j
   delete a;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheInit)(JNIEnv *env, jclass, jlong device, jstring path) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheInit)(JNIEnv *env,
+                                                                 jclass,
+                                                                 jlong device,
+                                                                 jstring path) {
   @autoreleasepool {
     if (@available(macOS 11.0, *)) {
       id<MTLDevice> d = (id<MTLDevice>)(uintptr_t)device;
       std::lock_guard<std::mutex> lock(g_archiveMutex);
       if (g_mrArchive)
         return JNI_TRUE;
-      MTLBinaryArchiveDescriptor *ad = [[[MTLBinaryArchiveDescriptor alloc] init] autorelease];
+      MTLBinaryArchiveDescriptor *ad =
+          [[[MTLBinaryArchiveDescriptor alloc] init] autorelease];
       if (path) {
-        NSString *p = [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
+        NSString *p =
+            [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
         if ([[NSFileManager defaultManager] fileExistsAtPath:p])
           ad.url = [NSURL fileURLWithPath:p];
       }
@@ -1294,7 +1441,8 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheInit)(JNIEnv *env, jc
   }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheSerialize)(JNIEnv *env, jclass, jstring path) {
+extern "C" JNIEXPORT jboolean JNICALL
+MR_JNI(nPipelineCacheSerialize)(JNIEnv *env, jclass, jstring path) {
   @autoreleasepool {
     if (@available(macOS 11.0, *)) {
       if (!path)
@@ -1302,7 +1450,8 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheSerialize)(JNIEnv *en
       std::lock_guard<std::mutex> lock(g_archiveMutex);
       if (!g_mrArchive)
         return JNI_FALSE;
-      NSString *p = [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
+      NSString *p =
+          [NSString stringWithUTF8String:mr_jstring(env, path).c_str()];
       NSError *e = nil;
       BOOL ok = [g_mrArchive serializeToURL:[NSURL fileURLWithPath:p] error:&e];
       if (!ok)
@@ -1313,7 +1462,8 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nPipelineCacheSerialize)(JNIEnv *en
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCreate)(JNIEnv *, jclass, jlong device, jlong queue,
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCreate)(JNIEnv *, jclass,
+                                                      jlong device, jlong queue,
                                                       jlong library) {
   @autoreleasepool {
     MRContext *ctx = new MRContext();
@@ -1325,11 +1475,15 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCreate)(JNIEnv *, jclass, jlong de
     mr_setup_timestamps(ctx);
     g_backendCtx = ctx;
     NSError *error = nil;
-    MTLRenderPipelineDescriptor *desc = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
-    desc.vertexFunction = [[ctx->library newFunctionWithName:@"mr_present_vertex"] autorelease];
-    desc.fragmentFunction = [[ctx->library newFunctionWithName:@"mr_present_fragment"] autorelease];
+    MTLRenderPipelineDescriptor *desc =
+        [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
+    desc.vertexFunction =
+        [[ctx->library newFunctionWithName:@"mr_present_vertex"] autorelease];
+    desc.fragmentFunction =
+        [[ctx->library newFunctionWithName:@"mr_present_fragment"] autorelease];
     desc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
-    ctx->presentPipeline = [ctx->device newRenderPipelineStateWithDescriptor:desc error:&error];
+    ctx->presentPipeline =
+        [ctx->device newRenderPipelineStateWithDescriptor:desc error:&error];
     if (!ctx->presentPipeline) {
       mr_set_error(error, "present pipeline");
       [ctx->event release];
@@ -1339,7 +1493,8 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCreate)(JNIEnv *, jclass, jlong de
       delete ctx;
       return 0;
     }
-    MTLDepthStencilDescriptor *dsd = [[[MTLDepthStencilDescriptor alloc] init] autorelease];
+    MTLDepthStencilDescriptor *dsd =
+        [[[MTLDepthStencilDescriptor alloc] init] autorelease];
     dsd.depthCompareFunction = MTLCompareFunctionAlways;
     dsd.depthWriteEnabled = YES;
     ctx->clearDepthWrite = [ctx->device newDepthStencilStateWithDescriptor:dsd];
@@ -1349,7 +1504,8 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCreate)(JNIEnv *, jclass, jlong de
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDestroy)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDestroy)(JNIEnv *, jclass,
+                                                      jlong handle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx)
     return;
@@ -1376,24 +1532,25 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDestroy)(JNIEnv *, jclass, jlong ha
   delete ctx;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRender)(JNIEnv *env, jclass, jlong handle, jstring label,
-                                                              jlong colorTex, jint colorLevel, jint colorSlice,
-                                                              jboolean clearColor, jfloat r, jfloat g, jfloat b,
-                                                              jfloat a, jlong depthTex, jint depthLevel,
-                                                              jint depthSlice, jboolean clearDepth,
-                                                              jdouble depth) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRender)(
+    JNIEnv *env, jclass, jlong handle, jstring label, jlong colorTex,
+    jint colorLevel, jint colorSlice, jboolean clearColor, jfloat r, jfloat g,
+    jfloat b, jfloat a, jlong depthTex, jint depthLevel, jint depthSlice,
+    jboolean clearDepth, jdouble depth) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     mr_end_encoders(ctx);
     id<MTLTexture> color = (id<MTLTexture>)(uintptr_t)colorTex;
     id<MTLTexture> depthTexture = (id<MTLTexture>)(uintptr_t)depthTex;
-    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassDescriptor *rp =
+        [MTLRenderPassDescriptor renderPassDescriptor];
     int width = 0, height = 0;
     if (color) {
       rp.colorAttachments[0].texture = color;
       rp.colorAttachments[0].level = (NSUInteger)colorLevel;
       rp.colorAttachments[0].slice = (NSUInteger)colorSlice;
-      rp.colorAttachments[0].loadAction = clearColor ? MTLLoadActionClear : MTLLoadActionLoad;
+      rp.colorAttachments[0].loadAction =
+          clearColor ? MTLLoadActionClear : MTLLoadActionLoad;
       rp.colorAttachments[0].clearColor = MTLClearColorMake(r, g, b, a);
       rp.colorAttachments[0].storeAction = MTLStoreActionUnknown;
       width = (int)MAX((NSUInteger)1, color.width >> colorLevel);
@@ -1403,7 +1560,8 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRender)(JNIEnv *env, jclas
       rp.depthAttachment.texture = depthTexture;
       rp.depthAttachment.level = (NSUInteger)depthLevel;
       rp.depthAttachment.slice = (NSUInteger)depthSlice;
-      rp.depthAttachment.loadAction = clearDepth ? MTLLoadActionClear : MTLLoadActionLoad;
+      rp.depthAttachment.loadAction =
+          clearDepth ? MTLLoadActionClear : MTLLoadActionLoad;
       rp.depthAttachment.clearDepth = depth;
       rp.depthAttachment.storeAction = MTLStoreActionUnknown;
       if (!color) {
@@ -1434,18 +1592,18 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRender)(JNIEnv *env, jclas
     ctx->colorFormat = color ? color.pixelFormat : MTLPixelFormatInvalid;
     ctx->colorCount = color ? 1 : 0;
     ctx->colorStore[0] = (int)MTLStoreActionStore;
-    ctx->depthFormat = depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
+    ctx->depthFormat =
+        depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
     MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
     [ctx->render setViewport:vp];
     return JNI_TRUE;
   }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(JNIEnv *env, jclass, jlong handle, jstring label,
-                                                                 jlongArray colorTextures, jintArray loadActions,
-                                                                 jfloatArray clearColors, jlong depthTex,
-                                                                 jint depthLoad, jfloat clearDepth,
-                                                                 jintArray storeActions) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(
+    JNIEnv *env, jclass, jlong handle, jstring label, jlongArray colorTextures,
+    jintArray loadActions, jfloatArray clearColors, jlong depthTex,
+    jint depthLoad, jfloat clearDepth, jintArray storeActions) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     mr_end_encoders(ctx);
@@ -1459,13 +1617,20 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(JNIEnv *env, jc
     if (n > 0)
       env->GetLongArrayRegion(colorTextures, 0, n, texs.data());
     if (loadActions)
-      env->GetIntArrayRegion(loadActions, 0, std::min(n, env->GetArrayLength(loadActions)), loads.data());
+      env->GetIntArrayRegion(loadActions, 0,
+                             std::min(n, env->GetArrayLength(loadActions)),
+                             loads.data());
     if (storeActions)
-      env->GetIntArrayRegion(storeActions, 0, std::min(n, env->GetArrayLength(storeActions)), stores.data());
+      env->GetIntArrayRegion(storeActions, 0,
+                             std::min(n, env->GetArrayLength(storeActions)),
+                             stores.data());
     if (clearColors)
-      env->GetFloatArrayRegion(clearColors, 0, std::min(n * 4, env->GetArrayLength(clearColors)), clears.data());
+      env->GetFloatArrayRegion(
+          clearColors, 0, std::min(n * 4, env->GetArrayLength(clearColors)),
+          clears.data());
     id<MTLTexture> depthTexture = (id<MTLTexture>)(uintptr_t)depthTex;
-    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassDescriptor *rp =
+        [MTLRenderPassDescriptor renderPassDescriptor];
     int width = 0, height = 0;
     id<MTLTexture> first = nil;
     for (jsize i = 0; i < n; i++) {
@@ -1477,8 +1642,9 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(JNIEnv *env, jc
       rp.colorAttachments[i].texture = t;
       rp.colorAttachments[i].loadAction = (MTLLoadAction)loads[(size_t)i];
       rp.colorAttachments[i].storeAction = MTLStoreActionUnknown;
-      rp.colorAttachments[i].clearColor = MTLClearColorMake(clears[(size_t)i * 4], clears[(size_t)i * 4 + 1],
-                                                            clears[(size_t)i * 4 + 2], clears[(size_t)i * 4 + 3]);
+      rp.colorAttachments[i].clearColor = MTLClearColorMake(
+          clears[(size_t)i * 4], clears[(size_t)i * 4 + 1],
+          clears[(size_t)i * 4 + 2], clears[(size_t)i * 4 + 3]);
     }
     if (first) {
       width = (int)first.width;
@@ -1516,16 +1682,19 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginRenderMrt)(JNIEnv *env, jc
     ctx->colorFormat = first ? first.pixelFormat : MTLPixelFormatInvalid;
     ctx->colorCount = (int)n;
     for (jsize i = 0; i < n; i++)
-      ctx->colorStore[i] = stores[(size_t)i] == (jint)MTLStoreActionUnknown ? (int)MTLStoreActionStore : stores[(size_t)i];
-    ctx->depthFormat = depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
+      ctx->colorStore[i] = stores[(size_t)i] == (jint)MTLStoreActionUnknown
+                               ? (int)MTLStoreActionStore
+                               : stores[(size_t)i];
+    ctx->depthFormat =
+        depthTexture ? depthTexture.pixelFormat : MTLPixelFormatInvalid;
     MTLViewport vp = {0.0, 0.0, (double)width, (double)height, 0.0, 1.0};
     [ctx->render setViewport:vp];
     return JNI_TRUE;
   }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginCompute)(JNIEnv *env, jclass, jlong handle, jstring label,
-                                                               jlong pipeline) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginCompute)(
+    JNIEnv *env, jclass, jlong handle, jstring label, jlong pipeline) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     mr_end_encoders(ctx);
@@ -1536,60 +1705,80 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxBeginCompute)(JNIEnv *env, jcla
     }
     ctx->frameEncoders++;
     if (label)
-      ctx->compute.label = [NSString stringWithUTF8String:mr_jstring(env, label).c_str()];
+      ctx->compute.label =
+          [NSString stringWithUTF8String:mr_jstring(env, label).c_str()];
     if (pipeline)
-      [ctx->compute setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)pipeline];
+      [ctx->compute
+          setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)
+                                      pipeline];
     return JNI_TRUE;
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputePipeline)(JNIEnv *, jclass, jlong handle, jlong pipeline) {
+extern "C" JNIEXPORT void JNICALL
+MR_JNI(nCtxSetComputePipeline)(JNIEnv *, jclass, jlong handle, jlong pipeline) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->compute && pipeline)
-    [ctx->compute setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)pipeline];
+    [ctx->compute
+        setComputePipelineState:(id<MTLComputePipelineState>)(uintptr_t)
+                                    pipeline];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeBuffer)(JNIEnv *, jclass, jlong handle, jlong buffer,
-                                                               jlong offset, jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeBuffer)(
+    JNIEnv *, jclass, jlong handle, jlong buffer, jlong offset, jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->compute)
-    [ctx->compute setBuffer:(id<MTLBuffer>)(uintptr_t)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index];
+    [ctx->compute setBuffer:(id<MTLBuffer>)(uintptr_t)buffer
+                     offset:(NSUInteger)offset
+                    atIndex:(NSUInteger)index];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeTexture)(JNIEnv *, jclass, jlong handle, jlong texture,
-                                                                jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeTexture)(
+    JNIEnv *, jclass, jlong handle, jlong texture, jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->compute)
-    [ctx->compute setTexture:(id<MTLTexture>)(uintptr_t)texture atIndex:(NSUInteger)index];
+    [ctx->compute setTexture:(id<MTLTexture>)(uintptr_t)texture
+                     atIndex:(NSUInteger)index];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeSampler)(JNIEnv *, jclass, jlong handle, jlong sampler,
-                                                                jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetComputeSampler)(
+    JNIEnv *, jclass, jlong handle, jlong sampler, jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->compute && sampler)
-    [ctx->compute setSamplerState:(id<MTLSamplerState>)(uintptr_t)sampler atIndex:(NSUInteger)index];
+    [ctx->compute setSamplerState:(id<MTLSamplerState>)(uintptr_t)sampler
+                          atIndex:(NSUInteger)index];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDispatch)(JNIEnv *, jclass, jlong handle, jint gx, jint gy, jint gz,
-                                                       jint tx, jint ty, jint tz) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDispatch)(JNIEnv *, jclass,
+                                                       jlong handle, jint gx,
+                                                       jint gy, jint gz,
+                                                       jint tx, jint ty,
+                                                       jint tz) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->compute)
     return;
-  [ctx->compute dispatchThreadgroups:MTLSizeMake((NSUInteger)gx, (NSUInteger)gy, (NSUInteger)gz)
-               threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty, (NSUInteger)tz)];
+  [ctx->compute dispatchThreadgroups:MTLSizeMake((NSUInteger)gx, (NSUInteger)gy,
+                                                 (NSUInteger)gz)
+               threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty,
+                                                 (NSUInteger)tz)];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDispatchIndirect)(JNIEnv *, jclass, jlong handle, jlong buffer,
-                                                               jlong offset, jint tx, jint ty, jint tz) {
+extern "C" JNIEXPORT void JNICALL
+MR_JNI(nCtxDispatchIndirect)(JNIEnv *, jclass, jlong handle, jlong buffer,
+                             jlong offset, jint tx, jint ty, jint tz) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->compute)
     return;
-  [ctx->compute dispatchThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)(uintptr_t)buffer
-                                  indirectBufferOffset:(NSUInteger)offset
-                                 threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx, (NSUInteger)ty, (NSUInteger)tz)];
+  [ctx->compute
+      dispatchThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)(uintptr_t)buffer
+                        indirectBufferOffset:(NSUInteger)offset
+                       threadsPerThreadgroup:MTLSizeMake((NSUInteger)tx,
+                                                         (NSUInteger)ty,
+                                                         (NSUInteger)tz)];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndCompute)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndCompute)(JNIEnv *, jclass,
+                                                         jlong handle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->compute)
     return;
@@ -1598,11 +1787,15 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndCompute)(JNIEnv *, jclass, jlong
   ctx->compute = nil;
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndEncoder)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxEndEncoder)(JNIEnv *, jclass,
+                                                         jlong handle) {
   mr_end_encoders((MRContext *)(uintptr_t)handle);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxPushDebugGroup)(JNIEnv *env, jclass, jlong handle, jstring label) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxPushDebugGroup)(JNIEnv *env,
+                                                             jclass,
+                                                             jlong handle,
+                                                             jstring label) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render || !label)
     return;
@@ -1612,19 +1805,21 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxPushDebugGroup)(JNIEnv *env, jclass
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxPopDebugGroup)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxPopDebugGroup)(JNIEnv *, jclass,
+                                                            jlong handle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->render)
     [ctx->render popDebugGroup];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetPipeline)(JNIEnv *, jclass, jlong handle, jlong pso, jlong dss,
-                                                          jint cullMode, jint winding, jint fillMode,
-                                                          jfloat depthBias, jfloat slopeScale) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetPipeline)(
+    JNIEnv *, jclass, jlong handle, jlong pso, jlong dss, jint cullMode,
+    jint winding, jint fillMode, jfloat depthBias, jfloat slopeScale) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
     return;
-  [ctx->render setRenderPipelineState:(id<MTLRenderPipelineState>)(uintptr_t)pso];
+  [ctx->render
+      setRenderPipelineState:(id<MTLRenderPipelineState>)(uintptr_t)pso];
   if (dss)
     [ctx->render setDepthStencilState:(id<MTLDepthStencilState>)(uintptr_t)dss];
   [ctx->render setCullMode:(MTLCullMode)cullMode];
@@ -1633,26 +1828,35 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetPipeline)(JNIEnv *, jclass, jlon
   [ctx->render setDepthBias:depthBias slopeScale:slopeScale clamp:0.0f];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetVertexBuffer)(JNIEnv *, jclass, jlong handle, jlong buffer,
-                                                              jlong offset, jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetVertexBuffer)(
+    JNIEnv *, jclass, jlong handle, jlong buffer, jlong offset, jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
     return;
-  [ctx->render setVertexBuffer:(id<MTLBuffer>)(uintptr_t)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index];
+  [ctx->render setVertexBuffer:(id<MTLBuffer>)(uintptr_t)buffer
+                        offset:(NSUInteger)offset
+                       atIndex:(NSUInteger)index];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetBuffer)(JNIEnv *, jclass, jlong handle, jlong buffer, jlong offset,
-                                                        jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetBuffer)(
+    JNIEnv *, jclass, jlong handle, jlong buffer, jlong offset, jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
     return;
   id<MTLBuffer> b = (id<MTLBuffer>)(uintptr_t)buffer;
-  [ctx->render setVertexBuffer:b offset:(NSUInteger)offset atIndex:(NSUInteger)index];
-  [ctx->render setFragmentBuffer:b offset:(NSUInteger)offset atIndex:(NSUInteger)index];
+  [ctx->render setVertexBuffer:b
+                        offset:(NSUInteger)offset
+                       atIndex:(NSUInteger)index];
+  [ctx->render setFragmentBuffer:b
+                          offset:(NSUInteger)offset
+                         atIndex:(NSUInteger)index];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetTexture)(JNIEnv *, jclass, jlong handle, jlong texture,
-                                                         jlong samplerState, jint index) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetTexture)(JNIEnv *, jclass,
+                                                         jlong handle,
+                                                         jlong texture,
+                                                         jlong samplerState,
+                                                         jint index) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
     return;
@@ -1667,7 +1871,9 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetTexture)(JNIEnv *, jclass, jlong
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetScissor)(JNIEnv *, jclass, jlong handle, jint x, jint y, jint w,
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetScissor)(JNIEnv *, jclass,
+                                                         jlong handle, jint x,
+                                                         jint y, jint w,
                                                          jint h) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
@@ -1676,11 +1882,14 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetScissor)(JNIEnv *, jclass, jlong
   int y0 = MAX(0, MIN(y, ctx->targetHeight));
   int x1 = MAX(x0, MIN(x + w, ctx->targetWidth));
   int y1 = MAX(y0, MIN(y + h, ctx->targetHeight));
-  MTLScissorRect rect = {(NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0), (NSUInteger)(y1 - y0)};
+  MTLScissorRect rect = {(NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0),
+                         (NSUInteger)(y1 - y0)};
   [ctx->render setScissorRect:rect];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetViewport)(JNIEnv *, jclass, jlong handle, jint x, jint y, jint w,
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetViewport)(JNIEnv *, jclass,
+                                                          jlong handle, jint x,
+                                                          jint y, jint w,
                                                           jint h) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
@@ -1691,12 +1900,15 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxSetViewport)(JNIEnv *, jclass, jlon
     x = 0;
     y = 0;
   }
-  MTLViewport vp = {(double)x, (double)y, (double)MAX(w, 1), (double)MAX(h, 1), 0.0, 1.0};
+  MTLViewport vp = {(double)x,         (double)y, (double)MAX(w, 1),
+                    (double)MAX(h, 1), 0.0,       1.0};
   [ctx->render setViewport:vp];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDraw)(JNIEnv *, jclass, jlong handle, jint primitive, jint start,
-                                                   jint count, jint instances) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDraw)(JNIEnv *, jclass,
+                                                   jlong handle, jint primitive,
+                                                   jint start, jint count,
+                                                   jint instances) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render || count <= 0)
     return;
@@ -1706,38 +1918,46 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDraw)(JNIEnv *, jclass, jlong handl
                 instanceCount:(NSUInteger)(instances > 0 ? instances : 1)];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxDrawIndexed)(JNIEnv *, jclass, jlong handle, jint primitive,
-                                                          jint indexCount, jboolean index32, jlong indexBuffer,
-                                                          jlong indexOffset, jint instances, jint baseVertex) {
+extern "C" JNIEXPORT void JNICALL
+MR_JNI(nCtxDrawIndexed)(JNIEnv *, jclass, jlong handle, jint primitive,
+                        jint indexCount, jboolean index32, jlong indexBuffer,
+                        jlong indexOffset, jint instances, jint baseVertex) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render || indexCount <= 0 || !indexBuffer)
     return;
-  [ctx->render drawIndexedPrimitives:(MTLPrimitiveType)primitive
-                          indexCount:(NSUInteger)indexCount
-                           indexType:index32 ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16
-                         indexBuffer:(id<MTLBuffer>)(uintptr_t)indexBuffer
-                   indexBufferOffset:(NSUInteger)indexOffset
-                       instanceCount:(NSUInteger)(instances > 0 ? instances : 1)
-                          baseVertex:(NSInteger)baseVertex
-                        baseInstance:0];
+  [ctx->render
+      drawIndexedPrimitives:(MTLPrimitiveType)primitive
+                 indexCount:(NSUInteger)indexCount
+                  indexType:index32 ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16
+                indexBuffer:(id<MTLBuffer>)(uintptr_t)indexBuffer
+          indexBufferOffset:(NSUInteger)indexOffset
+              instanceCount:(NSUInteger)(instances > 0 ? instances : 1)
+                 baseVertex:(NSInteger)baseVertex
+               baseInstance:0];
 }
 
-static id<MTLRenderPipelineState> mr_clear_pipeline(MRContext *ctx, bool depthOnly = false) {
-  uint64_t key = ((uint64_t)ctx->colorFormat << 32) | (uint64_t)ctx->depthFormat;
+static id<MTLRenderPipelineState> mr_clear_pipeline(MRContext *ctx,
+                                                    bool depthOnly = false) {
+  uint64_t key =
+      ((uint64_t)ctx->colorFormat << 32) | (uint64_t)ctx->depthFormat;
   if (depthOnly)
     key |= (1ull << 63);
   auto it = ctx->clearPipelines.find(key);
   if (it != ctx->clearPipelines.end())
     return it->second;
   NSError *error = nil;
-  MTLRenderPipelineDescriptor *desc = [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
-  desc.vertexFunction = [[ctx->library newFunctionWithName:@"mr_clear_vertex"] autorelease];
-  desc.fragmentFunction = [[ctx->library newFunctionWithName:@"mr_clear_fragment"] autorelease];
+  MTLRenderPipelineDescriptor *desc =
+      [[[MTLRenderPipelineDescriptor alloc] init] autorelease];
+  desc.vertexFunction =
+      [[ctx->library newFunctionWithName:@"mr_clear_vertex"] autorelease];
+  desc.fragmentFunction =
+      [[ctx->library newFunctionWithName:@"mr_clear_fragment"] autorelease];
   desc.colorAttachments[0].pixelFormat = ctx->colorFormat;
   if (depthOnly && ctx->colorFormat != MTLPixelFormatInvalid)
     desc.colorAttachments[0].writeMask = MTLColorWriteMaskNone;
   desc.depthAttachmentPixelFormat = ctx->depthFormat;
-  id<MTLRenderPipelineState> pso = [ctx->device newRenderPipelineStateWithDescriptor:desc error:&error];
+  id<MTLRenderPipelineState> pso =
+      [ctx->device newRenderPipelineStateWithDescriptor:desc error:&error];
   if (!pso) {
     mr_set_error(error, "clear pipeline");
     return nil;
@@ -1746,9 +1966,9 @@ static id<MTLRenderPipelineState> mr_clear_pipeline(MRContext *ctx, bool depthOn
   return pso;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearRect)(JNIEnv *, jclass, jlong handle, jint x, jint y, jint w,
-                                                            jint h, jfloat r, jfloat g, jfloat b, jfloat a,
-                                                            jfloat depth, jboolean writeDepth) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearRect)(
+    JNIEnv *, jclass, jlong handle, jint x, jint y, jint w, jint h, jfloat r,
+    jfloat g, jfloat b, jfloat a, jfloat depth, jboolean writeDepth) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     if (!ctx->render)
@@ -1761,7 +1981,8 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearRect)(JNIEnv *, jclass, jl
       float depth;
     } params = {{r, g, b, a}, depth};
     [ctx->render setRenderPipelineState:pso];
-    [ctx->render setDepthStencilState:writeDepth ? ctx->clearDepthWrite : ctx->clearDepthKeep];
+    [ctx->render setDepthStencilState:writeDepth ? ctx->clearDepthWrite
+                                                 : ctx->clearDepthKeep];
     [ctx->render setCullMode:MTLCullModeNone];
     [ctx->render setTriangleFillMode:MTLTriangleFillModeFill];
     [ctx->render setDepthBias:0.0f slopeScale:0.0f clamp:0.0f];
@@ -1771,21 +1992,26 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearRect)(JNIEnv *, jclass, jl
     int y0 = MAX(0, MIN(y, ctx->targetHeight));
     int x1 = MAX(x0, MIN(x + w, ctx->targetWidth));
     int y1 = MAX(y0, MIN(y + h, ctx->targetHeight));
-    MTLScissorRect rect = {(NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0), (NSUInteger)(y1 - y0)};
+    MTLScissorRect rect = {(NSUInteger)x0, (NSUInteger)y0,
+                           (NSUInteger)(x1 - x0), (NSUInteger)(y1 - y0)};
     [ctx->render setScissorRect:rect];
     if (x1 > x0 && y1 > y0)
-      [ctx->render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-    MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth, (NSUInteger)ctx->targetHeight};
+      [ctx->render drawPrimitives:MTLPrimitiveTypeTriangle
+                      vertexStart:0
+                      vertexCount:3];
+    MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth,
+                           (NSUInteger)ctx->targetHeight};
     [ctx->render setScissorRect:full];
     return JNI_TRUE;
   }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearDepthFolded)(JNIEnv *, jclass, jlong handle,
-                                                                   jdouble depth) {
+extern "C" JNIEXPORT jboolean JNICALL
+MR_JNI(nCtxClearDepthFolded)(JNIEnv *, jclass, jlong handle, jdouble depth) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
-    if (!ctx->render || ctx->depthFormat == MTLPixelFormatInvalid || ctx->terrainPass)
+    if (!ctx->render || ctx->depthFormat == MTLPixelFormatInvalid ||
+        ctx->terrainPass)
       return JNI_FALSE;
     id<MTLRenderPipelineState> pso = mr_clear_pipeline(ctx, true);
     if (!pso)
@@ -1801,17 +2027,23 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxClearDepthFolded)(JNIEnv *, jcl
     [ctx->render setDepthBias:0.0f slopeScale:0.0f clamp:0.0f];
     [ctx->render setVertexBytes:&params length:sizeof(params) atIndex:0];
     [ctx->render setFragmentBytes:&params length:sizeof(params) atIndex:0];
-    MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth, (NSUInteger)ctx->targetHeight};
+    MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth,
+                           (NSUInteger)ctx->targetHeight};
     [ctx->render setScissorRect:full];
-    MTLViewport vp = {0.0, 0.0, (double)ctx->targetWidth, (double)ctx->targetHeight, 0.0, 1.0};
+    MTLViewport vp = {
+        0.0, 0.0, (double)ctx->targetWidth, (double)ctx->targetHeight,
+        0.0, 1.0};
     [ctx->render setViewport:vp];
-    [ctx->render drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [ctx->render drawPrimitives:MTLPrimitiveTypeTriangle
+                    vertexStart:0
+                    vertexCount:3];
     return JNI_TRUE;
   }
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBuffer)(JNIEnv *, jclass, jlong handle, jlong src, jlong srcOffset,
-                                                         jlong dst, jlong dstOffset, jlong length) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBuffer)(
+    JNIEnv *, jclass, jlong handle, jlong src, jlong srcOffset, jlong dst,
+    jlong dstOffset, jlong length) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (length <= 0)
     return;
@@ -1822,10 +2054,10 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBuffer)(JNIEnv *, jclass, jlong
                           size:(NSUInteger)length];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBufferToTexture)(JNIEnv *, jclass, jlong handle, jlong src,
-                                                                  jlong srcOffset, jint bytesPerRow,
-                                                                  jint bytesPerImage, jlong texture, jint slice,
-                                                                  jint mip, jint x, jint y, jint w, jint h) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBufferToTexture)(
+    JNIEnv *, jclass, jlong handle, jlong src, jlong srcOffset,
+    jint bytesPerRow, jint bytesPerImage, jlong texture, jint slice, jint mip,
+    jint x, jint y, jint w, jint h) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (w <= 0 || h <= 0)
     return;
@@ -1840,10 +2072,10 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyBufferToTexture)(JNIEnv *, jcla
              destinationOrigin:MTLOriginMake((NSUInteger)x, (NSUInteger)y, 0)];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyTextureToBuffer)(JNIEnv *, jclass, jlong handle, jlong texture,
-                                                                  jint slice, jint mip, jint x, jint y, jint w,
-                                                                  jint h, jlong dst, jlong dstOffset,
-                                                                  jint bytesPerRow, jint bytesPerImage) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyTextureToBuffer)(
+    JNIEnv *, jclass, jlong handle, jlong texture, jint slice, jint mip, jint x,
+    jint y, jint w, jint h, jlong dst, jlong dstOffset, jint bytesPerRow,
+    jint bytesPerImage) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (w <= 0 || h <= 0)
     return;
@@ -1858,22 +2090,23 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyTextureToBuffer)(JNIEnv *, jcla
        destinationBytesPerImage:(NSUInteger)bytesPerImage];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyTextureToTexture)(JNIEnv *, jclass, jlong handle, jlong src,
-                                                                   jint srcSlice, jint srcMip, jint sx, jint sy,
-                                                                   jlong dst, jint dstSlice, jint dstMip, jint dx,
-                                                                   jint dy, jint w, jint h) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxCopyTextureToTexture)(
+    JNIEnv *, jclass, jlong handle, jlong src, jint srcSlice, jint srcMip,
+    jint sx, jint sy, jlong dst, jint dstSlice, jint dstMip, jint dx, jint dy,
+    jint w, jint h) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (w <= 0 || h <= 0)
     return;
-  [mr_blit(ctx) copyFromTexture:(id<MTLTexture>)(uintptr_t)src
-                    sourceSlice:(NSUInteger)srcSlice
-                    sourceLevel:(NSUInteger)srcMip
-                   sourceOrigin:MTLOriginMake((NSUInteger)sx, (NSUInteger)sy, 0)
-                     sourceSize:MTLSizeMake((NSUInteger)w, (NSUInteger)h, 1)
-                      toTexture:(id<MTLTexture>)(uintptr_t)dst
-               destinationSlice:(NSUInteger)dstSlice
-               destinationLevel:(NSUInteger)dstMip
-              destinationOrigin:MTLOriginMake((NSUInteger)dx, (NSUInteger)dy, 0)];
+  [mr_blit(ctx)
+        copyFromTexture:(id<MTLTexture>)(uintptr_t)src
+            sourceSlice:(NSUInteger)srcSlice
+            sourceLevel:(NSUInteger)srcMip
+           sourceOrigin:MTLOriginMake((NSUInteger)sx, (NSUInteger)sy, 0)
+             sourceSize:MTLSizeMake((NSUInteger)w, (NSUInteger)h, 1)
+              toTexture:(id<MTLTexture>)(uintptr_t)dst
+       destinationSlice:(NSUInteger)dstSlice
+       destinationLevel:(NSUInteger)dstMip
+      destinationOrigin:MTLOriginMake((NSUInteger)dx, (NSUInteger)dy, 0)];
 }
 
 static bool mr_should_present(MRContext *ctx) {
@@ -1882,8 +2115,10 @@ static bool mr_should_present(MRContext *ctx) {
     double interval = (double)(now - ctx->lastPresentCallNs);
     interval = std::max(interval - (double)ctx->lastDrawableWaitNs, 500000.0);
     ctx->lastDrawableWaitNs = 0;
-    ctx->avgFrameIntervalNs = ctx->avgFrameIntervalNs == 0.0 ? interval
-                                                            : ctx->avgFrameIntervalNs * 0.9 + interval * 0.1;
+    ctx->avgFrameIntervalNs =
+        ctx->avgFrameIntervalNs == 0.0
+            ? interval
+            : ctx->avgFrameIntervalNs * 0.9 + interval * 0.1;
   }
   ctx->lastPresentCallNs = now;
   if (!g_pacedAllowed.load() || g_vsyncOn.load())
@@ -1909,7 +2144,8 @@ static void mr_prefetch_drawable(CAMetalLayer *layer) {
   if (g_prefetchBusy.exchange(true))
     return;
   [layer retain];
-  static dispatch_queue_t queue = dispatch_queue_create("metalrender.drawable", DISPATCH_QUEUE_SERIAL);
+  static dispatch_queue_t queue =
+      dispatch_queue_create("metalrender.drawable", DISPATCH_QUEUE_SERIAL);
   dispatch_async(queue, ^{
     @autoreleasepool {
       id<CAMetalDrawable> next = [layer nextDrawable];
@@ -1925,8 +2161,11 @@ static void mr_prefetch_drawable(CAMetalLayer *layer) {
   });
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxPresent)(JNIEnv *, jclass, jlong handle, jlong layerHandle,
-                                                          jlong sourceTexture, jlong mainDepth) {
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxPresent)(JNIEnv *, jclass,
+                                                          jlong handle,
+                                                          jlong layerHandle,
+                                                          jlong sourceTexture,
+                                                          jlong mainDepth) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     CAMetalLayer *layer = (CAMetalLayer *)(uintptr_t)layerHandle;
@@ -1964,39 +2203,49 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxPresent)(JNIEnv *, jclass, jlon
       return JNI_FALSE;
     ctx->lastPresentNs = mr_now_ns();
     g_backendPresents.fetch_add(1);
-    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassDescriptor *rp =
+        [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = drawable.texture;
     rp.colorAttachments[0].loadAction = MTLLoadActionDontCare;
     rp.colorAttachments[0].storeAction = MTLStoreActionStore;
     id<MTLCommandBuffer> cmd = mr_cmd(ctx);
     mr_attach_samples(ctx, rp, "metalrender present");
     ctx->frameEncoders++;
-    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rp];
+    id<MTLRenderCommandEncoder> enc =
+        [cmd renderCommandEncoderWithDescriptor:rp];
     enc.label = @"metalrender present";
-    MTLViewport vp = {0.0, 0.0, (double)drawable.texture.width, (double)drawable.texture.height, 0.0, 1.0};
+    MTLViewport vp = {0.0,
+                      0.0,
+                      (double)drawable.texture.width,
+                      (double)drawable.texture.height,
+                      0.0,
+                      1.0};
     [enc setViewport:vp];
     [enc setRenderPipelineState:ctx->presentPipeline];
     [enc setFragmentTexture:source atIndex:0];
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [enc endEncoding];
-    if (g_presentationDiagnostics.load()) [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
-      double timestamp = presented.presentedTime;
-      std::lock_guard<std::mutex> lock(g_presentStatsMutex);
-      g_presentCallbacks++;
-      if (timestamp <= 0.0) {
-        g_presentUnavailable++;
-      } else if (g_lastPresentedTime > 0.0 && timestamp <= g_lastPresentedTime) {
-        g_presentOutOfOrder++;
-      } else {
-        if (g_lastPresentedTime > 0.0) {
-          if (g_presentIntervalCount < 8192)
-            g_presentIntervals[g_presentIntervalCount++] = (timestamp - g_lastPresentedTime) * 1000.0;
-          else
-            g_presentOverflow++;
+    if (g_presentationDiagnostics.load())
+      [drawable addPresentedHandler:^(id<MTLDrawable> presented) {
+        double timestamp = presented.presentedTime;
+        std::lock_guard<std::mutex> lock(g_presentStatsMutex);
+        g_presentCallbacks++;
+        if (timestamp <= 0.0) {
+          g_presentUnavailable++;
+        } else if (g_lastPresentedTime > 0.0 &&
+                   timestamp <= g_lastPresentedTime) {
+          g_presentOutOfOrder++;
+        } else {
+          if (g_lastPresentedTime > 0.0) {
+            if (g_presentIntervalCount < 8192)
+              g_presentIntervals[g_presentIntervalCount++] =
+                  (timestamp - g_lastPresentedTime) * 1000.0;
+            else
+              g_presentOverflow++;
+          }
+          g_lastPresentedTime = timestamp;
         }
-        g_lastPresentedTime = timestamp;
-      }
-    }];
+      }];
     [cmd presentDrawable:drawable];
     if (prefetched)
       mr_prefetch_drawable(layer);
@@ -2004,7 +2253,9 @@ extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxPresent)(JNIEnv *, jclass, jlon
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxSubmit)(JNIEnv *, jclass, jlong handle, jboolean frameEnd) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxSubmit)(JNIEnv *, jclass,
+                                                      jlong handle,
+                                                      jboolean frameEnd) {
   @autoreleasepool {
     MRContext *ctx = (MRContext *)(uintptr_t)handle;
     mr_end_encoders(ctx);
@@ -2030,19 +2281,22 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxSubmit)(JNIEnv *, jclass, jlong ha
     if (frameEnd) {
       encoders = ctx->frameEncoders;
       ctx->frameEncoders = 0;
-      endedFrame = g_backendFrameInProgress.fetch_add(1, std::memory_order_acq_rel);
+      endedFrame =
+          g_backendFrameInProgress.fetch_add(1, std::memory_order_acq_rel);
     }
     uint64_t cpuBase = ctx->timeBaseCpu, gpuBase = ctx->timeBaseGpu;
     uint64_t submitNs = mr_now_ns();
     bool presented = frameEnd && ctx->lastPresentNs >= submitNs - 50000000ull;
     bool isFrameEnd = frameEnd;
-    bool sampledFrame = ctx->timestampsEnabled && ctx->profileFrame % ctx->profileInterval == 0;
+    bool sampledFrame =
+        ctx->timestampsEnabled && ctx->profileFrame % ctx->profileInterval == 0;
     if (frameEnd)
       ctx->profileFrame++;
     [cmd addCompletedHandler:^(id<MTLCommandBuffer> completed) {
       if (completed.GPUEndTime > completed.GPUStartTime) {
         std::lock_guard<std::mutex> lock(ctx->accMutex);
-        ctx->frameAcc.gpuMs += (completed.GPUEndTime - completed.GPUStartTime) * 1000.0;
+        ctx->frameAcc.gpuMs +=
+            (completed.GPUEndTime - completed.GPUStartTime) * 1000.0;
       }
       if (sampleBuffer) {
         mr_collect_samples(ctx, range, sampleBuffer, cpuBase, gpuBase);
@@ -2054,7 +2308,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxSubmit)(JNIEnv *, jclass, jlong ha
         if (presented) {
           uint64_t latency = mr_now_ns() - submitNs;
           uint64_t old = g_gpuLatencyNs.load();
-          g_gpuLatencyNs.store(old == 0 ? latency : (uint64_t)((double)old * 0.9 + (double)latency * 0.1));
+          g_gpuLatencyNs.store(
+              old == 0 ? latency
+                       : (uint64_t)((double)old * 0.9 + (double)latency * 0.1));
         }
       }
     }];
@@ -2071,31 +2327,40 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxSubmit)(JNIEnv *, jclass, jlong ha
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCompleted)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxCompleted)(JNIEnv *, jclass,
+                                                         jlong handle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   return (jlong)ctx->event.signaledValue;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxWait)(JNIEnv *, jclass, jlong handle, jlong serial,
+extern "C" JNIEXPORT jboolean JNICALL MR_JNI(nCtxWait)(JNIEnv *, jclass,
+                                                       jlong handle,
+                                                       jlong serial,
                                                        jlong timeoutMs) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (ctx->event.signaledValue >= (uint64_t)serial)
     return JNI_TRUE;
   if (timeoutMs <= 0)
     return JNI_FALSE;
-  return [ctx->event waitUntilSignaledValue:(uint64_t)serial timeoutMS:(uint64_t)timeoutMs] ? JNI_TRUE : JNI_FALSE;
+  return [ctx->event waitUntilSignaledValue:(uint64_t)serial
+                                  timeoutMS:(uint64_t)timeoutMs]
+             ? JNI_TRUE
+             : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jlong JNICALL MR_JNI(nQueryCreate)(JNIEnv *, jclass) {
-  return (jlong)(uintptr_t) new MRQuery();
+  return (jlong)(uintptr_t)new MRQuery();
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nQueryRelease)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nQueryRelease)(JNIEnv *, jclass,
+                                                        jlong handle) {
   if (handle)
     mr_query_release((MRQuery *)(uintptr_t)handle);
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryBegin)(JNIEnv *, jclass, jlong handle, jlong queryHandle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryBegin)(JNIEnv *, jclass,
+                                                         jlong handle,
+                                                         jlong queryHandle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   MRQuery *q = (MRQuery *)(uintptr_t)queryHandle;
   q->refs.fetch_add(1);
@@ -2106,7 +2371,9 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryBegin)(JNIEnv *, jclass, jlong
   }];
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryEnd)(JNIEnv *, jclass, jlong handle, jlong queryHandle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryEnd)(JNIEnv *, jclass,
+                                                       jlong handle,
+                                                       jlong queryHandle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   MRQuery *q = (MRQuery *)(uintptr_t)queryHandle;
   q->refs.fetch_add(1);
@@ -2117,7 +2384,8 @@ extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxQueryEnd)(JNIEnv *, jclass, jlong h
   }];
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nQueryValue)(JNIEnv *, jclass, jlong queryHandle) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nQueryValue)(JNIEnv *, jclass,
+                                                       jlong queryHandle) {
   MRQuery *q = (MRQuery *)(uintptr_t)queryHandle;
   if (!q->started.load() || !q->ended.load())
     return -1;
@@ -2126,7 +2394,9 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nQueryValue)(JNIEnv *, jclass, jlong q
   return (jlong)(e > s ? e - s : 0);
 }
 
-extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxRenderEncoder)(JNIEnv *, jclass, jlong handle, jboolean terrain) {
+extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxRenderEncoder)(JNIEnv *, jclass,
+                                                             jlong handle,
+                                                             jboolean terrain) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (terrain && ctx->render && ctx->renderDepth) {
     ctx->terrainPass = true;
@@ -2140,12 +2410,15 @@ extern "C" JNIEXPORT jlong JNICALL MR_JNI(nCtxRenderEncoder)(JNIEnv *, jclass, j
   return (jlong)(uintptr_t)ctx->render;
 }
 
-extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxRestoreViewport)(JNIEnv *, jclass, jlong handle) {
+extern "C" JNIEXPORT void JNICALL MR_JNI(nCtxRestoreViewport)(JNIEnv *, jclass,
+                                                              jlong handle) {
   MRContext *ctx = (MRContext *)(uintptr_t)handle;
   if (!ctx->render)
     return;
-  MTLViewport vp = {0.0, 0.0, (double)ctx->targetWidth, (double)ctx->targetHeight, 0.0, 1.0};
+  MTLViewport vp = {
+      0.0, 0.0, (double)ctx->targetWidth, (double)ctx->targetHeight, 0.0, 1.0};
   [ctx->render setViewport:vp];
-  MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth, (NSUInteger)ctx->targetHeight};
+  MTLScissorRect full = {0, 0, (NSUInteger)ctx->targetWidth,
+                         (NSUInteger)ctx->targetHeight};
   [ctx->render setScissorRect:full];
 }

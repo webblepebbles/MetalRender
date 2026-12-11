@@ -4,13 +4,16 @@
 
 #include <exception>
 
-static bool translate(const uint32_t *words, size_t wordCount, const MrSpirvOptions &opts, bool legacySlots,
-                      const int *bindings, size_t bindingCount, std::string &msl, std::string &error) {
+static bool translate(const uint32_t *words, size_t wordCount,
+                      const MrSpirvOptions &opts, bool legacySlots,
+                      const int *bindings, size_t bindingCount,
+                      std::string &msl, std::string &error) {
   try {
     spirv_cross::CompilerMSL compiler(words, wordCount);
 
     spirv_cross::CompilerMSL::Options options;
-    options.set_msl_version((uint32_t)opts.mslVersionMajor, (uint32_t)opts.mslVersionMinor);
+    options.set_msl_version((uint32_t)opts.mslVersionMajor,
+                            (uint32_t)opts.mslVersionMinor);
     options.platform = spirv_cross::CompilerMSL::Options::macOS;
     options.argument_buffers = opts.argumentBuffers;
     options.enable_decoration_binding = false;
@@ -58,13 +61,18 @@ static bool translate(const uint32_t *words, size_t wordCount, const MrSpirvOpti
   }
 }
 
-bool mr_spirv_to_msl_ex(const uint32_t *words, size_t wordCount, const MrSpirvOptions &opts, const int *bindings,
-                        size_t bindingCount, std::string &msl, std::string &error) {
-  return translate(words, wordCount, opts, false, bindings, bindingCount, msl, error);
+bool mr_spirv_to_msl_ex(const uint32_t *words, size_t wordCount,
+                        const MrSpirvOptions &opts, const int *bindings,
+                        size_t bindingCount, std::string &msl,
+                        std::string &error) {
+  return translate(words, wordCount, opts, false, bindings, bindingCount, msl,
+                   error);
 }
 
-bool mr_spirv_to_msl(const uint32_t *words, size_t wordCount, bool vertexStage, const int *bindings,
-                     size_t bindingCount, std::string &msl, std::string &error) {
+bool mr_spirv_to_msl(const uint32_t *words, size_t wordCount, bool vertexStage,
+                     const int *bindings, size_t bindingCount, std::string &msl,
+                     std::string &error) {
   MrSpirvOptions opts = {vertexStage ? 0 : 1, false, true, 2, 4, false, false};
-  return translate(words, wordCount, opts, true, bindings, bindingCount, msl, error);
+  return translate(words, wordCount, opts, true, bindings, bindingCount, msl,
+                   error);
 }

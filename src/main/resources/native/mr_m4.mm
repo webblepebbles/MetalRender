@@ -1,8 +1,8 @@
 #import "mr_m4.h"
-#include <mutex>
-#include <vector>
-#include <string>
 #include <algorithm>
+#include <mutex>
+#include <string>
+#include <vector>
 
 #pragma clang diagnostic ignored "-Wprotocol"
 #pragma clang diagnostic ignored "-Wincomplete-implementation"
@@ -88,8 +88,10 @@ static void mr_res_flush(uint64_t commitValue, uint64_t signaled) {
 MTLGPUAddress mr_m4_ring_bytes(const void *bytes, NSUInteger length) {
   std::lock_guard<std::mutex> lock(g_resMutex);
   if (!g_ring) {
-    id<MTLDevice> dev = g_queue4 ? g_queue4.device : MTLCreateSystemDefaultDevice();
-    g_ring = [dev newBufferWithLength:kRingBytes options:MTLResourceStorageModeShared];
+    id<MTLDevice> dev =
+        g_queue4 ? g_queue4.device : MTLCreateSystemDefaultDevice();
+    g_ring = [dev newBufferWithLength:kRingBytes
+                              options:MTLResourceStorageModeShared];
     g_ring.label = @"metalrender bytes ring";
     mr_res_ensure_set(dev);
     if (g_resSet) {
@@ -107,47 +109,69 @@ MTLGPUAddress mr_m4_ring_bytes(const void *bytes, NSUInteger length) {
 }
 
 @implementation NSObject (MRResidency)
-- (id<MTLBuffer>)mr_newBufferWithLength:(NSUInteger)length options:(MTLResourceOptions)options {
-  id<MTLBuffer> b = [(id<MTLDevice>)self newBufferWithLength:length options:options];
+- (id<MTLBuffer>)mr_newBufferWithLength:(NSUInteger)length
+                                options:(MTLResourceOptions)options {
+  id<MTLBuffer> b = [(id<MTLDevice>)self newBufferWithLength:length
+                                                     options:options];
   if (b)
     mr_m4_track(b);
   return b;
 }
-- (id<MTLBuffer>)mr_newBufferWithBytes:(const void *)bytes length:(NSUInteger)length options:(MTLResourceOptions)options {
-  id<MTLBuffer> b = [(id<MTLDevice>)self newBufferWithBytes:bytes length:length options:options];
+- (id<MTLBuffer>)mr_newBufferWithBytes:(const void *)bytes
+                                length:(NSUInteger)length
+                               options:(MTLResourceOptions)options {
+  id<MTLBuffer> b = [(id<MTLDevice>)self newBufferWithBytes:bytes
+                                                     length:length
+                                                    options:options];
   if (b)
     mr_m4_track(b);
   return b;
 }
-- (id<MTLTexture>)mr_newTextureWithDescriptor:(MTLTextureDescriptor *)descriptor {
+- (id<MTLTexture>)mr_newTextureWithDescriptor:
+    (MTLTextureDescriptor *)descriptor {
   id<MTLTexture> t = [(id<MTLDevice>)self newTextureWithDescriptor:descriptor];
   if (t && descriptor.storageMode != MTLStorageModeMemoryless)
     mr_m4_track(t);
   return t;
 }
-- (id<MTLTexture>)mr_newTextureWithDescriptor:(MTLTextureDescriptor *)descriptor iosurface:(IOSurfaceRef)iosurface plane:(NSUInteger)plane {
-  id<MTLTexture> t = [(id<MTLDevice>)self newTextureWithDescriptor:descriptor iosurface:iosurface plane:plane];
+- (id<MTLTexture>)mr_newTextureWithDescriptor:(MTLTextureDescriptor *)descriptor
+                                    iosurface:(IOSurfaceRef)iosurface
+                                        plane:(NSUInteger)plane {
+  id<MTLTexture> t = [(id<MTLDevice>)self newTextureWithDescriptor:descriptor
+                                                         iosurface:iosurface
+                                                             plane:plane];
   if (t)
     mr_m4_track(t);
   return t;
 }
-- (id<MTLIndirectCommandBuffer>)mr_newIndirectCommandBufferWithDescriptor:(MTLIndirectCommandBufferDescriptor *)descriptor
-                                                                maxCommandCount:(NSUInteger)maxCount
-                                                                        options:(MTLResourceOptions)options {
-  id<MTLIndirectCommandBuffer> icb = [(id<MTLDevice>)self newIndirectCommandBufferWithDescriptor:descriptor
-                                                                                  maxCommandCount:maxCount
-                                                                                          options:options];
+- (id<MTLIndirectCommandBuffer>)
+    mr_newIndirectCommandBufferWithDescriptor:
+        (MTLIndirectCommandBufferDescriptor *)descriptor
+                              maxCommandCount:(NSUInteger)maxCount
+                                      options:(MTLResourceOptions)options {
+  id<MTLIndirectCommandBuffer> icb =
+      [(id<MTLDevice>)self newIndirectCommandBufferWithDescriptor:descriptor
+                                                  maxCommandCount:maxCount
+                                                          options:options];
   if (icb)
     mr_m4_track(icb);
   return icb;
 }
-- (id<MTLSamplerState>)mr_newSamplerStateWithDescriptor:(MTLSamplerDescriptor *)descriptor {
+- (id<MTLSamplerState>)mr_newSamplerStateWithDescriptor:
+    (MTLSamplerDescriptor *)descriptor {
   descriptor.supportArgumentBuffers = YES;
   return [(id<MTLDevice>)self newSamplerStateWithDescriptor:descriptor];
 }
 @end
 
-enum { kTblVertex = 0, kTblFragment = 1, kTblObject = 2, kTblMesh = 3, kTblCompute = 4, kTblCount = 5 };
+enum {
+  kTblVertex = 0,
+  kTblFragment = 1,
+  kTblObject = 2,
+  kTblMesh = 3,
+  kTblCompute = 4,
+  kTblCount = 5
+};
 
 @implementation MRQueue {
   id<MTLDevice> _device;
@@ -179,7 +203,8 @@ enum { kTblVertex = 0, kTblFragment = 1, kTblObject = 2, kTblMesh = 3, kTblCompu
     NSUInteger textureBinds[kTblCount] = {64, 128, 16, 16, 128};
     NSUInteger samplerBinds[kTblCount] = {16, 16, 16, 16, 16};
     for (int i = 0; i < kTblCount; i++) {
-      MTL4ArgumentTableDescriptor *td = [[MTL4ArgumentTableDescriptor alloc] init];
+      MTL4ArgumentTableDescriptor *td =
+          [[MTL4ArgumentTableDescriptor alloc] init];
       td.maxBufferBindCount = bufferBinds[i];
       td.maxTextureBindCount = textureBinds[i];
       td.maxSamplerStateBindCount = samplerBinds[i];
@@ -219,7 +244,8 @@ enum { kTblVertex = 0, kTblFragment = 1, kTblObject = 2, kTblMesh = 3, kTblCompu
 - (id<MTLCommandBuffer>)commandBuffer {
   return [[[MRCmdBuf alloc] initWithQueue:self] autorelease];
 }
-- (id<MTLCommandBuffer>)commandBufferWithDescriptor:(MTLCommandBufferDescriptor *)descriptor {
+- (id<MTLCommandBuffer>)commandBufferWithDescriptor:
+    (MTLCommandBufferDescriptor *)descriptor {
   return [self commandBuffer];
 }
 - (id<MTLCommandBuffer>)commandBufferWithUnretainedReferences {
@@ -254,7 +280,8 @@ enum { kTblVertex = 0, kTblFragment = 1, kTblObject = 2, kTblMesh = 3, kTblCompu
 
 - (void)attachLayer:(CAMetalLayer *)layer {
   std::lock_guard<std::mutex> lock(_layerMutex);
-  if (!layer || std::find(_layers.begin(), _layers.end(), (void *)layer) != _layers.end())
+  if (!layer ||
+      std::find(_layers.begin(), _layers.end(), (void *)layer) != _layers.end())
     return;
   _layers.push_back((void *)layer);
   if (layer.residencySet)
@@ -311,17 +338,17 @@ id<MTLCommandQueue> mr_m4_make_queue(id<MTLDevice> device) {
   return [[MRQueue alloc] initWithDevice:device];
 }
 
-MRQueue *mr_m4_queue() {
-  return g_queue4;
-}
+MRQueue *mr_m4_queue() { return g_queue4; }
 
 void mr_m4_attach_layer(CAMetalLayer *layer) {
   if (g_queue4)
     [g_queue4 attachLayer:layer];
 }
 
-static MTL4RenderPassDescriptor *mr_m4_convert_pass(MTLRenderPassDescriptor *d) {
-  MTL4RenderPassDescriptor *m = [[[MTL4RenderPassDescriptor alloc] init] autorelease];
+static MTL4RenderPassDescriptor *
+mr_m4_convert_pass(MTLRenderPassDescriptor *d) {
+  MTL4RenderPassDescriptor *m =
+      [[[MTL4RenderPassDescriptor alloc] init] autorelease];
   for (NSUInteger i = 0; i < 8; i++) {
     MTLRenderPassColorAttachmentDescriptor *a = d.colorAttachments[i];
     if (a.texture)
@@ -341,16 +368,19 @@ static MTL4RenderPassDescriptor *mr_m4_convert_pass(MTLRenderPassDescriptor *d) 
   return m;
 }
 
-static inline void mr_set_buffer(id<MTL4ArgumentTable> t, id<MTLBuffer> b, NSUInteger offset, NSUInteger index) {
+static inline void mr_set_buffer(id<MTL4ArgumentTable> t, id<MTLBuffer> b,
+                                 NSUInteger offset, NSUInteger index) {
   [t setAddress:b ? b.gpuAddress + offset : 0 atIndex:index];
 }
 
-static inline void mr_set_texture(id<MTL4ArgumentTable> t, id<MTLTexture> tex, NSUInteger index) {
+static inline void mr_set_texture(id<MTL4ArgumentTable> t, id<MTLTexture> tex,
+                                  NSUInteger index) {
   MTLResourceID zero = {};
   [t setTexture:tex ? tex.gpuResourceID : zero atIndex:index];
 }
 
-static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s, NSUInteger index) {
+static inline void mr_set_sampler(id<MTL4ArgumentTable> t,
+                                  id<MTLSamplerState> s, NSUInteger index) {
   MTLResourceID zero = {};
   [t setSamplerState:s ? s.gpuResourceID : zero atIndex:index];
 }
@@ -363,7 +393,8 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
   NSString *_label;
 }
 
-- (instancetype)initWithEncoder:(id<MTL4RenderCommandEncoder>)encoder queue:(MRQueue *)queue {
+- (instancetype)initWithEncoder:(id<MTL4RenderCommandEncoder>)encoder
+                          queue:(MRQueue *)queue {
   if ((self = [super init])) {
     _raw = [encoder retain];
     _queue = queue;
@@ -371,7 +402,9 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
     _ft = [queue tableFor:kTblFragment];
     _ot = [queue tableFor:kTblObject];
     _mt = [queue tableFor:kTblMesh];
-    [_raw barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:MTL4VisibilityOptionDevice];
+    [_raw barrierAfterQueueStages:MTLStageAll
+                     beforeStages:MTLStageAll
+                visibilityOptions:MTL4VisibilityOptionDevice];
     [_raw setArgumentTable:_vt atStages:MTLRenderStageVertex];
     [_raw setArgumentTable:_ft atStages:MTLRenderStageFragment];
   }
@@ -393,7 +426,8 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 }
 
 - (BOOL)respondsToSelector:(SEL)selector {
-  return [super respondsToSelector:selector] || [(id)_raw respondsToSelector:selector];
+  return [super respondsToSelector:selector] ||
+         [(id)_raw respondsToSelector:selector];
 }
 
 - (NSString *)label {
@@ -423,31 +457,47 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
   [_raw endEncoding];
 }
 
-- (void)setVertexBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index {
+- (void)setVertexBuffer:(id<MTLBuffer>)buffer
+                 offset:(NSUInteger)offset
+                atIndex:(NSUInteger)index {
   mr_set_buffer(_vt, buffer, offset, index);
 }
-- (void)setFragmentBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index {
+- (void)setFragmentBuffer:(id<MTLBuffer>)buffer
+                   offset:(NSUInteger)offset
+                  atIndex:(NSUInteger)index {
   mr_set_buffer(_ft, buffer, offset, index);
 }
-- (void)setObjectBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index {
+- (void)setObjectBuffer:(id<MTLBuffer>)buffer
+                 offset:(NSUInteger)offset
+                atIndex:(NSUInteger)index {
   [self bindMesh];
   mr_set_buffer(_ot, buffer, offset, index);
 }
-- (void)setMeshBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index {
+- (void)setMeshBuffer:(id<MTLBuffer>)buffer
+               offset:(NSUInteger)offset
+              atIndex:(NSUInteger)index {
   [self bindMesh];
   mr_set_buffer(_mt, buffer, offset, index);
 }
-- (void)setVertexBytes:(const void *)bytes length:(NSUInteger)length atIndex:(NSUInteger)index {
+- (void)setVertexBytes:(const void *)bytes
+                length:(NSUInteger)length
+               atIndex:(NSUInteger)index {
   [_vt setAddress:mr_m4_ring_bytes(bytes, length) atIndex:index];
 }
-- (void)setFragmentBytes:(const void *)bytes length:(NSUInteger)length atIndex:(NSUInteger)index {
+- (void)setFragmentBytes:(const void *)bytes
+                  length:(NSUInteger)length
+                 atIndex:(NSUInteger)index {
   [_ft setAddress:mr_m4_ring_bytes(bytes, length) atIndex:index];
 }
-- (void)setObjectBytes:(const void *)bytes length:(NSUInteger)length atIndex:(NSUInteger)index {
+- (void)setObjectBytes:(const void *)bytes
+                length:(NSUInteger)length
+               atIndex:(NSUInteger)index {
   [self bindMesh];
   [_ot setAddress:mr_m4_ring_bytes(bytes, length) atIndex:index];
 }
-- (void)setMeshBytes:(const void *)bytes length:(NSUInteger)length atIndex:(NSUInteger)index {
+- (void)setMeshBytes:(const void *)bytes
+              length:(NSUInteger)length
+             atIndex:(NSUInteger)index {
   [self bindMesh];
   [_mt setAddress:mr_m4_ring_bytes(bytes, length) atIndex:index];
 }
@@ -457,10 +507,12 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 - (void)setFragmentTexture:(id<MTLTexture>)texture atIndex:(NSUInteger)index {
   mr_set_texture(_ft, texture, index);
 }
-- (void)setVertexSamplerState:(id<MTLSamplerState>)sampler atIndex:(NSUInteger)index {
+- (void)setVertexSamplerState:(id<MTLSamplerState>)sampler
+                      atIndex:(NSUInteger)index {
   mr_set_sampler(_vt, sampler, index);
 }
-- (void)setFragmentSamplerState:(id<MTLSamplerState>)sampler atIndex:(NSUInteger)index {
+- (void)setFragmentSamplerState:(id<MTLSamplerState>)sampler
+                        atIndex:(NSUInteger)index {
   mr_set_sampler(_ft, sampler, index);
 }
 
@@ -518,22 +570,26 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
                indirectBuffer:indirect.gpuAddress + indirectOffset];
 }
 - (void)drawPrimitives:(MTLPrimitiveType)type
-        indirectBuffer:(id<MTLBuffer>)indirect
-  indirectBufferOffset:(NSUInteger)indirectOffset {
-  [_raw drawPrimitives:type indirectBuffer:indirect.gpuAddress + indirectOffset];
+          indirectBuffer:(id<MTLBuffer>)indirect
+    indirectBufferOffset:(NSUInteger)indirectOffset {
+  [_raw drawPrimitives:type
+        indirectBuffer:indirect.gpuAddress + indirectOffset];
 }
 - (void)drawMeshThreadgroupsWithIndirectBuffer:(id<MTLBuffer>)indirect
                           indirectBufferOffset:(NSUInteger)indirectOffset
                    threadsPerObjectThreadgroup:(MTLSize)objectThreads
                      threadsPerMeshThreadgroup:(MTLSize)meshThreads {
-  [_raw drawMeshThreadgroupsWithIndirectBuffer:indirect.gpuAddress + indirectOffset
+  [_raw drawMeshThreadgroupsWithIndirectBuffer:indirect.gpuAddress +
+                                               indirectOffset
                    threadsPerObjectThreadgroup:objectThreads
                      threadsPerMeshThreadgroup:meshThreads];
 }
 
 - (void)useResource:(id<MTLResource>)resource usage:(MTLResourceUsage)usage {
 }
-- (void)useResource:(id<MTLResource>)resource usage:(MTLResourceUsage)usage stages:(MTLRenderStages)stages {
+- (void)useResource:(id<MTLResource>)resource
+              usage:(MTLResourceUsage)usage
+             stages:(MTLRenderStages)stages {
 }
 - (void)useResources:(const id<MTLResource> __unsafe_unretained[])resources
                count:(NSUInteger)count
@@ -541,7 +597,9 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 }
 - (void)useHeap:(id<MTLHeap>)heap {
 }
-- (void)memoryBarrierWithScope:(MTLBarrierScope)scope afterStages:(MTLRenderStages)after beforeStages:(MTLRenderStages)before {
+- (void)memoryBarrierWithScope:(MTLBarrierScope)scope
+                   afterStages:(MTLRenderStages)after
+                  beforeStages:(MTLRenderStages)before {
   [_raw barrierAfterEncoderStages:MTLStageVertex | MTLStageFragment
               beforeEncoderStages:MTLStageVertex | MTLStageFragment
                 visibilityOptions:MTL4VisibilityOptionDevice];
@@ -556,7 +614,8 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
   NSString *_label;
 }
 
-- (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder queue:(MRQueue *)queue {
+- (instancetype)initWithEncoder:(id<MTL4ComputeCommandEncoder>)encoder
+                          queue:(MRQueue *)queue {
   return [self initWithEncoder:encoder queue:queue afterStages:MTLStageAll];
 }
 
@@ -569,7 +628,8 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
     _table = [queue tableFor:kTblCompute];
     _first = true;
     [_raw barrierAfterQueueStages:after
-                     beforeStages:after == MTLStageAll ? MTLStageAll : MTLStageDispatch
+                     beforeStages:after == MTLStageAll ? MTLStageAll
+                                                       : MTLStageDispatch
                 visibilityOptions:MTL4VisibilityOptionDevice];
     [_raw setArgumentTable:_table];
   }
@@ -598,15 +658,18 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 
 - (id)forwardingTargetForSelector:(SEL)selector {
   const char *name = sel_getName(selector);
-  if (!strncmp(name, "dispatch", 8) || !strncmp(name, "copyFrom", 8) || !strncmp(name, "fillBuffer", 10) ||
-      !strncmp(name, "generateMipmaps", 15) || !strncmp(name, "executeCommands", 15) ||
+  if (!strncmp(name, "dispatch", 8) || !strncmp(name, "copyFrom", 8) ||
+      !strncmp(name, "fillBuffer", 10) ||
+      !strncmp(name, "generateMipmaps", 15) ||
+      !strncmp(name, "executeCommands", 15) ||
       !strncmp(name, "resetCommands", 13) || !strncmp(name, "optimize", 8))
     [self orderBefore];
   return _raw;
 }
 
 - (BOOL)respondsToSelector:(SEL)selector {
-  return [super respondsToSelector:selector] || [(id)_raw respondsToSelector:selector];
+  return [super respondsToSelector:selector] ||
+         [(id)_raw respondsToSelector:selector];
 }
 
 - (NSString *)label {
@@ -628,10 +691,14 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
   [_raw endEncoding];
 }
 
-- (void)setBuffer:(id<MTLBuffer>)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index {
+- (void)setBuffer:(id<MTLBuffer>)buffer
+           offset:(NSUInteger)offset
+          atIndex:(NSUInteger)index {
   mr_set_buffer(_table, buffer, offset, index);
 }
-- (void)setBytes:(const void *)bytes length:(NSUInteger)length atIndex:(NSUInteger)index {
+- (void)setBytes:(const void *)bytes
+          length:(NSUInteger)length
+         atIndex:(NSUInteger)index {
   [_table setAddress:mr_m4_ring_bytes(bytes, length) atIndex:index];
 }
 - (void)setTexture:(id<MTLTexture>)texture atIndex:(NSUInteger)index {
@@ -644,7 +711,9 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
                           indirectBufferOffset:(NSUInteger)indirectOffset
                          threadsPerThreadgroup:(MTLSize)threads {
   [self orderBefore];
-  [_raw dispatchThreadgroupsWithIndirectBuffer:indirect.gpuAddress + indirectOffset threadsPerThreadgroup:threads];
+  [_raw dispatchThreadgroupsWithIndirectBuffer:indirect.gpuAddress +
+                                               indirectOffset
+                         threadsPerThreadgroup:threads];
 }
 - (void)memoryBarrierWithScope:(MTLBarrierScope)scope {
   [_raw barrierAfterEncoderStages:MTLStageDispatch | MTLStageBlit
@@ -756,34 +825,47 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 - (MTLCommandBufferStatus)status {
   return _status;
 }
-- (void)setTimes:(CFTimeInterval)start end:(CFTimeInterval)end error:(NSError *)error {
+- (void)setTimes:(CFTimeInterval)start
+             end:(CFTimeInterval)end
+           error:(NSError *)error {
   _start = start;
   _end = end;
   [_error release];
   _error = [error retain];
-  _status = error ? MTLCommandBufferStatusError : MTLCommandBufferStatusCompleted;
+  _status =
+      error ? MTLCommandBufferStatusError : MTLCommandBufferStatusCompleted;
 }
 
-- (id<MTLRenderCommandEncoder>)renderCommandEncoderWithDescriptor:(MTLRenderPassDescriptor *)descriptor {
-  id<MTL4RenderCommandEncoder> raw = [_cb4 renderCommandEncoderWithDescriptor:mr_m4_convert_pass(descriptor)];
+- (id<MTLRenderCommandEncoder>)renderCommandEncoderWithDescriptor:
+    (MTLRenderPassDescriptor *)descriptor {
+  id<MTL4RenderCommandEncoder> raw =
+      [_cb4 renderCommandEncoderWithDescriptor:mr_m4_convert_pass(descriptor)];
   if (!raw)
     return nil;
-  return (id<MTLRenderCommandEncoder>)[[[MRRenderEnc alloc] initWithEncoder:raw queue:_queue] autorelease];
+  return (id<MTLRenderCommandEncoder>)[[[MRRenderEnc alloc]
+      initWithEncoder:raw
+                queue:_queue] autorelease];
 }
 - (id<MTLComputeCommandEncoder>)computeCommandEncoder {
   id<MTL4ComputeCommandEncoder> raw = [_cb4 computeCommandEncoder];
   if (!raw)
     return nil;
-  return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc] initWithEncoder:raw queue:_queue] autorelease];
+  return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc]
+      initWithEncoder:raw
+                queue:_queue] autorelease];
 }
-- (id<MTLComputeCommandEncoder>)computeCommandEncoderAfterStages:(MTLStages)stages {
+- (id<MTLComputeCommandEncoder>)computeCommandEncoderAfterStages:
+    (MTLStages)stages {
   id<MTL4ComputeCommandEncoder> raw = [_cb4 computeCommandEncoder];
   if (!raw)
     return nil;
-  return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc] initWithEncoder:raw queue:_queue
-                                                                  afterStages:stages] autorelease];
+  return (id<MTLComputeCommandEncoder>)[[[MRComputeEnc alloc]
+      initWithEncoder:raw
+                queue:_queue
+          afterStages:stages] autorelease];
 }
-- (id<MTLComputeCommandEncoder>)computeCommandEncoderWithDispatchType:(MTLDispatchType)type {
+- (id<MTLComputeCommandEncoder>)computeCommandEncoderWithDispatchType:
+    (MTLDispatchType)type {
   return [self computeCommandEncoder];
 }
 - (id<MTLBlitCommandEncoder>)blitCommandEncoder {
@@ -838,8 +920,8 @@ static inline void mr_set_sampler(id<MTL4ArgumentTable> t, id<MTLSamplerState> s
 @end
 
 static void mr_m4_uncaught(NSException *e) {
-  fprintf(stderr, "[metalrender] uncaught %s: %s\n%s\n", e.name.UTF8String, e.reason.UTF8String,
-          [[e callStackSymbols] description].UTF8String);
+  fprintf(stderr, "[metalrender] uncaught %s: %s\n%s\n", e.name.UTF8String,
+          e.reason.UTF8String, [[e callStackSymbols] description].UTF8String);
   fflush(stderr);
 }
 

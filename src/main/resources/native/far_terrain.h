@@ -1,7 +1,8 @@
 #ifndef MR_FAR_TERRAIN_H
 #define MR_FAR_TERRAIN_H
 
-//VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+// VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+// seriously!
 
 #import <Metal/Metal.h>
 #include <cstdint>
@@ -9,7 +10,8 @@
 id<MTLDevice> mr_host_device();
 id<MTLCommandQueue> mr_host_queue();
 id<MTLLibrary> mr_host_library();
-id<MTLRenderPipelineState> mr_host_make_pipeline(MTLRenderPipelineDescriptor *desc, NSError **err);
+id<MTLRenderPipelineState>
+mr_host_make_pipeline(MTLRenderPipelineDescriptor *desc, NSError **err);
 id<MTLRenderPipelineState> mr_host_ext_pso(id<MTLRenderPipelineState> pso);
 MTLWinding mr_host_ext_winding();
 id<MTLDepthStencilState> mr_host_depth_state(bool write);
@@ -34,6 +36,7 @@ bool mr_far_has_near_mask();
 bool mr_far_near_column(int32_t cx, int32_t cz);
 void mr_far_encode(id<MTLRenderCommandEncoder> enc);
 void mr_far_encode_water(id<MTLRenderCommandEncoder> enc);
-void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout, uintptr_t water);
+void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout,
+                                  uintptr_t water);
 
 #endif

@@ -1,24 +1,26 @@
+#include "far_terrain.h"
 #import "mr_m4.h"
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
-#include <chrono>
-#include <jni.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <jni.h>
 #include <map>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
-#include "far_terrain.h"
 
 namespace {
 
 constexpr uint32_t kRanges = 21;
 constexpr uint32_t kLists = 6;
 constexpr uint32_t kOffsets = 34 * 34 + 1;
-constexpr uint32_t kMaskSize = 128; //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+constexpr uint32_t kMaskSize =
+    128; // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!
+         // Saves you tokens!
 
 struct TileRec {
   int32_t ox, oz, minY;
@@ -151,9 +153,11 @@ std::mutex g_mutex;
 bool g_ready = false;
 bool g_failed = false;
 id<MTLDevice> g_dev = nil;
-id<MTLComputePipelineState> g_build = nil, g_cullReset = nil, g_cull = nil, g_cullFinish = nil;
+id<MTLComputePipelineState> g_build = nil, g_cullReset = nil, g_cull = nil,
+                            g_cullFinish = nil;
 id<MTLRenderPipelineState> g_pso[6] = {nil, nil, nil, nil, nil, nil};
-id<MTLBuffer> g_tiles = nil, g_blobs = nil, g_quads = nil, g_tints = nil, g_looks = nil, g_mask = nil;
+id<MTLBuffer> g_tiles = nil, g_blobs = nil, g_quads = nil, g_tints = nil,
+              g_looks = nil, g_mask = nil;
 id<MTLBuffer> g_live[2] = {nil, nil};
 id<MTLBuffer> g_lists[2] = {nil, nil};
 id<MTLBuffer> g_args[2] = {nil, nil};
@@ -209,7 +213,9 @@ std::vector<Fading> g_fading;
 
 uint32_t far_now_ms() {
   static const auto t0 = std::chrono::steady_clock::now();
-  auto d = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+  auto d = std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - t0)
+               .count();
   return (uint32_t)d + 1000u;
 }
 id<MTLComputePipelineState> g_spriteAvgPso = nil;
@@ -355,8 +361,10 @@ bool ensure_pipelines() {
     return false;
   }
   NSError *err = nil;
-  NSString *kernels[5] = {@"far_build", @"far_cull_reset", @"far_cull", @"far_cull_finish", @"far_sprite_avg"};
-  id<MTLComputePipelineState> *targets[5] = {&g_build, &g_cullReset, &g_cull, &g_cullFinish, &g_spriteAvgPso};
+  NSString *kernels[5] = {@"far_build", @"far_cull_reset", @"far_cull",
+                          @"far_cull_finish", @"far_sprite_avg"};
+  id<MTLComputePipelineState> *targets[5] = {&g_build, &g_cullReset, &g_cull,
+                                             &g_cullFinish, &g_spriteAvgPso};
   for (int i = 0; i < 5; i++) {
     id<MTLFunction> fn = [lib newFunctionWithName:kernels[i]];
     if (!fn) {
@@ -375,7 +383,9 @@ bool ensure_pipelines() {
   MTLFunctionConstantValues *vcv = [[MTLFunctionConstantValues alloc] init];
   bool extOff = false;
   [vcv setConstantValue:&extOff type:MTLDataTypeBool atIndex:1];
-  id<MTLFunction> vs = [lib newFunctionWithName:@"far_vs" constantValues:vcv error:&err];
+  id<MTLFunction> vs = [lib newFunctionWithName:@"far_vs"
+                                 constantValues:vcv
+                                          error:&err];
   [vcv release];
   NSString *frags[3] = {@"far_fs_solid", @"far_fs_cutout", @"far_fs_water"};
   for (int m = 0; m < 2; m++) {
@@ -384,14 +394,17 @@ bool ensure_pipelines() {
     [cv setConstantValue:&masked type:MTLDataTypeBool atIndex:0];
     [cv setConstantValue:&extOff type:MTLDataTypeBool atIndex:1];
     for (int k = 0; k < 3; k++) {
-      id<MTLFunction> fs = [lib newFunctionWithName:frags[k] constantValues:cv error:&err];
+      id<MTLFunction> fs = [lib newFunctionWithName:frags[k]
+                                     constantValues:cv
+                                              error:&err];
       if (!vs || !fs) {
         NSLog(@"metalrender far: missing render function %@ %@", frags[k], err);
         [cv release];
         g_failed = true;
         return false;
       }
-      MTLRenderPipelineDescriptor *d = [[MTLRenderPipelineDescriptor alloc] init];
+      MTLRenderPipelineDescriptor *d =
+          [[MTLRenderPipelineDescriptor alloc] init];
       d.vertexFunction = vs;
       d.fragmentFunction = fs;
       MTLRenderPipelineColorAttachmentDescriptor *ca = d.colorAttachments[0];
@@ -430,21 +443,35 @@ bool alloc_buffers(uint64_t budgetBytes) {
   uint64_t blobBytes = budgetBytes * 14 / 100;
   uint64_t tintBytes = std::max<uint64_t>(budgetBytes * 6 / 100, 4u << 20);
   g_slotCap = 65536;
-  g_tiles = [g_dev mr_newBufferWithLength:(NSUInteger)g_slotCap * sizeof(TileRec) options:MTLResourceStorageModeShared];
-  g_blobs = [g_dev mr_newBufferWithLength:(NSUInteger)blobBytes options:MTLResourceStorageModeShared];
-  g_quads = [g_dev mr_newBufferWithLength:(NSUInteger)quadBytes options:MTLResourceStorageModePrivate];
-  g_tints = [g_dev mr_newBufferWithLength:(NSUInteger)tintBytes options:MTLResourceStorageModeShared];
-  g_mask = [g_dev mr_newBufferWithLength:kMaskSize * kMaskSize options:MTLResourceStorageModeShared];
-  g_looks = [g_dev mr_newBufferWithLength:26 * 4 * 16 options:MTLResourceStorageModeShared];
+  g_tiles =
+      [g_dev mr_newBufferWithLength:(NSUInteger)g_slotCap * sizeof(TileRec)
+                            options:MTLResourceStorageModeShared];
+  g_blobs = [g_dev mr_newBufferWithLength:(NSUInteger)blobBytes
+                                  options:MTLResourceStorageModeShared];
+  g_quads = [g_dev mr_newBufferWithLength:(NSUInteger)quadBytes
+                                  options:MTLResourceStorageModePrivate];
+  g_tints = [g_dev mr_newBufferWithLength:(NSUInteger)tintBytes
+                                  options:MTLResourceStorageModeShared];
+  g_mask = [g_dev mr_newBufferWithLength:kMaskSize * kMaskSize
+                                 options:MTLResourceStorageModeShared];
+  g_looks = [g_dev mr_newBufferWithLength:26 * 4 * 16
+                                  options:MTLResourceStorageModeShared];
   for (int i = 0; i < 2; i++) {
-    g_live[i] = [g_dev mr_newBufferWithLength:g_slotCap * 4 options:MTLResourceStorageModeShared];
-    g_args[i] = [g_dev mr_newBufferWithLength:256 options:MTLResourceStorageModeShared];
-    g_buildList[i] = [g_dev mr_newBufferWithLength:4096 * 4 options:MTLResourceStorageModeShared];
+    g_live[i] = [g_dev mr_newBufferWithLength:g_slotCap * 4
+                                      options:MTLResourceStorageModeShared];
+    g_args[i] = [g_dev mr_newBufferWithLength:256
+                                      options:MTLResourceStorageModeShared];
+    g_buildList[i] =
+        [g_dev mr_newBufferWithLength:4096 * 4
+                              options:MTLResourceStorageModeShared];
     g_listCap[i] = 16384;
-    g_lists[i] = [g_dev mr_newBufferWithLength:(NSUInteger)g_listCap[i] * 8 * kLists options:MTLResourceStorageModePrivate];
+    g_lists[i] =
+        [g_dev mr_newBufferWithLength:(NSUInteger)g_listCap[i] * 8 * kLists
+                              options:MTLResourceStorageModePrivate];
   }
-  if (!g_tiles || !g_blobs || !g_quads || !g_tints || !g_mask || !g_looks || !g_live[0] || !g_live[1] || !g_args[0] ||
-      !g_args[1] || !g_lists[0] || !g_lists[1] || !g_buildList[0] || !g_buildList[1])
+  if (!g_tiles || !g_blobs || !g_quads || !g_tints || !g_mask || !g_looks ||
+      !g_live[0] || !g_live[1] || !g_args[0] || !g_args[1] || !g_lists[0] ||
+      !g_lists[1] || !g_buildList[0] || !g_buildList[1])
     return false;
   memset([g_tiles contents], 0, g_tiles.length);
   memset([g_mask contents], 0, g_mask.length);
@@ -501,7 +528,9 @@ void ensure_list_capacity(int slot, uint32_t want) {
   uint32_t cap = g_listCap[slot];
   while (cap < want)
     cap *= 2;
-  id<MTLBuffer> nb = [g_dev mr_newBufferWithLength:(NSUInteger)cap * 8 * kLists options:MTLResourceStorageModePrivate];
+  id<MTLBuffer> nb =
+      [g_dev mr_newBufferWithLength:(NSUInteger)cap * 8 * kLists
+                            options:MTLResourceStorageModePrivate];
   if (!nb)
     return;
   retire_object(g_lists[slot]);
@@ -509,20 +538,21 @@ void ensure_list_capacity(int slot, uint32_t want) {
   g_listCap[slot] = cap;
 }
 
+} // namespace
+
+bool mr_far_active() {
+  return g_ready && (g_liveCount[0] + g_liveCount[1]) > 0;
 }
 
-bool mr_far_active() { return g_ready && (g_liveCount[0] + g_liveCount[1]) > 0; }
-
-bool mr_far_has_near_mask() {
-  return g_frameNearBox[0] <= g_frameNearBox[2];
-}
+bool mr_far_has_near_mask() { return g_frameNearBox[0] <= g_frameNearBox[2]; }
 
 bool mr_far_near_column(int32_t cx, int32_t cz) {
   if (cx < g_frameNearBox[0] || cx > g_frameNearBox[2] ||
       cz < g_frameNearBox[1] || cz > g_frameNearBox[3])
     return false;
   auto *columns = static_cast<const uint8_t *>([g_mask contents]);
-  return columns[(uint32_t(cx) & (kMaskSize - 1)) + (uint32_t(cz) & (kMaskSize - 1)) * kMaskSize] != 0;
+  return columns[(uint32_t(cx) & (kMaskSize - 1)) +
+                 (uint32_t(cz) & (kMaskSize - 1)) * kMaskSize] != 0;
 }
 
 void mr_far_prepare() {
@@ -556,11 +586,14 @@ void mr_far_prepare() {
     g_frameNearBox[2] = g_frameNearBox[3] = 0;
     if (g_farRadius <= 0.0f)
       return;
-    bool maskChanged = g_maskDirty || memcmp(g_nearBox, g_lastCull + sizeof(CullFrame), sizeof(g_nearBox)) != 0;
+    bool maskChanged =
+        g_maskDirty || memcmp(g_nearBox, g_lastCull + sizeof(CullFrame),
+                              sizeof(g_nearBox)) != 0;
     if (g_maskDirty) {
-      id<MTLBuffer> nextMask = [g_dev mr_newBufferWithBytes:g_nearColumns
-                                                 length:sizeof(g_nearColumns)
-                                                options:MTLResourceStorageModeShared];
+      id<MTLBuffer> nextMask =
+          [g_dev mr_newBufferWithBytes:g_nearColumns
+                                length:sizeof(g_nearColumns)
+                               options:MTLResourceStorageModeShared];
       if (!nextMask)
         return;
       retire_object(g_mask);
@@ -603,7 +636,8 @@ void mr_far_prepare() {
     uint8_t key[sizeof(CullFrame) + sizeof(CullParams)];
     memcpy(key, &frame, sizeof(CullFrame));
     memcpy(key + sizeof(CullFrame), &params, sizeof(CullParams));
-    bool reuse = !liveChanged && !g_cullDirty && memcmp(key, g_lastCull, sizeof(key)) == 0;
+    bool reuse = !liveChanged && !g_cullDirty &&
+                 memcmp(key, g_lastCull, sizeof(key)) == 0;
     int slot = reuse ? g_cullSlot : (g_cullSlot ^ 1);
     if (!reuse) {
       memcpy(g_lastCull, key, sizeof(key));
@@ -616,7 +650,8 @@ void mr_far_prepare() {
     std::vector<Tile> toBuild;
     for (auto &e : g_pending) {
       for (Tile &t : e.second) {
-        if (t.state == kPending && !t.doomed && toBuild.size() < g_buildsPerFrame) {
+        if (t.state == kPending && !t.doomed &&
+            toBuild.size() < g_buildsPerFrame) {
           t.state = kBuilding;
           toBuild.push_back(t);
         }
@@ -624,15 +659,18 @@ void mr_far_prepare() {
     }
     for (auto it = g_pending.begin(); it != g_pending.end();) {
       auto &vec = it->second;
-      vec.erase(std::remove_if(vec.begin(), vec.end(), [](const Tile &t) { return t.state == kBuilding; }),
-                vec.end());
+      vec.erase(
+          std::remove_if(vec.begin(), vec.end(),
+                         [](const Tile &t) { return t.state == kBuilding; }),
+          vec.end());
       if (vec.empty())
         it = g_pending.erase(it);
       else
         ++it;
     }
     if (!reuse) {
-      uint32_t want = (uint32_t)std::min<uint64_t>(g_liveQuads / 32 + (uint64_t)liveN * 21 + 8192, 1u << 23);
+      uint32_t want = (uint32_t)std::min<uint64_t>(
+          g_liveQuads / 32 + (uint64_t)liveN * 21 + 8192, 1u << 23);
       ensure_list_capacity(slot, want);
     }
     id<MTLBuffer> sprites = mr_host_sprites();
@@ -640,8 +678,9 @@ void mr_far_prepare() {
     uint32_t spriteN = sprites ? (uint32_t)(sprites.length / 8) : 0u;
     g_spriteFrame++;
     bool spritesStale = (g_opts & 1u) && sprites && atlas && spriteN &&
-                        (sprites != g_spriteSrc || atlas != g_atlasSrc || g_spriteFrame % 1200 == 0 ||
-                         !g_spriteAvg || g_spriteAvg.length < (NSUInteger)spriteN * 8);
+                        (sprites != g_spriteSrc || atlas != g_atlasSrc ||
+                         g_spriteFrame % 1200 == 0 || !g_spriteAvg ||
+                         g_spriteAvg.length < (NSUInteger)spriteN * 8);
     if (reuse && toBuild.empty() && !spritesStale) {
       g_drawSlot = slot;
       return;
@@ -651,7 +690,9 @@ void mr_far_prepare() {
     id<MTLComputeCommandEncoder> ce = [cb computeCommandEncoder];
     if (spritesStale) {
       if (!g_spriteAvg || g_spriteAvg.length < (NSUInteger)spriteN * 8) {
-        id<MTLBuffer> nb = [g_dev mr_newBufferWithLength:(NSUInteger)spriteN * 8 options:MTLResourceStorageModePrivate];
+        id<MTLBuffer> nb =
+            [g_dev mr_newBufferWithLength:(NSUInteger)spriteN * 8
+                                  options:MTLResourceStorageModePrivate];
         if (nb) {
           retire_object(g_spriteAvg);
           g_spriteAvg = nb;
@@ -665,7 +706,8 @@ void mr_far_prepare() {
         [ce setBuffer:g_spriteAvg offset:0 atIndex:1];
         [ce setBytes:&spriteN length:4 atIndex:2];
         [ce setTexture:atlas atIndex:0];
-        [ce dispatchThreadgroups:MTLSizeMake(spriteN, 1, 1) threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
+        [ce dispatchThreadgroups:MTLSizeMake(spriteN, 1, 1)
+            threadsPerThreadgroup:MTLSizeMake(64, 1, 1)];
         [ce memoryBarrierWithScope:MTLBarrierScopeBuffers];
       }
     }
@@ -682,7 +724,8 @@ void mr_far_prepare() {
       [ce setBuffer:g_quads offset:0 atIndex:3];
       [ce setBuffer:g_buildList[g_buildFlip] offset:0 atIndex:4];
       [ce setBuffer:g_tints offset:0 atIndex:5];
-      [ce dispatchThreadgroups:MTLSizeMake(n, 1, 1) threadsPerThreadgroup:MTLSizeMake(224, 1, 1)];
+      [ce dispatchThreadgroups:MTLSizeMake(n, 1, 1)
+          threadsPerThreadgroup:MTLSizeMake(224, 1, 1)];
       [ce memoryBarrierWithScope:MTLBarrierScopeBuffers];
       BuildBatch *batch = new BuildBatch();
       batch->tiles = toBuild;
@@ -700,7 +743,8 @@ void mr_far_prepare() {
     }
     [ce setComputePipelineState:g_cullReset];
     [ce setBuffer:g_args[slot] offset:0 atIndex:0];
-    [ce dispatchThreads:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+    [ce dispatchThreads:MTLSizeMake(1, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
     if (liveN > 0) {
       [ce setComputePipelineState:g_cull];
       [ce setBytes:&frame length:sizeof(frame) atIndex:0];
@@ -711,12 +755,14 @@ void mr_far_prepare() {
       [ce setBuffer:g_lists[slot] offset:0 atIndex:5];
       [ce setBuffer:g_mask offset:0 atIndex:6];
       [ce setTexture:mr_host_hiz(frame.hizFlags != 0u) atIndex:0];
-      [ce dispatchThreadgroups:MTLSizeMake(liveN, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+      [ce dispatchThreadgroups:MTLSizeMake(liveN, 1, 1)
+          threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
     }
     [ce setComputePipelineState:g_cullFinish];
     [ce setBuffer:g_args[slot] offset:0 atIndex:0];
     [ce setBytes:&params length:sizeof(params) atIndex:1];
-    [ce dispatchThreads:MTLSizeMake(kLists, 1, 1) threadsPerThreadgroup:MTLSizeMake(kLists, 1, 1)];
+    [ce dispatchThreads:MTLSizeMake(kLists, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(kLists, 1, 1)];
     [ce endEncoding];
     id<MTLBuffer> argsBuf = g_args[slot];
     [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
@@ -724,7 +770,9 @@ void mr_far_prepare() {
       g_drawnTiles.store(a[kLists * 5], std::memory_order_relaxed);
       g_drawnQuads.store(a[kLists * 5 + 1], std::memory_order_relaxed);
       if (done.GPUEndTime > done.GPUStartTime)
-        g_cullUs.store((long long)((done.GPUEndTime - done.GPUStartTime) * 1000000.0), std::memory_order_relaxed);
+        g_cullUs.store(
+            (long long)((done.GPUEndTime - done.GPUStartTime) * 1000000.0),
+            std::memory_order_relaxed);
     }];
     [cb commit];
     g_drawSlot = slot;
@@ -765,20 +813,27 @@ static void far_bind(id<MTLRenderCommandEncoder> enc, int slot) {
   if ((g_opts & 1u) && g_spriteAvg && g_spriteSrc == mr_host_sprites())
     shading |= 1u;
   [enc setFragmentBytes:&shading length:sizeof(shading) atIndex:11];
-  [enc setFragmentBuffer:(g_spriteAvg ? g_spriteAvg : g_mask) offset:0 atIndex:12];
-  [enc setFragmentBytes:g_frameNearBox length:sizeof(g_frameNearBox) atIndex:13];
+  [enc setFragmentBuffer:(g_spriteAvg ? g_spriteAvg : g_mask)
+                  offset:0
+                 atIndex:12];
+  [enc setFragmentBytes:g_frameNearBox
+                 length:sizeof(g_frameNearBox)
+                atIndex:13];
   (void)slot;
 }
 
 static uintptr_t g_ovr[3] = {0, 0, 0};
 
-static void far_draw_list(id<MTLRenderCommandEncoder> enc, int slot, uint32_t li, id<MTLRenderPipelineState> pso) {
+static void far_draw_list(id<MTLRenderCommandEncoder> enc, int slot,
+                          uint32_t li, id<MTLRenderPipelineState> pso) {
   uintptr_t o = g_ovr[li % 3];
   if (o)
     [enc setRenderPipelineState:(id<MTLRenderPipelineState>)o];
   else
     [enc setRenderPipelineState:mr_host_ext_pso(pso)];
-  [enc setVertexBuffer:g_lists[slot] offset:(NSUInteger)li * g_listCap[slot] * 8 atIndex:0];
+  [enc setVertexBuffer:g_lists[slot]
+                offset:(NSUInteger)li * g_listCap[slot] * 8
+               atIndex:0];
   [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                    indexType:MTLIndexTypeUInt16
                  indexBuffer:mr_host_quad_index()
@@ -810,7 +865,8 @@ void mr_far_encode(id<MTLRenderCommandEncoder> enc) {
 void mr_far_encode_water(id<MTLRenderCommandEncoder> enc) {
   int slot = g_waterSlot;
   g_waterSlot = -1;
-  if (!g_ready || slot < 0 || !enc || g_liveCount[slot] == 0 || !mr_host_sprites() || !mr_host_quad_index())
+  if (!g_ready || slot < 0 || !enc || g_liveCount[slot] == 0 ||
+      !mr_host_sprites() || !mr_host_quad_index())
     return;
   id<MTLDepthStencilState> ds = mr_host_depth_state(false);
   if (ds)
@@ -821,19 +877,22 @@ void mr_far_encode_water(id<MTLRenderCommandEncoder> enc) {
   far_draw_list(enc, slot, 5, g_pso[5]);
 }
 
-void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout, uintptr_t water) {
+void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout,
+                                  uintptr_t water) {
   g_ovr[0] = opaque;
   g_ovr[1] = cutout;
   g_ovr[2] = water;
 }
 
 static id<MTLFunction> g_extVs = nil;
-static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, const float *P, float shadowDistance,
+static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V,
+                              const float *P, float shadowDistance,
                               id<MTLRenderPipelineState> pso) {
-  if (!g_ready || !enc || !pso || !g_quads || !g_tiles || !g_looks || !mr_host_quad_index() || shadowDistance <= 0.0f)
+  if (!g_ready || !enc || !pso || !g_quads || !g_tiles || !g_looks ||
+      !mr_host_quad_index() || shadowDistance <= 0.0f)
     return;
   float M[16];
-  for (int c = 0; c < 4;c++)
+  for (int c = 0; c < 4; c++)
     for (int r = 0; r < 4; r++) {
       float v = 0;
       for (int k = 0; k < 4; k++)
@@ -841,11 +900,11 @@ static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, c
       M[c * 4 + r] = v;
     }
   float pl[6][4];
-  for (int i = 0; i< 3; i++)
+  for (int i = 0; i < 3; i++)
     for (int s = 0; s < 2; s++) {
       float sg = s ? -1.0f : 1.0f;
       for (int j = 0; j < 4; j++)
-        pl[i * 2+ s][j] = M[j * 4 + 3] + sg * M[j * 4 +i];
+        pl[i * 2 + s][j] = M[j * 4 + 3] + sg * M[j * 4 + i];
     }
   int nPlanes = 4;
   CullFrame frame;
@@ -863,7 +922,9 @@ static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, c
       float lo[3] = {(float)(r.ox - frame.camBlock[0]) - frame.camFrac[0],
                      (float)(r.yLo - frame.camBlock[1]) - frame.camFrac[1],
                      (float)(r.oz - frame.camBlock[2]) - frame.camFrac[2]};
-      float hi[3] = {lo[0] + size, (float)(r.yHi - frame.camBlock[1]) - frame.camFrac[1], lo[2] + size};
+      float hi[3] = {lo[0] + size,
+                     (float)(r.yHi - frame.camBlock[1]) - frame.camFrac[1],
+                     lo[2] + size};
       float nx = std::max(std::max(lo[0], -hi[0]), 0.0f);
       float nz = std::max(std::max(lo[2], -hi[2]), 0.0f);
       if (nx * nx + nz * nz > shadowDistance * shadowDistance)
@@ -895,9 +956,10 @@ static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, c
   uint32_t instances = (uint32_t)(entries.size() / 2);
   if (!instances)
     return;
-  id<MTLBuffer> list = [g_dev mr_newBufferWithBytes:entries.data()
-                                          length:entries.size() * 4
-                                         options:MTLResourceStorageModeShared];
+  id<MTLBuffer> list =
+      [g_dev mr_newBufferWithBytes:entries.data()
+                            length:entries.size() * 4
+                           options:MTLResourceStorageModeShared];
   if (!list)
     return;
   DrawParams dp;
@@ -930,14 +992,19 @@ static void far_shadow_encode(id<MTLRenderCommandEncoder> enc, const float *V, c
   mr_host_count_draw();
 }
 
-#define FAR_JNI2(name) Java_com_pebbles_1boon_metalrender_render_far_FarShaderNative_##name
-extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarSetPipelineOverride)(JNIEnv *, jclass, jlong opaque, jlong cutout,
-                                                                      jlong water) {
-  mr_far_set_pipeline_override((uintptr_t)opaque, (uintptr_t)cutout, (uintptr_t)water);
+#define FAR_JNI2(name)                                                         \
+  Java_com_pebbles_1boon_metalrender_render_far_FarShaderNative_##name
+extern "C" JNIEXPORT void
+    JNICALL FAR_JNI2(nFarSetPipelineOverride)(JNIEnv *, jclass, jlong opaque,
+                                              jlong cutout, jlong water) {
+  mr_far_set_pipeline_override((uintptr_t)opaque, (uintptr_t)cutout,
+                               (uintptr_t)water);
 }
-extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalDrawEx)(JNIEnv *, jclass, jlong encoder, jint width, jint height,
-                                                                 jlong opaque, jlong cutout) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+extern "C" JNIEXPORT void JNICALL
+FAR_JNI2(nFarExternalDrawEx)(JNIEnv *, jclass, jlong encoder, jint width,
+                             jint height, jlong opaque, jlong cutout) {
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
   if (!enc)
     return;
   @autoreleasepool {
@@ -949,9 +1016,10 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalDrawEx)(JNIEnv *, jclass,
   }
 }
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalWaterDrawEx)(JNIEnv *, jclass, jlong encoder, jint width,
-                                                                      jint height, jlong water) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalWaterDrawEx)(
+    JNIEnv *, jclass, jlong encoder, jint width, jint height, jlong water) {
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
   if (!enc)
     return;
   @autoreleasepool {
@@ -962,22 +1030,26 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarExternalWaterDrawEx)(JNIEnv *, jc
   }
 }
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarShadowDraw)(JNIEnv *env, jclass, jlong encoder, jfloatArray lightView,
-                                                             jfloatArray lightProj, jfloat shadowDistance,
-                                                             jlong pipeline) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
-  if (!enc || !pipeline || !lightView || !lightProj || env->GetArrayLength(lightView) < 16 ||
+extern "C" JNIEXPORT void JNICALL FAR_JNI2(nFarShadowDraw)(
+    JNIEnv *env, jclass, jlong encoder, jfloatArray lightView,
+    jfloatArray lightProj, jfloat shadowDistance, jlong pipeline) {
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc || !pipeline || !lightView || !lightProj ||
+      env->GetArrayLength(lightView) < 16 ||
       env->GetArrayLength(lightProj) < 16)
     return;
   float V[16], P[16];
   env->GetFloatArrayRegion(lightView, 0, 16, V);
   env->GetFloatArrayRegion(lightProj, 0, 16, P);
   @autoreleasepool {
-    far_shadow_encode(enc, V, P, shadowDistance, (id<MTLRenderPipelineState>)(uintptr_t)pipeline);
+    far_shadow_encode(enc, V, P, shadowDistance,
+                      (id<MTLRenderPipelineState>)(uintptr_t)pipeline);
   }
 }
 
-extern "C" JNIEXPORT jlong JNICALL FAR_JNI2(nFarExtVertexFunction)(JNIEnv *, jclass) {
+extern "C" JNIEXPORT jlong JNICALL FAR_JNI2(nFarExtVertexFunction)(JNIEnv *,
+                                                                   jclass) {
   std::lock_guard<std::mutex> lock(g_mutex);
   if (g_extVs)
     return (jlong)(uintptr_t)g_extVs;
@@ -995,17 +1067,21 @@ extern "C" JNIEXPORT jlong JNICALL FAR_JNI2(nFarExtVertexFunction)(JNIEnv *, jcl
   return (jlong)(uintptr_t)g_extVs;
 }
 
-#define FAR_JNI(name) Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_##name
+#define FAR_JNI(name)                                                          \
+  Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_##name
 
-extern "C" JNIEXPORT jboolean JNICALL FAR_JNI(nFarConfigure)(JNIEnv *, jclass, jint budgetMb, jint buildsPerFrame) {
+extern "C" JNIEXPORT jboolean JNICALL
+FAR_JNI(nFarConfigure)(JNIEnv *, jclass, jint budgetMb, jint buildsPerFrame) {
   @autoreleasepool {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_buildsPerFrame = (uint32_t)std::max(4, std::min(256, (int)buildsPerFrame));
+    g_buildsPerFrame =
+        (uint32_t)std::max(4, std::min(256, (int)buildsPerFrame));
     if (g_ready)
       return JNI_TRUE;
     if (!ensure_pipelines())
       return JNI_FALSE;
-    uint64_t budget = (uint64_t)std::max(64, std::min(4096, (int)budgetMb)) << 20;
+    uint64_t budget = (uint64_t)std::max(64, std::min(4096, (int)budgetMb))
+                      << 20;
     if (!alloc_buffers(budget)) {
       g_failed = true;
       return JNI_FALSE;
@@ -1015,7 +1091,8 @@ extern "C" JNIEXPORT jboolean JNICALL FAR_JNI(nFarConfigure)(JNIEnv *, jclass, j
   }
 }
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetOptions)(JNIEnv *, jclass, jint bits) {
+extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetOptions)(JNIEnv *, jclass,
+                                                          jint bits) {
   std::lock_guard<std::mutex> lock(g_mutex);
   if ((uint32_t)bits != g_opts) {
     g_opts = (uint32_t)bits;
@@ -1023,9 +1100,13 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetOptions)(JNIEnv *, jclass, jint
   }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL FAR_JNI(nFarReady)(JNIEnv *, jclass) { return g_ready ? JNI_TRUE : JNI_FALSE; }
+extern "C" JNIEXPORT jboolean JNICALL FAR_JNI(nFarReady)(JNIEnv *, jclass) {
+  return g_ready ? JNI_TRUE : JNI_FALSE;
+}
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetLooks)(JNIEnv *env, jclass, jobject data, jint count) {
+extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetLooks)(JNIEnv *env, jclass,
+                                                        jobject data,
+                                                        jint count) {
   void *bytes = data ? env->GetDirectBufferAddress(data) : nullptr;
   if (!bytes || count <= 0)
     return;
@@ -1034,7 +1115,10 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetLooks)(JNIEnv *env, jclass, job
     if (!g_ready)
       return;
     NSUInteger len = (NSUInteger)count * 26 * 4;
-    id<MTLBuffer> nb = [g_dev mr_newBufferWithBytes:bytes length:len options:MTLResourceStorageModeShared];
+    id<MTLBuffer> nb =
+        [g_dev mr_newBufferWithBytes:bytes
+                              length:len
+                             options:MTLResourceStorageModeShared];
     if (!nb)
       return;
     retire_object(g_looks);
@@ -1043,12 +1127,14 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetLooks)(JNIEnv *env, jclass, job
   }
 }
 
-extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarUploadTile)(JNIEnv *env, jclass, jlong key, jint level, jint ox, jint oz,
-                                                        jint minY, jint yLo, jint yHi, jobject blob, jint blobUints,
-                                                        jobject tints, jint tintCount, jint quadBound,
-                                                        jint flags, jint lookPal, jint plane) {
-  uint8_t *blobPtr = blob ? (uint8_t *)env->GetDirectBufferAddress(blob) : nullptr;
-  uint8_t *tintPtr = tints ? (uint8_t *)env->GetDirectBufferAddress(tints) : nullptr;
+extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarUploadTile)(
+    JNIEnv *env, jclass, jlong key, jint level, jint ox, jint oz, jint minY,
+    jint yLo, jint yHi, jobject blob, jint blobUints, jobject tints,
+    jint tintCount, jint quadBound, jint flags, jint lookPal, jint plane) {
+  uint8_t *blobPtr =
+      blob ? (uint8_t *)env->GetDirectBufferAddress(blob) : nullptr;
+  uint8_t *tintPtr =
+      tints ? (uint8_t *)env->GetDirectBufferAddress(tints) : nullptr;
   if (!blobPtr || blobUints < (jint)kOffsets)
     return -2;
   std::lock_guard<std::mutex> lock(g_mutex);
@@ -1084,7 +1170,8 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarUploadTile)(JNIEnv *env, jclass, j
     g_tintAlloc.release(t.tintOff, t.tintLen);
     return -1;
   }
-  memcpy((uint32_t *)[g_blobs contents] + t.blobOff, blobPtr, (size_t)blobUints * 4);
+  memcpy((uint32_t *)[g_blobs contents] + t.blobOff, blobPtr,
+         (size_t)blobUints * 4);
   uint32_t *tintDst = (uint32_t *)[g_tints contents] + t.tintOff;
   if (tintPtr && tintCount > 0)
     memcpy(tintDst, tintPtr, (size_t)tintCount * 4);
@@ -1114,7 +1201,9 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarUploadTile)(JNIEnv *env, jclass, j
       o.doomed = true;
     }
   }
-  vec.erase(std::remove_if(vec.begin(), vec.end(), [](const Tile &o) { return o.doomed && o.state == kPending; }),
+  vec.erase(std::remove_if(
+                vec.begin(), vec.end(),
+                [](const Tile &o) { return o.doomed && o.state == kPending; }),
             vec.end());
   for (BuildBatch *b : g_batches)
     for (Tile &o : b->tiles)
@@ -1124,7 +1213,8 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarUploadTile)(JNIEnv *env, jclass, j
   return (jint)t.version;
 }
 
-extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarLiveKeys)(JNIEnv *env, jclass, jlongArray out) {
+extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarLiveKeys)(JNIEnv *env, jclass,
+                                                        jlongArray out) {
   std::lock_guard<std::mutex> lock(g_mutex);
   if (!out)
     return 0;
@@ -1143,7 +1233,8 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarLiveKeys)(JNIEnv *env, jclass, jlo
   return (jint)(tmp.size() / 2);
 }
 
-extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarPollBuilt)(JNIEnv *env, jclass, jlongArray out) {
+extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarPollBuilt)(JNIEnv *env, jclass,
+                                                         jlongArray out) {
   std::lock_guard<std::mutex> lock(g_mutex);
   if (!out)
     return 0;
@@ -1158,8 +1249,11 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarPollBuilt)(JNIEnv *env, jclass, jl
   return n;
 }
 
-extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass, jlongArray show, jint nShow,
-                                                          jlongArray hide, jint nHide) {
+extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
+                                                            jlongArray show,
+                                                            jint nShow,
+                                                            jlongArray hide,
+                                                            jint nHide) {
   std::vector<jlong> s((size_t)std::max(0, (int)nShow));
   std::vector<jlong> h((size_t)std::max(0, (int)nHide));
   if (nShow > 0 && show)
@@ -1167,7 +1261,7 @@ extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
   if (nHide > 0 && hide)
     env->GetLongArrayRegion(hide, 0, nHide, h.data());
   std::lock_guard<std::mutex> lock(g_mutex);
-  //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+  // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
   if (!g_ready)
     return nullptr;
   std::vector<jlong> failed;
@@ -1196,7 +1290,8 @@ extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
       if (pit == g_pending.end())
         continue;
       for (Tile &t : pit->second) {
-        if (t.state == kBuilt && (((TileRec *)[g_tiles contents])[t.slot].flags & 4u) == 0u)
+        if (t.state == kBuilt &&
+            (((TileRec *)[g_tiles contents])[t.slot].flags & 4u) == 0u)
           differs = true;
       }
     }
@@ -1274,18 +1369,22 @@ extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
   return out;
 }
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetNearColumns)(JNIEnv *env, jclass, jbyteArray columns) {
+extern "C" JNIEXPORT void JNICALL
+FAR_JNI(nFarSetNearColumns)(JNIEnv *env, jclass, jbyteArray columns) {
   if (!columns || env->GetArrayLength(columns) != sizeof(g_nearColumns))
     return;
   std::lock_guard<std::mutex> lock(g_mutex);
   if (!g_ready)
     return;
-  env->GetByteArrayRegion(columns, 0, sizeof(g_nearColumns), reinterpret_cast<jbyte *>(g_nearColumns));
+  env->GetByteArrayRegion(columns, 0, sizeof(g_nearColumns),
+                          reinterpret_cast<jbyte *>(g_nearColumns));
   g_maskDirty = true;
 }
 
-extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetView)(JNIEnv *, jclass, jfloat farRadius, jint minCx, jint minCz,
-                                                      jint maxCx, jint maxCz) {
+extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarSetView)(JNIEnv *, jclass,
+                                                       jfloat farRadius,
+                                                       jint minCx, jint minCz,
+                                                       jint maxCx, jint maxCz) {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_farRadius = farRadius;
   g_nearBox[0] = minCx;
@@ -1301,7 +1400,8 @@ extern "C" JNIEXPORT void JNICALL FAR_JNI(nFarClear)(JNIEnv *, jclass) {
   clear_all_locked();
 }
 
-extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarStats)(JNIEnv *env, jclass, jlongArray out) {
+extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarStats)(JNIEnv *env, jclass,
+                                                     jlongArray out) {
   if (!out)
     return 0;
   jlong v[20] = {0};
@@ -1316,9 +1416,11 @@ extern "C" JNIEXPORT jint JNICALL FAR_JNI(nFarStats)(JNIEnv *env, jclass, jlongA
         pend += b->tiles.size();
       v[1] = (jlong)pend;
       v[2] = (jlong)g_liveQuads;
-      v[3] = (jlong)((uint64_t)(g_quadAlloc.capacity - g_quadAlloc.freeTotal) * 4);
+      v[3] =
+          (jlong)((uint64_t)(g_quadAlloc.capacity - g_quadAlloc.freeTotal) * 4);
       v[4] = (jlong)((uint64_t)g_quadAlloc.capacity * 4);
-      v[5] = (jlong)((uint64_t)(g_blobAlloc.capacity - g_blobAlloc.freeTotal) * 4);
+      v[5] =
+          (jlong)((uint64_t)(g_blobAlloc.capacity - g_blobAlloc.freeTotal) * 4);
       v[6] = (jlong)((uint64_t)g_blobAlloc.capacity * 4);
       v[7] = (jlong)g_freeSlots.size() + (jlong)(g_slotCap - g_slotHigh);
       const TileRec *recs = (const TileRec *)[g_tiles contents];
