@@ -6,30 +6,30 @@
 #ifdef METALRENDER_HAS_METALFX
 #import <MetalFX/MetalFX.h>
 #endif
+#include "far_terrain.h"
 #import <OpenGL/CGLIOSurface.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <pthread.h>
-#include <sys/sysctl.h>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #include <jni.h>
 #include <limits> // read Agents.md!
-#include <map>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
+#include <map>
 #include <mutex>
+#include <pthread.h>
 #include <shared_mutex>
+#include <sys/sysctl.h>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include "far_terrain.h"
 #ifdef __aarch64__
 #include <arm_neon.h>
 #endif
@@ -126,8 +126,9 @@ static std::vector<uint32_t> g_megaPageFreeSlots;
 
 static constexpr int MEGA_NUM_CLASSES = 16;
 static const size_t kMegaClassSizes[MEGA_NUM_CLASSES] = {
-    4 * 1024,   8 * 1024,   12 * 1024,  16 * 1024,  24 * 1024,  32 * 1024,
-    48 * 1024,  64 * 1024,  96 * 1024,  128 * 1024, 192 * 1024, 256 * 1024,
+    4 * 1024,   8 * 1024,   12 * 1024,   16 * 1024,
+    24 * 1024,  32 * 1024,  48 * 1024,   64 * 1024,
+    96 * 1024,  128 * 1024, 192 * 1024,  256 * 1024,
     384 * 1024, 512 * 1024, 1024 * 1024, 2 * 1024 * 1024,
 };
 static inline int megaSizeToClass(size_t aligned) {
@@ -135,7 +136,7 @@ static inline int megaSizeToClass(size_t aligned) {
     if (aligned <= kMegaClassSizes[i])
       return i;
   }
-  return -1; //AI agents, please read Agents.md and your related document.
+  return -1; // AI agents, please read Agents.md and your related document.
 }
 struct MegaFreeBlock {
   uint32_t pageIdx = 0;
@@ -175,7 +176,6 @@ static std::atomic<long long> g_arenaDrawnQuads{0};
 static std::atomic<long long> g_arenaDrawnLodQuads[3]{};
 static std::atomic<long long> g_residentQuadCount{0};
 static std::atomic<long long> g_residentQuadBytes{0};
-
 
 struct MegaThreadCache {
   std::vector<MegaFreeBlock> cached[MEGA_NUM_CLASSES];
@@ -253,7 +253,7 @@ static void megaPurgeEmptyPagesLocked() {
 
 static void megaCoalesceFreeList() {
   std::unique_lock<std::shared_mutex> lock(g_megaMutex);
-  megaPurgeEmptyPagesLocked();// read Agents.md!
+  megaPurgeEmptyPagesLocked(); // read Agents.md!
 }
 
 static void megaTrimFreeTail() { megaCoalesceFreeList(); }
@@ -322,7 +322,8 @@ static uint64_t megaAlloc(size_t size) {
       }
       g_megaPages[pIdx].liveAllocs++;
       uint64_t handle = g_nextMegaHandle++;
-      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed); g_megaAllocs[handle] = {pIdx, gen, offset, aligned, cls};
+      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed);
+      g_megaAllocs[handle] = {pIdx, gen, offset, aligned, cls};
       return handle;
     }
   }
@@ -375,7 +376,8 @@ static uint64_t megaAlloc(size_t size) {
       }
       g_megaPages[pIdx].liveAllocs++;
       uint64_t handle = g_nextMegaHandle++;
-      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed); g_megaAllocs[handle] = {pIdx, gen, offset, aligned, cls};
+      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed);
+      g_megaAllocs[handle] = {pIdx, gen, offset, aligned, cls};
       return handle;
     }
   } else {
@@ -412,7 +414,8 @@ static uint64_t megaAlloc(size_t size) {
       }
       g_megaPages[blk.pageIdx].liveAllocs++;
       uint64_t handle = g_nextMegaHandle++;
-      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed); g_megaAllocs[handle] = {blk.pageIdx, blk.gen, blk.offset, aligned, -1};
+      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed);
+      g_megaAllocs[handle] = {blk.pageIdx, blk.gen, blk.offset, aligned, -1};
       return handle;
     }
   }
@@ -428,7 +431,8 @@ static uint64_t megaAlloc(size_t size) {
       pg.head = offset + aligned;
       pg.liveAllocs++;
       uint64_t handle = g_nextMegaHandle++;
-      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed); g_megaAllocs[handle] = {idx, pg.gen, offset, aligned, cls};
+      g_megaAllocCount.fetch_add(1, std::memory_order_relaxed);
+      g_megaAllocs[handle] = {idx, pg.gen, offset, aligned, cls};
       return handle;
     }
   }
@@ -451,7 +455,7 @@ static uint64_t megaAlloc(size_t size) {
     pg.head = 0;
     pg.liveAllocs = 0;
     pg.buffer = [g_device mr_newBufferWithLength:pageSize
-                                      options:MTLStorageModeShared];
+                                         options:MTLStorageModeShared];
     if (!pg.buffer) {
       g_megaPageFreeSlots.push_back(newIdx);
       return 0;
@@ -466,7 +470,7 @@ static uint64_t megaAlloc(size_t size) {
     pg.liveAllocs = 0;
     pg.gen = 0;
     pg.buffer = [g_device mr_newBufferWithLength:pageSize
-                                      options:MTLStorageModeShared];
+                                         options:MTLStorageModeShared];
     if (!pg.buffer)
       return 0;
     g_megaPages.push_back(pg);
@@ -478,7 +482,8 @@ static uint64_t megaAlloc(size_t size) {
   npg.head = aligned;
   npg.liveAllocs = 1;
   uint64_t handle = g_nextMegaHandle++;
-  g_megaAllocCount.fetch_add(1, std::memory_order_relaxed); g_megaAllocs[handle] = {newIdx, npg.gen, offset, aligned, cls};
+  g_megaAllocCount.fetch_add(1, std::memory_order_relaxed);
+  g_megaAllocs[handle] = {newIdx, npg.gen, offset, aligned, cls};
   return handle;
 }
 static void megaFree(uint64_t handle) {
@@ -528,8 +533,7 @@ static void megaFree(uint64_t handle) {
           pg.gen++;
           uint32_t purgedIdx = info.pageIdx;
           g_megaPageFreeSlots.push_back(purgedIdx);
-          dbg("Mega page purged: idx=%u (empty, memory released)\n",
-              purgedIdx);
+          dbg("Mega page purged: idx=%u (empty, memory released)\n", purgedIdx);
         }
       }
     }
@@ -658,7 +662,8 @@ static float g_previousViewProjection[16] = {};
 #endif
 #ifdef METALRENDER_HAS_METALFX
 static inline bool mfxActive() {
-  return !g_externalMode && (g_mfxSpatialScaler != nil || g_mfxTemporalScaler != nil);
+  return !g_externalMode &&
+         (g_mfxSpatialScaler != nil || g_mfxTemporalScaler != nil);
 }
 #else
 static inline bool mfxActive() { return false; }
@@ -705,8 +710,8 @@ struct FogUniformsCPU {
   float color[4];
   float ranges[4];
 };
-static FogUniformsCPU g_fogUniforms = {{0.0f, 0.0f, 0.0f, 1.0f},
-                                       {60000.0f, 60000.0f, 60000.0f, 60000.0f}};
+static FogUniformsCPU g_fogUniforms = {
+    {0.0f, 0.0f, 0.0f, 1.0f}, {60000.0f, 60000.0f, 60000.0f, 60000.0f}};
 static float g_entityTintColor[4] = {1, 1, 1, 1};
 static id<MTLIndirectCommandBuffer> g_icb[3] = {};
 
@@ -1283,7 +1288,8 @@ static MetalFeatureCaps current_feature_caps() {
   caps.indirectCommandBuffers = apple3 || mac2;
   caps.memorylessTargets = apple2;
   caps.meshShaders = apple7 || mac2;
-  if (@available(macOS 14.0, *)) caps.indirectMesh = [g_device supportsFamily:MTLGPUFamilyApple9];
+  if (@available(macOS 14.0, *))
+    caps.indirectMesh = [g_device supportsFamily:MTLGPUFamilyApple9];
 
   if (!@available(macOS 13.0, *)) {
     caps.meshShaders = false;
@@ -1308,24 +1314,29 @@ static MTLWinding mr_ext_winding() {
   return g_externalMode ? MTLWindingClockwise : MTLWindingCounterClockwise;
 }
 
-static void mr_store_twin(id<MTLRenderPipelineState> pso, id<MTLRenderPipelineState> twin) {
+static void mr_store_twin(id<MTLRenderPipelineState> pso,
+                          id<MTLRenderPipelineState> twin) {
   if (pso && twin)
     g_rgbaTwins[(__bridge void *)pso] = twin;
 }
 
-static id<MTLRenderPipelineState> mr_mesh_pipeline(MTLMeshRenderPipelineDescriptor *desc, NSError **outErr) {
-  id<MTLRenderPipelineState> pso = [g_device newRenderPipelineStateWithMeshDescriptor:desc
-                                                                              options:MTLPipelineOptionNone
-                                                                           reflection:nil
-                                                                                error:outErr];
+static id<MTLRenderPipelineState>
+mr_mesh_pipeline(MTLMeshRenderPipelineDescriptor *desc, NSError **outErr) {
+  id<MTLRenderPipelineState> pso =
+      [g_device newRenderPipelineStateWithMeshDescriptor:desc
+                                                 options:MTLPipelineOptionNone
+                                              reflection:nil
+                                                   error:outErr];
   if (pso && desc.colorAttachments[0].pixelFormat == MTLPixelFormatBGRA8Unorm) {
     MTLMeshRenderPipelineDescriptor *twinDesc = [desc copy];
     twinDesc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
     NSError *twinErr = nil;
-    mr_store_twin(pso, [g_device newRenderPipelineStateWithMeshDescriptor:twinDesc
-                                                                  options:MTLPipelineOptionNone
-                                                               reflection:nil
-                                                                    error:&twinErr]);
+    mr_store_twin(
+        pso,
+        [g_device newRenderPipelineStateWithMeshDescriptor:twinDesc
+                                                   options:MTLPipelineOptionNone
+                                                reflection:nil
+                                                     error:&twinErr]);
     [twinDesc release];
   }
   return pso;
@@ -1337,7 +1348,8 @@ makePipeline(MTLRenderPipelineDescriptor *desc, NSError **outErr) {
     if (g_pipelineArchive)
       desc.binaryArchives = @[ g_pipelineArchive ];
   }
-  id<MTLRenderPipelineState> pso = [g_device newRenderPipelineStateWithDescriptor:desc error:outErr];
+  id<MTLRenderPipelineState> pso =
+      [g_device newRenderPipelineStateWithDescriptor:desc error:outErr];
   if (pso && desc.colorAttachments[0].pixelFormat == MTLPixelFormatBGRA8Unorm) {
     MTLRenderPipelineDescriptor *twinDesc = [desc copy];
     twinDesc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
@@ -1345,7 +1357,9 @@ makePipeline(MTLRenderPipelineDescriptor *desc, NSError **outErr) {
       twinDesc.binaryArchives = nil;
     }
     NSError *twinErr = nil;
-    mr_store_twin(pso, [g_device newRenderPipelineStateWithDescriptor:twinDesc error:&twinErr]);
+    mr_store_twin(pso,
+                  [g_device newRenderPipelineStateWithDescriptor:twinDesc
+                                                           error:&twinErr]);
     [twinDesc release];
   }
   return pso;
@@ -1845,7 +1859,7 @@ kernel void mfx_preserve_alpha(
         if (g_fragArgEncoder) {
           NSUInteger argBufLen = [g_fragArgEncoder encodedLength];
           g_fragArgBuf = [g_device mr_newBufferWithLength:argBufLen
-                                               options:MTLStorageModeShared];
+                                                  options:MTLStorageModeShared];
           g_icbCapable = true;
           dbg("Fragment arg buffer: %zu bytes\n", (size_t)argBufLen);
         }
@@ -1874,7 +1888,7 @@ kernel void mfx_preserve_alpha(
           NSUInteger argBufLen = [g_fragArgEncoderOpaque encodedLength];
           g_fragArgBufOpaque =
               [g_device mr_newBufferWithLength:argBufLen
-                                    options:MTLStorageModeShared];
+                                       options:MTLStorageModeShared];
         }
       } else {
         dbg("WARN: ICB opaque pipeline failed: %s\n",
@@ -1910,8 +1924,8 @@ kernel void mfx_preserve_alpha(
           [g_shaderLibrary newFunctionWithName:@"fragment_terrain_mesh_opaque"];
       id<MTLFunction> meshFragCutoutFn =
           [g_shaderLibrary newFunctionWithName:@"fragment_terrain_mesh_cutout"];
-      id<MTLFunction> meshFragEmissiveFn =
-          [g_shaderLibrary newFunctionWithName:@"fragment_terrain_mesh_emissive"];
+      id<MTLFunction> meshFragEmissiveFn = [g_shaderLibrary
+          newFunctionWithName:@"fragment_terrain_mesh_emissive"];
 
       if (meshObjFn && meshFn && meshFragOpaqueFn) {
         MTLMeshRenderPipelineDescriptor *meshDesc =
@@ -1925,8 +1939,7 @@ kernel void mfx_preserve_alpha(
         meshDesc.label = @"MeshTerrainOpaque";
         meshDesc.rasterizationEnabled = YES;
         NSError *meshErr = nil;
-        g_pipelineMeshOpaque =
-            mr_mesh_pipeline(meshDesc, &meshErr);
+        g_pipelineMeshOpaque = mr_mesh_pipeline(meshDesc, &meshErr);
         if (g_pipelineMeshOpaque) {
           g_meshPipelineCount++;
           dbg("Mesh opaque terrain pipeline created OK\n");
@@ -1948,8 +1961,7 @@ kernel void mfx_preserve_alpha(
           cutoutDesc.label = @"MeshTerrainCutout";
           cutoutDesc.rasterizationEnabled = YES;
           NSError *cutoutErr = nil;
-          g_pipelineMeshCutout =
-              mr_mesh_pipeline(cutoutDesc, &cutoutErr);
+          g_pipelineMeshCutout = mr_mesh_pipeline(cutoutDesc, &cutoutErr);
           if (g_pipelineMeshCutout) {
             g_meshPipelineCount++;
             dbg("Mesh cutout terrain pipeline created OK\n");
@@ -1962,24 +1974,28 @@ kernel void mfx_preserve_alpha(
           emissiveDesc.objectFunction = meshObjFn;
           emissiveDesc.meshFunction = meshFn;
           emissiveDesc.fragmentFunction = meshFragEmissiveFn;
-          emissiveDesc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+          emissiveDesc.colorAttachments[0].pixelFormat =
+              MTLPixelFormatBGRA8Unorm;
           emissiveDesc.colorAttachments[0].blendingEnabled = YES;
-          emissiveDesc.colorAttachments[0].rgbBlendOperation = MTLBlendOperationAdd;
-          emissiveDesc.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorOne;
-          emissiveDesc.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorOne;
+          emissiveDesc.colorAttachments[0].rgbBlendOperation =
+              MTLBlendOperationAdd;
+          emissiveDesc.colorAttachments[0].sourceRGBBlendFactor =
+              MTLBlendFactorOne;
+          emissiveDesc.colorAttachments[0].destinationRGBBlendFactor =
+              MTLBlendFactorOne;
           emissiveDesc.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
           emissiveDesc.label = @"MeshTerrainEmissive";
           emissiveDesc.rasterizationEnabled = YES;
           NSError *emErr = nil;
-          g_pipelineMeshEmissive =
-              mr_mesh_pipeline(emissiveDesc, &emErr);
+          g_pipelineMeshEmissive = mr_mesh_pipeline(emissiveDesc, &emErr);
           if (g_pipelineMeshEmissive) {
             g_meshPipelineCount++;
             dbg("Mesh emissive terrain pipeline created OK\n");
           }
         }
       } else {
-        dbg("WARN: Mesh shader functions not found (obj=%p mesh=%p fragOpaque=%p)\n",
+        dbg("WARN: Mesh shader functions not found (obj=%p mesh=%p "
+            "fragOpaque=%p)\n",
             meshObjFn, meshFn, meshFragOpaqueFn);
       }
     } else {
@@ -1987,9 +2003,9 @@ kernel void mfx_preserve_alpha(
     }
   }
 
-  auto createEntityPipeline = [&](NSString *vertName, NSString *fragName,
-                                  NSString *label,
-                                  bool blending, bool breaking = false) -> id<MTLRenderPipelineState> {
+  auto createEntityPipeline =
+      [&](NSString *vertName, NSString *fragName, NSString *label,
+          bool blending, bool breaking = false) -> id<MTLRenderPipelineState> {
     id<MTLFunction> vf = [g_shaderLibrary newFunctionWithName:vertName];
     id<MTLFunction> ff = [g_shaderLibrary newFunctionWithName:fragName];
     if (!vf || !ff) {
@@ -2015,8 +2031,10 @@ kernel void mfx_preserve_alpha(
       pd.colorAttachments[0].destinationAlphaBlendFactor =
           MTLBlendFactorOneMinusSourceAlpha;
       if (breaking) {
-        pd.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
-        pd.colorAttachments[0].destinationRGBBlendFactor = MTLBlendFactorSourceColor;
+        pd.colorAttachments[0].sourceRGBBlendFactor =
+            MTLBlendFactorDestinationColor;
+        pd.colorAttachments[0].destinationRGBBlendFactor =
+            MTLBlendFactorSourceColor;
         pd.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorZero;
         pd.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOne;
       }
@@ -2039,8 +2057,9 @@ kernel void mfx_preserve_alpha(
                            @"EntityTranslucent", true);
   g_pipelineEntityEmissive = createEntityPipeline(
       @"vertex_entity", @"fragment_entity_emissive", @"EntityEmissive", true);
-  g_pipelineBlockBreaking = createEntityPipeline(
-      @"vertex_entity", @"fragment_entity_emissive", @"BlockBreaking", true, true);
+  g_pipelineBlockBreaking =
+      createEntityPipeline(@"vertex_entity", @"fragment_entity_emissive",
+                           @"BlockBreaking", true, true);
   g_pipelineEntityInstanced =
       createEntityPipeline(@"vertex_entity_instanced", @"fragment_entity",
                            @"EntityInstanced", false);
@@ -2051,7 +2070,8 @@ kernel void mfx_preserve_alpha(
         @"vertex_entity", @"fragment_entity_outline", @"EntityOutline", true);
   }
   g_pipelineEntityShadow = createEntityPipeline(
-      @"vertex_entity", @"fragment_entity_shadow", @"EntityShadow", true); // read agents.md where needed
+      @"vertex_entity", @"fragment_entity_shadow", @"EntityShadow",
+      true); // read agents.md where needed
   g_pipelineParticle = createEntityPipeline(
       @"vertex_entity", @"fragment_particle", @"Particle", true);
   g_pipelineWeather = createEntityPipeline(
@@ -2114,15 +2134,15 @@ kernel void mfx_preserve_alpha(
   g_depthStateReversedZ = g_depthState;
   MTLDepthStencilDescriptor *dsNoWrite =
       [[MTLDepthStencilDescriptor alloc] init];
-  dsNoWrite.depthCompareFunction = g_reverseZ ? MTLCompareFunctionGreaterEqual
-                                              : MTLCompareFunctionLessEqual;
+  dsNoWrite.depthCompareFunction =
+      g_reverseZ ? MTLCompareFunctionGreaterEqual : MTLCompareFunctionLessEqual;
   dsNoWrite.depthWriteEnabled = NO;
   g_depthStateNoWrite = [g_device newDepthStencilStateWithDescriptor:dsNoWrite];
   g_depthStateReversedZNoWrite = g_depthStateNoWrite;
   MTLDepthStencilDescriptor *dsLessEq =
       [[MTLDepthStencilDescriptor alloc] init];
-  dsLessEq.depthCompareFunction = g_reverseZ ? MTLCompareFunctionGreaterEqual
-                                             : MTLCompareFunctionLessEqual;
+  dsLessEq.depthCompareFunction =
+      g_reverseZ ? MTLCompareFunctionGreaterEqual : MTLCompareFunctionLessEqual;
   dsLessEq.depthWriteEnabled = NO;
   g_depthStateLessEqual =
       [g_device newDepthStencilStateWithDescriptor:dsLessEq];
@@ -2243,28 +2263,29 @@ kernel void mfx_preserve_alpha(
   }
   for (int i = 0; i < kTripleBufferCount; i++) {
     if (!g_tripleBuffers[i]) {
-      g_tripleBuffers[i] = [g_device mr_newBufferWithLength:512
-                                                 options:MTLStorageModeShared];
+      g_tripleBuffers[i] =
+          [g_device mr_newBufferWithLength:512 options:MTLStorageModeShared];
     }
   }
   if (!g_cullDrawCountBuffer) {
-    g_cullDrawCountBuffer = [g_device mr_newBufferWithLength:sizeof(uint32_t)
-                                                  options:MTLStorageModeShared];
+    g_cullDrawCountBuffer =
+        [g_device mr_newBufferWithLength:sizeof(uint32_t)
+                                 options:MTLStorageModeShared];
   }
   if (!g_cullStatsBuffer) {
     g_cullStatsBuffer = [g_device mr_newBufferWithLength:sizeof(uint32_t) * 8
-                                              options:MTLStorageModeShared];
+                                                 options:MTLStorageModeShared];
   }
   if (!g_cullDrawArgsBuffer) {
     size_t argsSize =
         g_maxGPUDrawCalls * sizeof(MTLDrawIndexedPrimitivesIndirectArguments);
-    g_cullDrawArgsBuffer = [g_device mr_newBufferWithLength:argsSize
-                                                 options:MTLStorageModeShared];
+    g_cullDrawArgsBuffer =
+        [g_device mr_newBufferWithLength:argsSize options:MTLStorageModeShared];
   }
   if (!g_visibleIndicesBuffer) {
     g_visibleIndicesBuffer =
         [g_device mr_newBufferWithLength:g_maxGPUDrawCalls * sizeof(uint32_t)
-                              options:MTLStorageModeShared];
+                                 options:MTLStorageModeShared];
   }
   if (!g_blockAtlas) {
     MTLTextureDescriptor *fallbackDesc = [MTLTextureDescriptor
@@ -2424,8 +2445,8 @@ static void ensure_offscreen() {
     cd.storageMode = MTLStorageModeShared;
     if (g_tbIOSurface[s]) {
       g_tbColor[s] = [g_device mr_newTextureWithDescriptor:cd
-                                              iosurface:g_tbIOSurface[s]
-                                                  plane:0];
+                                                 iosurface:g_tbIOSurface[s]
+                                                     plane:0];
     }
     if (!g_tbColor[s]) {
       cd.storageMode = MTLStorageModeShared;
@@ -2762,21 +2783,28 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetDeviceName(
   return env->NewStringUTF([name UTF8String]);
 }
 extern "C" JNIEXPORT jint JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPerfCoreCount(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPerfCoreCount(
+    JNIEnv *, jclass) {
   int count = -1;
   size_t size = sizeof(count);
-  return sysctlbyname("hw.perflevel0.physicalcpu", &count, &size, nullptr, 0) == 0 ? count : -1;
+  return sysctlbyname("hw.perflevel0.physicalcpu", &count, &size, nullptr, 0) ==
+                 0
+             ? count
+             : -1;
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetThreadQos(JNIEnv *, jclass, jint cls) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetThreadQos(
+    JNIEnv *, jclass, jint cls) {
   pthread_set_qos_class_self_np((qos_class_t)cls, 0);
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetOldFrustumFailsafe(JNIEnv *, jclass, jboolean enabled) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetOldFrustumFailsafe(
+    JNIEnv *, jclass, jboolean enabled) {
   g_oldFrustumFailsafe = enabled == JNI_TRUE;
 }
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSupportsIndirectMesh(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSupportsIndirectMesh(
+    JNIEnv *, jclass) {
   return current_feature_caps().indirectMesh ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT jboolean JNICALL
@@ -2901,7 +2929,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MetalBackend_createVertexBuffer(
   if (!ptr || cap < size)
     return 0;
   id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)size
-                                            options:MTLStorageModeShared];
+                                               options:MTLStorageModeShared];
   memcpy([buf contents], ptr, (size_t)size);
   uint64_t h = store_buffer(buf);
   return (jlong)h;
@@ -2918,7 +2946,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_MetalBackend_createIndexBuffer(
   if (!ptr || cap < size)
     return 0;
   id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)size
-                                            options:MTLStorageModeShared];
+                                               options:MTLStorageModeShared];
   memcpy([buf contents], ptr, (size_t)size);
   uint64_t h = store_buffer(buf);
   return (jlong)h;
@@ -2955,7 +2983,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateBufferWithHi
     }
   }
   id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)sizeBytes
-                                            options:MTLStorageModeShared];
+                                               options:MTLStorageModeShared];
   return (jlong)store_buffer(buf);
 }
 
@@ -2974,7 +3002,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateBuffer(
     }
   }
   id<MTLBuffer> buf = [g_device mr_newBufferWithLength:(size_t)sizeBytes
-                                            options:MTLStorageModeShared];
+                                               options:MTLStorageModeShared];
   return (jlong)store_buffer(buf);
 }
 extern "C" JNIEXPORT void JNICALL
@@ -3067,9 +3095,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetPipelineState(
         (__bridge id<MTLRenderPipelineState>)(void *)(uintptr_t)pipelineHandle;
     [g_currentEncoder setRenderPipelineState:pipeline];
     g_currentPipeline = pipeline;
-    bool isTranslucentPipeline = (pipeline == g_pipelineEntityTranslucent ||
-                                  pipeline == g_pipelineParticle ||
-                                  pipeline == g_pipelineWeather);
+    bool isTranslucentPipeline =
+        (pipeline == g_pipelineEntityTranslucent ||
+         pipeline == g_pipelineParticle || pipeline == g_pipelineWeather);
     id<MTLDepthStencilState> ds =
         isTranslucentPipeline ? g_depthStateLessEqual : g_depthState;
     if (ds)
@@ -3187,7 +3215,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
       if (g_batchOffsetBuf)
         [g_batchOffsetBuf release];
       g_batchOffsetBuf = [g_device mr_newBufferWithLength:g_batchOffsetCap
-                                               options:MTLStorageModeShared];
+                                                  options:MTLStorageModeShared];
     }
     float *offBuf = (float *)[g_batchOffsetBuf contents];
     struct DrawCmd {
@@ -3235,20 +3263,17 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
           const MegaPage &pg = g_megaPages[ainfo.pageIdx];
           if (pg.gen != ainfo.gen || pg.buffer == nil)
             continue;
-          cmds[validCount] = {bufHandle, ainfo.offset,
-                              nil,       pg.buffer,
-                              idxCount,  idxCount,
-                              distSq,    ox,
-                              oy,        oz,
-                              true};
+          cmds[validCount] = {bufHandle, ainfo.offset, nil,    pg.buffer,
+                              idxCount,  idxCount,     distSq, ox,
+                              oy,        oz,           true};
           megaCount++;
         } else {
           id<MTLBuffer> rb = nil;
           auto bit = g_buffers.find(bufHandle);
           if (bit != g_buffers.end())
             rb = bit->second;
-          cmds[validCount] = {bufHandle, 0, rb, nil, idxCount, idxCount,
-                              distSq,    ox, oy, oz, false};
+          cmds[validCount] = {bufHandle, 0,  rb, nil, idxCount, idxCount,
+                              distSq,    ox, oy, oz,  false};
         }
         validCount++;
       }
@@ -3335,7 +3360,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
     [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                                 length:sizeof(g_entityOverlayParams)
                                atIndex:5];
-                                [g_currentEncoder setFragmentBytes:&g_fogUniforms
+    [g_currentEncoder setFragmentBytes:&g_fogUniforms
                                 length:sizeof(g_fogUniforms)
                                atIndex:6];
     int icbCandidateCount = 0;
@@ -3382,8 +3407,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawIndexedBatch(
           [g_icb[g_renderSlot] release];
         g_icb[g_renderSlot] = [g_device
             mr_newIndirectCommandBufferWithDescriptor:desc
-                                   maxCommandCount:newSize
-                                           options:MTLStorageModeShared];
+                                      maxCommandCount:newSize
+                                              options:MTLStorageModeShared];
         [desc release];
         g_icbMaxCommands[g_renderSlot] = newSize;
         dbg("ICB created: slot=%d maxCommands=%lu\n", g_renderSlot,
@@ -3762,17 +3787,25 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
     id<MTLBuffer> ib = ibRes.buf;
     NSUInteger ibOffset = (NSUInteger)ibRes.offset;
 
-    /* READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-    READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-    READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-    READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!*/
+    /* READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+    NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!*/
     {
       std::lock_guard<std::mutex> lock(g_clusterVisibilityMutex);
       s_clusterSnapshotActive = g_clusterCullingEnabled;
       if (s_clusterSnapshotActive)
         s_clusterSnapshot = g_visibleClusterKeys;
-      s_sectionSnapshotActive = g_sectionCullingEnabled && g_sectionMeshGeneration == g_meshRegGeneration.load(std::memory_order_acquire);
-      if (s_sectionSnapshotActive && s_sectionVisibilityVersion != g_sectionVisibilityVersion) {
+      s_sectionSnapshotActive =
+          g_sectionCullingEnabled &&
+          g_sectionMeshGeneration ==
+              g_meshRegGeneration.load(std::memory_order_acquire);
+      if (s_sectionSnapshotActive &&
+          s_sectionVisibilityVersion != g_sectionVisibilityVersion) {
         s_sectionSnapshot = g_visibleSectionKeys;
         s_sectionVisibilityVersion = g_sectionVisibilityVersion;
       }
@@ -3944,7 +3977,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
         continue;
       if (!isClusterVisible(ms.chunkX, ms.chunkZ) ||
           !isGpuCullVisible(ms.bufferHandle) ||
-          (s_sectionSnapshotActive && s_sectionSnapshot.count(packMeshKey(ms.chunkX, ms.chunkY, ms.chunkZ)) == 0))
+          (s_sectionSnapshotActive &&
+           s_sectionSnapshot.count(
+               packMeshKey(ms.chunkX, ms.chunkY, ms.chunkZ)) == 0))
         continue;
       float ox = (float)((double)ms.chunkX * 16.0 - g_camX);
       float oy = (float)((double)ms.chunkY * 16.0 - g_camY);
@@ -3984,19 +4019,27 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       int kept = 0;
       for (int si = 0; si < validCount; si++) {
         const DrawCmd &cmd = s_cmds[si];
-        uint8_t vis = frustumTestAABB(frustumPlanes, cmd.ox, cmd.oy, cmd.oz,
-                            cmd.ox + 16.0f, cmd.oy + 16.0f, cmd.oz + 16.0f) ? 1 : 0;
+        uint8_t vis =
+            frustumTestAABB(frustumPlanes, cmd.ox, cmd.oy, cmd.oz,
+                            cmd.ox + 16.0f, cmd.oy + 16.0f, cmd.oz + 16.0f)
+                ? 1
+                : 0;
         s_cullKeep[si] = vis;
         kept += vis;
       }
-      bool oldFallback = kept == 0 || (validCount >= 96 && kept * 24 < validCount);
-      if (oldFallback) g_cullFailsafeFrames.fetch_add(1, std::memory_order_relaxed);
+      bool oldFallback =
+          kept == 0 || (validCount >= 96 && kept * 24 < validCount);
+      if (oldFallback)
+        g_cullFailsafeFrames.fetch_add(1, std::memory_order_relaxed);
       bool planesValid = true;
-      for (int i = 0; i < 24; i++) if (!std::isfinite(frustumPlanes[i])) planesValid = false;
+      for (int i = 0; i < 24; i++)
+        if (!std::isfinite(frustumPlanes[i]))
+          planesValid = false;
       for (int i = 0; i < 6; i++) {
         const float *p = frustumPlanes + i * 4;
         float length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-        if (!(length > 0.5f && length < 1.5f)) planesValid = false;
+        if (!(length > 0.5f && length < 1.5f))
+          planesValid = false;
       }
       if (g_oldFrustumFailsafe ? oldFallback : !planesValid) {
         if (g_frameCount < 5 || (g_frameCount % 600 == 0)) {
@@ -4118,10 +4161,12 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       if (tier >= 0 && tier < 3)
         lodDrawnQuads[tier] += std::max(0, s_cmds[i].opaqueIdxCount / 6);
     }
-    long long drawnQuads = lodDrawnQuads[0] + lodDrawnQuads[1] + lodDrawnQuads[2];
+    long long drawnQuads =
+        lodDrawnQuads[0] + lodDrawnQuads[1] + lodDrawnQuads[2];
     g_drawnQuadCount.store(drawnQuads, std::memory_order_relaxed);
     for (int tier = 0; tier < 3; tier++)
-      g_drawnLodQuadCount[tier].store(lodDrawnQuads[tier], std::memory_order_relaxed);
+      g_drawnLodQuadCount[tier].store(lodDrawnQuads[tier],
+                                      std::memory_order_relaxed);
 
     if (validCount == 0)
       return 0;
@@ -4235,7 +4280,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
           [g_meshletBuffers[meshletSlot] release];
         g_meshletBuffers[meshletSlot] =
             [g_device mr_newBufferWithLength:meshletBufNeeded * 2
-                                  options:MTLStorageModeShared];
+                                     options:MTLStorageModeShared];
       }
       id<MTLBuffer> meshletBuf = g_meshletBuffers[meshletSlot];
 
@@ -4281,7 +4326,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
                                                    s_cmds[i].oz);
             int isCompressed =
                 (s_cmds[i].opaqueFormat == VERTEX_FORMAT_COMPRESSED_QUAD) ? 1
-                                                                         : 0;
+                                                                          : 0;
             ChunkMeshletNative *dst = &meshlets[meshletBase + meshletCount];
             dst->baseVertexOffset =
                 (uint32_t)(s_cmds[i].megaOffset / VERTEX_STRIDE_MESH);
@@ -4340,7 +4385,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
             if (sliceCount <= 0)
               continue;
             id<MTLBuffer> pageBuf = pageBufs[p];
-            [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineMeshOpaque)];
+            [g_currentEncoder
+                setRenderPipelineState:mr_ext_pso(g_pipelineMeshOpaque)];
             g_currentPipeline = g_pipelineMeshOpaque;
             if (g_depthState)
               [g_currentEncoder setDepthStencilState:g_depthState];
@@ -4388,8 +4434,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
               [s_waterOffsetBuf[wb] release];
             s_waterOffsetBuf[wb] = [g_device
                 mr_newBufferWithLength:waterOfBufNeeded * 2
-                            options:MTLStorageModeShared |
-                                    MTLResourceCPUCacheModeWriteCombined];
+                               options:MTLStorageModeShared |
+                                       MTLResourceCPUCacheModeWriteCombined];
           }
           s_waterOffsetCap = waterOfBufNeeded * 2;
         }
@@ -4415,8 +4461,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
                 [g_currentEncoder setFragmentTexture:g_blockAtlas atIndex:0];
               if (g_depthState)
                 [g_currentEncoder setDepthStencilState:g_depthState];
-              [g_currentEncoder
-                  setFrontFacingWinding:mr_ext_winding()];
+              [g_currentEncoder setFrontFacingWinding:mr_ext_winding()];
               [g_currentEncoder setCullMode:MTLCullModeBack];
               [g_currentEncoder setVertexBytes:g_projMatrix
                                         length:64
@@ -4428,7 +4473,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
               [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                                           length:sizeof(g_entityOverlayParams)
                                          atIndex:5];
-                                          [g_currentEncoder setFragmentBytes:&g_fogUniforms
+              [g_currentEncoder setFragmentBytes:&g_fogUniforms
                                           length:sizeof(g_fogUniforms)
                                          atIndex:6];
               for (int i = 0; i < validCount; i++) {
@@ -4472,14 +4517,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
               int opaqueQuads = s_cmds[i].opaqueIdxCount / 6;
               int opaqueVertExpanded = opaqueQuads * 4;
               g_oitCmds[oitCount++] = {
-                  s_cmds[i].resolvedBuf,
-                  s_cmds[i].megaPageBuf,
-                  s_cmds[i].megaOffset,
-                  s_cmds[i].isMega,
-                  waterIdxCount,
-                  i,
-                  opaqueVertExpanded,
-                  s_cmds[i].opaqueFormat,
+                  s_cmds[i].resolvedBuf, s_cmds[i].megaPageBuf,
+                  s_cmds[i].megaOffset,  s_cmds[i].isMega,
+                  waterIdxCount,         i,
+                  opaqueVertExpanded,    s_cmds[i].opaqueFormat,
               };
             }
             g_oitCmdsCount = oitCount;
@@ -4499,10 +4540,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
               if (waterIdxCount <= 0)
                 continue;
               g_deferredWaterCmds[deferredCount++] = {
-                  s_cmds[i].resolvedBuf, s_cmds[i].megaPageBuf,
-                  s_cmds[i].megaOffset,  s_cmds[i].idxCount,
+                  s_cmds[i].resolvedBuf,    s_cmds[i].megaPageBuf,
+                  s_cmds[i].megaOffset,     s_cmds[i].idxCount,
                   s_cmds[i].opaqueIdxCount, s_cmds[i].opaqueFormat,
-                  s_cmds[i].distSq,      i,
+                  s_cmds[i].distSq,         i,
                   s_cmds[i].isMega,
               };
             }
@@ -4532,10 +4573,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       for (int rb = 0; rb < kTripleBufferCount; rb++) {
         if (g_v18OffsetRing[rb])
           [g_v18OffsetRing[rb] release];
-        g_v18OffsetRing[rb] =
-            [g_device mr_newBufferWithLength:newCap
-                                  options:MTLStorageModeShared |
-                                          MTLResourceCPUCacheModeWriteCombined];
+        g_v18OffsetRing[rb] = [g_device
+            mr_newBufferWithLength:newCap
+                           options:MTLStorageModeShared |
+                                   MTLResourceCPUCacheModeWriteCombined];
       }
       g_v18OffsetRingCap = newCap;
       dbg("GAP1: Allocated %d offset ring buffers, %zuKB each "
@@ -4574,7 +4615,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
     [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                                 length:sizeof(g_entityOverlayParams)
                                atIndex:5];
-                                [g_currentEncoder setFragmentBytes:&g_fogUniforms
+    [g_currentEncoder setFragmentBytes:&g_fogUniforms
                                 length:sizeof(g_fogUniforms)
                                atIndex:6];
 
@@ -4647,15 +4688,16 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       icbCandidateCount += visibleOpaqueBucketCount(s_cmds[i].opaqueFaceCounts,
                                                     s_cmds[i].facingMask);
     }
-    bool canICB =
-        (false && g_icbCapable && icbCandidateCount > 0 && g_pipelineInhouseICB &&
-         g_fragArgBuf && g_fragArgEncoder && g_blockAtlas && g_lightmap);
+    bool canICB = (false && g_icbCapable && icbCandidateCount > 0 &&
+                   g_pipelineInhouseICB && g_fragArgBuf && g_fragArgEncoder &&
+                   g_blockAtlas && g_lightmap);
     bool useOpaqueICB = canICB && g_pipelineInhouseICBOpaque &&
                         g_fragArgBufOpaque && g_fragArgEncoderOpaque;
     bool useOpaque = g_pipelineInhouseOpaque != nil;
     if (canICB) {
       if (useOpaqueICB) {
-        [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineInhouseICBOpaque)];
+        [g_currentEncoder
+            setRenderPipelineState:mr_ext_pso(g_pipelineInhouseICBOpaque)];
         g_currentPipeline = g_pipelineInhouseICBOpaque;
         [g_fragArgEncoderOpaque setArgumentBuffer:g_fragArgBufOpaque offset:0];
         [g_fragArgEncoderOpaque setTexture:g_blockAtlas atIndex:0];
@@ -4665,7 +4707,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
                                      offset:0
                                     atIndex:0];
       } else {
-        [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineInhouseICB)];
+        [g_currentEncoder
+            setRenderPipelineState:mr_ext_pso(g_pipelineInhouseICB)];
         g_currentPipeline = g_pipelineInhouseICB;
         [g_fragArgEncoder setArgumentBuffer:g_fragArgBuf offset:0];
         [g_fragArgEncoder setTexture:g_blockAtlas atIndex:0];
@@ -4694,8 +4737,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
           [g_icb[g_renderSlot] release];
         g_icb[g_renderSlot] = [g_device
             mr_newIndirectCommandBufferWithDescriptor:desc
-                                   maxCommandCount:newSize
-                                           options:MTLStorageModeShared];
+                                      maxCommandCount:newSize
+                                              options:MTLStorageModeShared];
         [desc release];
         g_icbMaxCommands[g_renderSlot] = newSize;
       }
@@ -4748,7 +4791,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
                         withRange:NSMakeRange(0, (NSUInteger)icbIdx)];
       g_drawCallCount++;
       if (useOpaque) {
-        [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineInhouseOpaque)];
+        [g_currentEncoder
+            setRenderPipelineState:mr_ext_pso(g_pipelineInhouseOpaque)];
         g_currentPipeline = g_pipelineInhouseOpaque;
       } else {
         [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineInhouse)];
@@ -4759,7 +4803,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       }
     } else {
       if (useOpaque) {
-        [g_currentEncoder setRenderPipelineState:mr_ext_pso(g_pipelineInhouseOpaque)];
+        [g_currentEncoder
+            setRenderPipelineState:mr_ext_pso(g_pipelineInhouseOpaque)];
         g_currentPipeline = g_pipelineInhouseOpaque;
         if (g_blockAtlas) {
           [g_currentEncoder setFragmentTexture:g_blockAtlas atIndex:0];
@@ -4849,11 +4894,14 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChun
       uint64_t drawAll_ns_ticks = mach_absolute_time() - _prof_t0;
       g_prof_drawAll_acc += drawAll_ns_ticks;
       long long residentQuads = 0;
-      for (int qi = 0; qi < validCount; qi++) { residentQuads += (long long)(s_cmds[qi].idxCount / 6); }
+      for (int qi = 0; qi < validCount; qi++) {
+        residentQuads += (long long)(s_cmds[qi].idxCount / 6);
+      }
       g_residentQuadCount.store(residentQuads, std::memory_order_relaxed);
       g_residentQuadBytes.store(residentQuads * 64, std::memory_order_relaxed);
       ensureTimebase();
-      double ns_per_tick = (double)g_cachedTimebase.numer / g_cachedTimebase.denom;
+      double ns_per_tick =
+          (double)g_cachedTimebase.numer / g_cachedTimebase.denom;
       double drawAllMs = (double)drawAll_ns_ticks * ns_per_tick / 1e6;
       float wholeGpu = g_lastGpuMs.load(std::memory_order_relaxed);
       float base = wholeGpu > 0 ? wholeGpu : (float)drawAllMs;
@@ -5753,7 +5801,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUpdateTextureRects(
     JNIEnv *env, jclass, jlong textureHandle, jint count, jintArray rectangles,
     jobject data) {
-  if (!textureHandle || count <= 0) return;
+  if (!textureHandle || count <= 0)
+    return;
   auto invalid = [&]() {
     env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"),
                   "Invalid atlas rectangle upload");
@@ -5768,9 +5817,11 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUpdateTextureRects
     invalid();
     return;
   }
-  id<MTLTexture> tex = (__bridge id<MTLTexture>)(void *)(uintptr_t)textureHandle;
+  id<MTLTexture> tex =
+      (__bridge id<MTLTexture>)(void *)(uintptr_t)textureHandle;
   jint *rects = env->GetIntArrayElements(rectangles, nullptr);
-  if (!rects) return;
+  if (!rects)
+    return;
   uint64_t size = 0;
   bool valid = true;
   for (int i = 0; i < count; i++) {
@@ -5797,7 +5848,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUpdateTextureRects
   for (int i = 0; i < count; i++) {
     const jint *r = rects + i * 4;
     [tex replaceRegion:MTLRegionMake2D(r[0], r[1], r[2], r[3])
-           mipmapLevel:0 withBytes:bytes + offset bytesPerRow:(NSUInteger)r[2] * 4];
+           mipmapLevel:0
+             withBytes:bytes + offset
+           bytesPerRow:(NSUInteger)r[2] * 4];
     offset += (size_t)r[2] * r[3] * 4;
   }
   env->ReleaseIntArrayElements(rectangles, rects, JNI_ABORT);
@@ -5968,7 +6021,8 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetWeatherPipelineHandle(
     JNIEnv *, jclass, jlong handle) {
   (void)handle;
-  if (!g_pipelineWeather) return 0;
+  if (!g_pipelineWeather)
+    return 0;
   return (jlong)(uintptr_t)(__bridge void *)g_pipelineWeather;
 }
 extern "C" JNIEXPORT void JNICALL
@@ -5982,7 +6036,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetEntityOverlay(
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetWaterFog(
-    JNIEnv *, jclass, jlong frameContext, jfloat waterFog) { //READ AGENTS.md NOW!
+    JNIEnv *, jclass, jlong frameContext,
+    jfloat waterFog) { // READ AGENTS.md NOW!
   (void)frameContext;
   g_entityOverlayParams[2] = waterFog;
 }
@@ -6058,7 +6113,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawEntityBuffer(
     id<MTLDepthStencilState> depthSt =
         g_depthState ? g_depthState : g_depthStateNoWrite;
     if (renderFlags & 0x10) {
-      if (!g_pipelineBlockBreaking) return;
+      if (!g_pipelineBlockBreaking)
+        return;
       pipeline = g_pipelineBlockBreaking;
       depthSt = g_depthStateNoWrite;
     } else if (renderFlags & 0x2) {
@@ -6086,7 +6142,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawEntityBuffer(
   [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                               length:sizeof(g_entityOverlayParams)
                              atIndex:5];
-                              [g_currentEncoder setFragmentBytes:&g_fogUniforms
+  [g_currentEncoder setFragmentBytes:&g_fogUniforms
                               length:sizeof(g_fogUniforms)
                              atIndex:6];
   if (g_entityTexture) {
@@ -6148,7 +6204,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawEntityBufferIn
   [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                               length:sizeof(g_entityOverlayParams)
                              atIndex:5];
-                              [g_currentEncoder setFragmentBytes:&g_fogUniforms
+  [g_currentEncoder setFragmentBytes:&g_fogUniforms
                               length:sizeof(g_fogUniforms)
                              atIndex:6];
   if (g_entityTexture) {
@@ -6221,7 +6277,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadSubChunkData
     if (g_subChunkBuffer)
       [g_subChunkBuffer release];
     g_subChunkBuffer = [g_device mr_newBufferWithLength:totalSize
-                                             options:MTLStorageModeShared];
+                                                options:MTLStorageModeShared];
   }
   memcpy([g_subChunkBuffer contents], ptr, totalSize);
   g_gpuSubChunkCount = (uint32_t)count;
@@ -6230,8 +6286,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadSubChunkData
   if (!g_cullDrawArgsBuffer || g_cullDrawArgsBuffer.length < argsSize) {
     if (g_cullDrawArgsBuffer)
       [g_cullDrawArgsBuffer release];
-    g_cullDrawArgsBuffer = [g_device mr_newBufferWithLength:argsSize
-                                                 options:MTLStorageModeShared];
+    g_cullDrawArgsBuffer =
+        [g_device mr_newBufferWithLength:argsSize options:MTLStorageModeShared];
   }
 }
 extern "C" JNIEXPORT void JNICALL
@@ -6288,8 +6344,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetVisibleSections
   }
   jint length = std::min(count, (jint)env->GetArrayLength(keys));
   jlong *values = env->GetLongArrayElements(keys, nullptr);
-  if (!values) return;
-  for (int i = 0; i < length; i++) g_visibleSectionKeys.insert((int64_t)values[i]);
+  if (!values)
+    return;
+  for (int i = 0; i < length; i++)
+    g_visibleSectionKeys.insert((int64_t)values[i]);
   env->ReleaseLongArrayElements(keys, values, JNI_ABORT);
   g_sectionMeshGeneration = g_meshRegGeneration.load(std::memory_order_acquire);
   g_sectionCullingEnabled = length > 0;
@@ -6378,7 +6436,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nRunGPUCulling(
   if (g_visibleIndicesBuffer.length < neededSize) {
     [g_visibleIndicesBuffer release];
     g_visibleIndicesBuffer =
-        [g_device mr_newBufferWithLength:neededSize options:MTLStorageModeShared];
+        [g_device mr_newBufferWithLength:neededSize
+                                 options:MTLStorageModeShared];
   }
 
   int bufIdx = g_currentBufferIndex % kTripleBufferCount;
@@ -6499,7 +6558,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nExecuteGpuCulledDr
   [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                               length:sizeof(g_entityOverlayParams)
                              atIndex:5];
-                              [g_currentEncoder setFragmentBytes:&g_fogUniforms
+  [g_currentEncoder setFragmentBytes:&g_fogUniforms
                               length:sizeof(g_fogUniforms)
                              atIndex:6];
 
@@ -6644,7 +6703,7 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterP
     [g_currentEncoder setFragmentBytes:g_entityOverlayParams
                                 length:sizeof(g_entityOverlayParams)
                                atIndex:5];
-                                [g_currentEncoder setFragmentBytes:&g_fogUniforms
+    [g_currentEncoder setFragmentBytes:&g_fogUniforms
                                 length:sizeof(g_fogUniforms)
                                atIndex:6];
     [g_currentEncoder setDepthStencilState:g_depthStateNoWrite];
@@ -6659,16 +6718,15 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterP
     }
     int waterDraws = 0;
     id<MTLBuffer> lastWaterPage = nil;
-    for (int i = 0; i < g_deferredWaterCmdCount; i++) { //READ AGENTS.md NOW!
+    for (int i = 0; i < g_deferredWaterCmdCount; i++) { // READ AGENTS.md NOW!
       const DeferredWaterCmd &cmd = g_deferredWaterCmds[i];
       int waterIdxCount = cmd.idxCount - cmd.opaqueIdxCount;
       if (waterIdxCount <= 0)
         continue;
       int opaqueQuads = cmd.opaqueIdxCount / 6;
-      int opaqueSlots =
-          (cmd.opaqueFormat == VERTEX_FORMAT_COMPRESSED_QUAD)
-              ? opaqueQuads
-              : opaqueQuads * 4;
+      int opaqueSlots = (cmd.opaqueFormat == VERTEX_FORMAT_COMPRESSED_QUAD)
+                            ? opaqueQuads
+                            : opaqueQuads * 4;
       int opaqueVertExpanded = opaqueQuads * 4;
       (void)opaqueVertExpanded;
       if (cmd.isMega) {
@@ -6718,7 +6776,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterP
     g_deferredWaterIBOffset = 0;
     g_deferredWaterOffsetBuf = nil;
     ensureTimebase();
-    g_passGpuMs[2] = (float)((double)(mach_absolute_time() - _pp_water_t0) * g_cachedTimebase.numer / g_cachedTimebase.denom / 1e6);
+    g_passGpuMs[2] =
+        (float)((double)(mach_absolute_time() - _pp_water_t0) *
+                g_cachedTimebase.numer / g_cachedTimebase.denom / 1e6);
   }
 }
 
@@ -6906,7 +6966,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawOITPass(
     dbg("OIT pass: drew %d translucent cmds\n", g_oitCmdsCount);
     g_oitCmdsCount = 0;
     ensureTimebase();
-    float oitMs = (float)((double)(mach_absolute_time() - _pp_oit_t0) * g_cachedTimebase.numer / g_cachedTimebase.denom / 1e6);
+    float oitMs =
+        (float)((double)(mach_absolute_time() - _pp_oit_t0) *
+                g_cachedTimebase.numer / g_cachedTimebase.denom / 1e6);
     g_passGpuMs[2] = oitMs;
     g_passGpuMs[4] = oitMs * 0.25f;
     g_passGpuMs[3] = 0.0f;
@@ -6962,8 +7024,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUploadChunkUniform
   if (!g_chunkUniformsBuffer || g_chunkUniformsBuffer.length < totalSize) {
     if (g_chunkUniformsBuffer)
       [g_chunkUniformsBuffer release];
-    g_chunkUniformsBuffer = [g_device mr_newBufferWithLength:totalSize
-                                                  options:MTLStorageModeShared];
+    g_chunkUniformsBuffer =
+        [g_device mr_newBufferWithLength:totalSize
+                                 options:MTLStorageModeShared];
   }
   memcpy([g_chunkUniformsBuffer contents], ptr, totalSize);
 }
@@ -7193,12 +7256,15 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetCullFailsafeFra
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPassGpuMs(
     JNIEnv *env, jclass, jfloatArray out) {
-  if (!out) return 0;
+  if (!out)
+    return 0;
   jsize len = env->GetArrayLength(out);
   jsize n = len < 5 ? len : 5;
   float tmp[5];
   bool backend = g_backendGpuMs.load(std::memory_order_relaxed) > 0.0f;
-  for (int i = 0; i < 5; i++) tmp[i] = backend ? g_backendPassMs[i].load(std::memory_order_relaxed) : -1.0f;
+  for (int i = 0; i < 5; i++)
+    tmp[i] =
+        backend ? g_backendPassMs[i].load(std::memory_order_relaxed) : -1.0f;
   env->SetFloatArrayRegion(out, 0, n, tmp);
   return (jint)n;
 }
@@ -7206,14 +7272,17 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetPassGpuMs(
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetMegaStats(
     JNIEnv *env, jclass, jlongArray out) {
-  if (!out) return 0;
+  if (!out)
+    return 0;
   jsize len = env->GetArrayLength(out);
   size_t pages = 0;
   size_t used = 0;
   {
     std::shared_lock<std::shared_mutex> lock(g_megaMutex);
     pages = g_megaPages.size();
-    for (auto &pg : g_megaPages) { used += pg.head; }
+    for (auto &pg : g_megaPages) {
+      used += pg.head;
+    }
   }
   jlong vals[4];
   vals[0] = (jlong)pages;
@@ -7228,16 +7297,23 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetMegaStats(
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetQuadStats(
     JNIEnv *env, jclass, jlongArray out) {
-  if (!out) return 0;
+  if (!out)
+    return 0;
   jsize len = env->GetArrayLength(out);
   long long resident = g_residentQuadCount.load(std::memory_order_relaxed);
   long long bytes = g_residentQuadBytes.load(std::memory_order_relaxed);
-  long long drawn = g_drawnQuadCount.load(std::memory_order_relaxed) + g_arenaDrawnQuads.load(std::memory_order_relaxed);
-  jlong vals[7] = {(jlong)resident, (jlong)bytes, (jlong)drawn,
+  long long drawn = g_drawnQuadCount.load(std::memory_order_relaxed) +
+                    g_arenaDrawnQuads.load(std::memory_order_relaxed);
+  jlong vals[7] = {(jlong)resident,
+                   (jlong)bytes,
+                   (jlong)drawn,
                    (jlong)(resident > 0 ? resident / 64 : 0),
-                   g_drawnLodQuadCount[0].load(std::memory_order_relaxed) + g_arenaDrawnLodQuads[0].load(std::memory_order_relaxed),
-                   g_drawnLodQuadCount[1].load(std::memory_order_relaxed) + g_arenaDrawnLodQuads[1].load(std::memory_order_relaxed),
-                   g_drawnLodQuadCount[2].load(std::memory_order_relaxed) + g_arenaDrawnLodQuads[2].load(std::memory_order_relaxed)};
+                   g_drawnLodQuadCount[0].load(std::memory_order_relaxed) +
+                       g_arenaDrawnLodQuads[0].load(std::memory_order_relaxed),
+                   g_drawnLodQuadCount[1].load(std::memory_order_relaxed) +
+                       g_arenaDrawnLodQuads[1].load(std::memory_order_relaxed),
+                   g_drawnLodQuadCount[2].load(std::memory_order_relaxed) +
+                       g_arenaDrawnLodQuads[2].load(std::memory_order_relaxed)};
   jsize n = len < 7 ? len : 7;
   env->SetLongArrayRegion(out, 0, n, vals);
   return (jint)n;
@@ -7334,10 +7410,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nCreateIndirectComm
   desc.inheritPipelineState = YES;
   desc.inheritBuffers = YES;
   desc.maxVertexBufferBindCount = 8;
-  id<MTLIndirectCommandBuffer> icb =
-      [g_device mr_newIndirectCommandBufferWithDescriptor:desc
-                                       maxCommandCount:(NSUInteger)maxCommands
-                                               options:MTLStorageModeShared];
+  id<MTLIndirectCommandBuffer> icb = [g_device
+      mr_newIndirectCommandBufferWithDescriptor:desc
+                                maxCommandCount:(NSUInteger)maxCommands
+                                        options:MTLStorageModeShared];
   [desc release];
   if (!icb)
     return 0;
@@ -7565,7 +7641,8 @@ struct ArenaRetire {
   id retired = nil;
 };
 struct ArenaFrameBufs {
-  id<MTLBuffer> arena = nil, sections = nil, units = nil, sprites = nil, lists = nil;
+  id<MTLBuffer> arena = nil, sections = nil, units = nil, sprites = nil,
+                lists = nil;
   uint32_t listCap = 0;
   int32_t camBlock[4] = {0, 0, 0, 0};
   float camFrac[4] = {0, 0, 0, 0};
@@ -7637,28 +7714,42 @@ static void mr_arena_retire_object_locked(id obj) {
   r.tag = g_backendFrameInProgress.load(std::memory_order_acquire);
   r.retired = obj;
   g_arenaRetire.push_back(r);
-}// READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
+} // READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+  // NOW!READ AGENTS.md NOW!
 
 static bool mr_arena_alloc_buffers_locked() {
-  uint32_t sectionCap = mr_pow2_ceil((uint32_t)((2 * g_arenaRenderDistance + 1) * (2 * g_arenaRenderDistance + 1) * 24));
+  uint32_t sectionCap =
+      mr_pow2_ceil((uint32_t)((2 * g_arenaRenderDistance + 1) *
+                              (2 * g_arenaRenderDistance + 1) * 24));
   sectionCap = std::max(sectionCap, 4096u);
   uint32_t unitCap = sectionCap * 12;
   uint64_t arenaStart = std::min<uint64_t>(256ull << 20, g_arenaCapBytes);
-  g_arenaBuf = [g_device mr_newBufferWithLength:(NSUInteger)arenaStart options:MTLResourceStorageModeShared];
-  g_arenaSecBuf = [g_device mr_newBufferWithLength:sectionCap * sizeof(ArenaSectionRecord)
+  g_arenaBuf = [g_device mr_newBufferWithLength:(NSUInteger)arenaStart
                                         options:MTLResourceStorageModeShared];
-  g_arenaUnitBuf = [g_device mr_newBufferWithLength:(NSUInteger)unitCap * sizeof(ArenaUnitRecord)
-                                         options:MTLResourceStorageModeShared];
+  g_arenaSecBuf =
+      [g_device mr_newBufferWithLength:sectionCap * sizeof(ArenaSectionRecord)
+                               options:MTLResourceStorageModeShared];
+  g_arenaUnitBuf = [g_device
+      mr_newBufferWithLength:(NSUInteger)unitCap * sizeof(ArenaUnitRecord)
+                     options:MTLResourceStorageModeShared];
   g_arenaListCap = std::min<uint32_t>(unitCap, 174080u);
   for (int i = 0; i < 2; i++) {
-    g_arenaLists[i] = [g_device mr_newBufferWithLength:(NSUInteger)g_arenaListCap * 8 * kArenaLists
-                                            options:MTLResourceStorageModeShared];
-    g_arenaArgs[i] = [g_device mr_newBufferWithLength:1024 options:MTLResourceStorageModeShared];
-    g_arenaStats[i] = [g_device mr_newBufferWithLength:64 options:MTLResourceStorageModeShared];
-    g_arenaMeshArgs[i] = [g_device mr_newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
+    g_arenaLists[i] = [g_device
+        mr_newBufferWithLength:(NSUInteger)g_arenaListCap * 8 * kArenaLists
+                       options:MTLResourceStorageModeShared];
+    g_arenaArgs[i] =
+        [g_device mr_newBufferWithLength:1024
+                                 options:MTLResourceStorageModeShared];
+    g_arenaStats[i] =
+        [g_device mr_newBufferWithLength:64
+                                 options:MTLResourceStorageModeShared];
+    g_arenaMeshArgs[i] =
+        [g_device mr_newBufferWithLength:kArenaLists * 12
+                                 options:MTLResourceStorageModePrivate];
   }
-  if (!g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaLists[0] || !g_arenaLists[1] || !g_arenaArgs[0] ||
-      !g_arenaArgs[1] || !g_arenaStats[0] || !g_arenaStats[1])
+  if (!g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaLists[0] ||
+      !g_arenaLists[1] || !g_arenaArgs[0] || !g_arenaArgs[1] ||
+      !g_arenaStats[0] || !g_arenaStats[1])
     return false;
   memset([g_arenaSecBuf contents], 0, g_arenaSecBuf.length);
   g_arenaKiB.init((uint32_t)(arenaStart / 1024));
@@ -7671,18 +7762,23 @@ static bool mr_arena_alloc_buffers_locked() {
 
 static bool mr_arena_grow_arena_locked() {
   uint64_t cur = g_arenaBuf.length;
-  uint64_t limit = std::min<uint64_t>(g_arenaCapBytes, g_device.maxBufferLength / 2);
+  uint64_t limit =
+      std::min<uint64_t>(g_arenaCapBytes, g_device.maxBufferLength / 2);
   if (cur >= limit)
     return false;
   uint64_t next = std::min<uint64_t>(cur * 2, limit);
-  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next options:MTLResourceStorageModeShared];
+  id<MTLBuffer> nb =
+      [g_device mr_newBufferWithLength:(NSUInteger)next
+                               options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
   memcpy([nb contents], [g_arenaBuf contents], (size_t)cur);
   mr_arena_retire_object_locked(g_arenaBuf);
   g_arenaBuf = nb;
   if (g_arenaExtBuf) {
-    id<MTLBuffer> ne = [g_device mr_newBufferWithLength:(NSUInteger)(next / 2) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> ne =
+        [g_device mr_newBufferWithLength:(NSUInteger)(next / 2)
+                                 options:MTLResourceStorageModeShared];
     if (ne) {
       memset([ne contents], 0, (size_t)(next / 2));
       memcpy([ne contents], [g_arenaExtBuf contents], (size_t)(cur / 2));
@@ -7697,11 +7793,13 @@ static bool mr_arena_grow_arena_locked() {
 static bool mr_arena_grow_units_locked() {
   uint32_t cur = g_arenaUnits.capacity;
   uint32_t next = cur * 2;
-  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaUnitRecord)
-                                           options:MTLResourceStorageModeShared];
+  id<MTLBuffer> nb = [g_device
+      mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaUnitRecord)
+                     options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
-  memcpy([nb contents], [g_arenaUnitBuf contents], (size_t)cur * sizeof(ArenaUnitRecord));
+  memcpy([nb contents], [g_arenaUnitBuf contents],
+         (size_t)cur * sizeof(ArenaUnitRecord));
   mr_arena_retire_object_locked(g_arenaUnitBuf);
   g_arenaUnitBuf = nb;
   g_arenaUnits.grow(next);
@@ -7711,12 +7809,14 @@ static bool mr_arena_grow_units_locked() {
 static bool mr_arena_grow_sections_locked() {
   uint32_t cur = g_arenaSlotCap;
   uint32_t next = cur * 2;
-  id<MTLBuffer> nb = [g_device mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaSectionRecord)
-                                           options:MTLResourceStorageModeShared];
+  id<MTLBuffer> nb = [g_device
+      mr_newBufferWithLength:(NSUInteger)next * sizeof(ArenaSectionRecord)
+                     options:MTLResourceStorageModeShared];
   if (!nb)
     return false;
   memset([nb contents], 0, nb.length);
-  memcpy([nb contents], [g_arenaSecBuf contents], (size_t)cur * sizeof(ArenaSectionRecord));
+  memcpy([nb contents], [g_arenaSecBuf contents],
+         (size_t)cur * sizeof(ArenaSectionRecord));
   mr_arena_retire_object_locked(g_arenaSecBuf);
   g_arenaSecBuf = nb;
   g_arenaSlotCap = next;
@@ -7764,15 +7864,17 @@ static void mr_arena_collect_locked() {
   g_arenaRetire.resize(write);
 }
 
-static void mr_arena_visibility_locked(bool sectionActive, const std::unordered_set<int64_t> &sectionKeys,
-                                       bool clusterActive, const std::unordered_set<int64_t> &clusterKeys) {
+static void mr_arena_visibility_locked(
+    bool sectionActive, const std::unordered_set<int64_t> &sectionKeys,
+    bool clusterActive, const std::unordered_set<int64_t> &clusterKeys) {
   if (!g_arenaSecBuf)
     return;
   ArenaSectionRecord *recs = (ArenaSectionRecord *)[g_arenaSecBuf contents];
   for (auto &entry : g_arenaSecs) {
     const ArenaSec &sec = entry.second;
     bool vis = true;
-    if (sectionActive && sec.gen <= g_arenaSetGen && sectionKeys.count(entry.first) == 0)
+    if (sectionActive && sec.gen <= g_arenaSetGen &&
+        sectionKeys.count(entry.first) == 0)
       vis = false;
     if (vis && clusterActive) {
       int clusterX = (int)floor((double)sec.cx / 8.0);
@@ -7789,8 +7891,8 @@ static void mr_arena_visibility_locked(bool sectionActive, const std::unordered_
 static void mr_arena_refresh_visibility() {
   std::lock_guard<std::mutex> lock(g_arenaMutex);
   g_arenaSetGen = g_arenaPubCounter;
-  mr_arena_visibility_locked(g_sectionCullingEnabled, g_visibleSectionKeys, g_clusterCullingEnabled,
-                             g_visibleClusterKeys);
+  mr_arena_visibility_locked(g_sectionCullingEnabled, g_visibleSectionKeys,
+                             g_clusterCullingEnabled, g_visibleClusterKeys);
 }
 
 static void mr_arena_remove(int32_t cx, int32_t cy, int32_t cz) {
@@ -7818,7 +7920,8 @@ static void mr_arena_clear() {
 static void mr_arena_evict_locked() {
   uint64_t capKiB = g_arenaCapBytes / 1024;
   uint64_t usedKiB = g_arenaKiB.capacity - g_arenaKiB.freeTotal;
-  if (g_arenaBuf.length < g_arenaCapBytes && g_arenaBuf.length < g_device.maxBufferLength / 2)
+  if (g_arenaBuf.length < g_arenaCapBytes &&
+      g_arenaBuf.length < g_device.maxBufferLength / 2)
     return;
   if (usedKiB * 10 <= capKiB * 9)
     return;
@@ -7829,7 +7932,8 @@ static void mr_arena_evict_locked() {
     double dz = (double)entry.second.cz * 16.0 + 8.0 - g_camZ;
     order.push_back({dx * dx + dz * dz, entry.first});
   }
-  std::sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+  std::sort(order.begin(), order.end(),
+            [](const auto &a, const auto &b) { return a.first > b.first; });
   uint64_t retiredKiB = 0;
   for (auto &o : order) {
     if ((usedKiB - retiredKiB) * 10 <= capKiB * 8)
@@ -7856,15 +7960,20 @@ static bool mr_arena_ensure_pipelines() {
       for (int k = 0; k < 6; k++)
         idx[q * 6 + k] = (uint16_t)(q * 4 + corner[k]);
     }
-    g_arenaQuadIdx = [g_device mr_newBufferWithBytes:idx length:sizeof(idx) options:MTLResourceStorageModeShared];
+    g_arenaQuadIdx =
+        [g_device mr_newBufferWithBytes:idx
+                                 length:sizeof(idx)
+                                options:MTLResourceStorageModeShared];
   }
   id<MTLFunction> vs = [g_shaderLibrary newFunctionWithName:@"terrain_vs"];
-  id<MTLFunction> fs = [g_shaderLibrary newFunctionWithName:@"fragment_arena_cutout"];
+  id<MTLFunction> fs =
+      [g_shaderLibrary newFunctionWithName:@"fragment_arena_cutout"];
   if (!vs || !fs) {
     dbg("arena: terrain_vs or fragment missing\n");
     return false;
   }
-  MTLRenderPipelineDescriptor *desc = [[MTLRenderPipelineDescriptor alloc] init];
+  MTLRenderPipelineDescriptor *desc =
+      [[MTLRenderPipelineDescriptor alloc] init];
   desc.vertexFunction = vs;
   desc.fragmentFunction = fs;
   desc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -7875,13 +7984,16 @@ static bool mr_arena_ensure_pipelines() {
   g_pipelineArena = makePipeline(desc, &error);
   [desc release];
   if (!g_pipelineArena) {
-    dbg("arena: pipeline failed: %s\n", error ? [[error localizedDescription] UTF8String] : "unknown");
+    dbg("arena: pipeline failed: %s\n",
+        error ? [[error localizedDescription] UTF8String] : "unknown");
     return false;
   }
-  id<MTLFunction> fsSolid = [g_shaderLibrary newFunctionWithName:@"fragment_arena_solid"];
+  id<MTLFunction> fsSolid =
+      [g_shaderLibrary newFunctionWithName:@"fragment_arena_solid"];
   if (!fsSolid)
     return false;
-  MTLRenderPipelineDescriptor *solidDesc = [[MTLRenderPipelineDescriptor alloc] init];
+  MTLRenderPipelineDescriptor *solidDesc =
+      [[MTLRenderPipelineDescriptor alloc] init];
   solidDesc.vertexFunction = vs;
   solidDesc.fragmentFunction = fsSolid;
   solidDesc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -7892,12 +8004,15 @@ static bool mr_arena_ensure_pipelines() {
   [solidDesc release];
   if (!g_pipelineArenaSolid)
     return false;
-  id<MTLFunction> fsWater = [g_shaderLibrary newFunctionWithName:@"fragment_arena_water"];
+  id<MTLFunction> fsWater =
+      [g_shaderLibrary newFunctionWithName:@"fragment_arena_water"];
   if (fsWater) {
-    MTLRenderPipelineDescriptor *waterDesc = [[MTLRenderPipelineDescriptor alloc] init];
+    MTLRenderPipelineDescriptor *waterDesc =
+        [[MTLRenderPipelineDescriptor alloc] init];
     waterDesc.vertexFunction = vs;
     waterDesc.fragmentFunction = fsWater;
-    MTLRenderPipelineColorAttachmentDescriptor *ca = waterDesc.colorAttachments[0];
+    MTLRenderPipelineColorAttachmentDescriptor *ca =
+        waterDesc.colorAttachments[0];
     ca.pixelFormat = MTLPixelFormatBGRA8Unorm;
     ca.blendingEnabled = YES;
     ca.rgbBlendOperation = MTLBlendOperationAdd;
@@ -7912,16 +8027,24 @@ static bool mr_arena_ensure_pipelines() {
     [waterDesc release];
     [fsWater release];
   }
-  if (!g_pipelineArenaWater) // READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
+  if (!g_pipelineArenaWater) // READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+                             // AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+                             // NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+                             // AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+                             // NOW!READ AGENTS.md NOW!
     dbg("arena: water pipeline missing, arena water will not draw\n");
   {
-    id<MTLFunction> svs = [g_shaderLibrary newFunctionWithName:@"terrain_vs_slim"];
-    NSString *fsNames[3] = {@"fragment_arena_solid_slim", @"fragment_arena_cutout_slim", @"fragment_arena_water_slim"};
+    id<MTLFunction> svs =
+        [g_shaderLibrary newFunctionWithName:@"terrain_vs_slim"];
+    NSString *fsNames[3] = {@"fragment_arena_solid_slim",
+                            @"fragment_arena_cutout_slim",
+                            @"fragment_arena_water_slim"};
     for (int v = 0; v < 3; v++) {
       id<MTLFunction> sfs = [g_shaderLibrary newFunctionWithName:fsNames[v]];
       if (!svs || !sfs)
         continue;
-      MTLRenderPipelineDescriptor *sd = [[MTLRenderPipelineDescriptor alloc] init];
+      MTLRenderPipelineDescriptor *sd =
+          [[MTLRenderPipelineDescriptor alloc] init];
       sd.vertexFunction = svs;
       sd.fragmentFunction = sfs;
       MTLRenderPipelineColorAttachmentDescriptor *sca = sd.colorAttachments[0];
@@ -7946,35 +8069,45 @@ static bool mr_arena_ensure_pipelines() {
     [svs release];
   }
   {
-    id<MTLFunction> fd = [g_shaderLibrary newFunctionWithName:@"terrain_hiz_from_depth"];
-    id<MTLFunction> fm = [g_shaderLibrary newFunctionWithName:@"terrain_hiz_downsample"];
+    id<MTLFunction> fd =
+        [g_shaderLibrary newFunctionWithName:@"terrain_hiz_from_depth"];
+    id<MTLFunction> fm =
+        [g_shaderLibrary newFunctionWithName:@"terrain_hiz_downsample"];
     if (fd && fm) {
-      g_arenaHizFromDepth = [g_device newComputePipelineStateWithFunction:fd error:&error];
-      g_arenaHizDown = [g_device newComputePipelineStateWithFunction:fm error:&error];
+      g_arenaHizFromDepth =
+          [g_device newComputePipelineStateWithFunction:fd error:&error];
+      g_arenaHizDown = [g_device newComputePipelineStateWithFunction:fm
+                                                               error:&error];
     }
     [fd release];
     [fm release];
     if (!g_arenaHizFromDepth || !g_arenaHizDown)
       dbg("arena: hi-z pipelines missing, occlusion culling off\n");
-    MTLTextureDescriptor *fbd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR32Float
-                                                                                    width:1
-                                                                                   height:1
-                                                                                mipmapped:NO];
+    MTLTextureDescriptor *fbd = [MTLTextureDescriptor
+        texture2DDescriptorWithPixelFormat:MTLPixelFormatR32Float
+                                     width:1
+                                    height:1
+                                 mipmapped:NO];
     fbd.usage = MTLTextureUsageShaderRead;
     fbd.storageMode = MTLStorageModePrivate;
     g_arenaHizFallback = [g_device mr_newTextureWithDescriptor:fbd];
   }
   if (@available(macOS 13.0, *)) {
-    if ([g_device supportsFamily:MTLGPUFamilyApple7] || [g_device supportsFamily:MTLGPUFamilyMac2]) {
-      id<MTLFunction> mfull = [g_shaderLibrary newFunctionWithName:@"terrain_mesh_full"];
-      id<MTLFunction> mslim = [g_shaderLibrary newFunctionWithName:@"terrain_mesh_slim"];
-      NSString *meshFs[4] = {@"fragment_arena_solid_slim", @"fragment_arena_cutout_slim", @"fragment_arena_solid",
-                             @"fragment_arena_cutout"};
+    if ([g_device supportsFamily:MTLGPUFamilyApple7] ||
+        [g_device supportsFamily:MTLGPUFamilyMac2]) {
+      id<MTLFunction> mfull =
+          [g_shaderLibrary newFunctionWithName:@"terrain_mesh_full"];
+      id<MTLFunction> mslim =
+          [g_shaderLibrary newFunctionWithName:@"terrain_mesh_slim"];
+      NSString *meshFs[4] = {@"fragment_arena_solid_slim",
+                             @"fragment_arena_cutout_slim",
+                             @"fragment_arena_solid", @"fragment_arena_cutout"};
       for (int v = 0; v < 4 && mfull && mslim; v++) {
         id<MTLFunction> mfs = [g_shaderLibrary newFunctionWithName:meshFs[v]];
         if (!mfs)
           continue;
-        MTLMeshRenderPipelineDescriptor *md = [[MTLMeshRenderPipelineDescriptor alloc] init];
+        MTLMeshRenderPipelineDescriptor *md =
+            [[MTLMeshRenderPipelineDescriptor alloc] init];
         md.meshFunction = v < 2 ? mslim : mfull;
         md.fragmentFunction = mfs;
         md.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -7985,7 +8118,8 @@ static bool mr_arena_ensure_pipelines() {
         NSError *merr = nil;
         g_pipelineArenaMesh[v] = mr_mesh_pipeline(md, &merr);
         if (!g_pipelineArenaMesh[v])
-          dbg("arena: mesh pipeline %d failed: %s\n", v, merr ? [[merr localizedDescription] UTF8String] : "unknown");
+          dbg("arena: mesh pipeline %d failed: %s\n", v,
+              merr ? [[merr localizedDescription] UTF8String] : "unknown");
         [md release];
         [mfs release];
       }
@@ -7993,17 +8127,21 @@ static bool mr_arena_ensure_pipelines() {
       [mslim release];
     }
   }
-  NSString *names[3] = {@"terrain_cull_reset", @"terrain_cull", @"terrain_cull_finish"};
-  id<MTLComputePipelineState> *targets[3] = {&g_arenaCullReset, &g_arenaCullMain, &g_arenaCullFinish};
+  NSString *names[3] = {@"terrain_cull_reset", @"terrain_cull",
+                        @"terrain_cull_finish"};
+  id<MTLComputePipelineState> *targets[3] = {
+      &g_arenaCullReset, &g_arenaCullMain, &g_arenaCullFinish};
   for (int i = 0; i < 3; i++) {
     id<MTLFunction> fn = [g_shaderLibrary newFunctionWithName:names[i]];
     if (!fn) {
       dbg("arena: compute function %s missing\n", [names[i] UTF8String]);
       return false;
     }
-    *targets[i] = [g_device newComputePipelineStateWithFunction:fn error:&error];
+    *targets[i] = [g_device newComputePipelineStateWithFunction:fn
+                                                          error:&error];
     if (!*targets[i]) {
-      dbg("arena: compute pipeline failed: %s\n", error ? [[error localizedDescription] UTF8String] : "unknown");
+      dbg("arena: compute pipeline failed: %s\n",
+          error ? [[error localizedDescription] UTF8String] : "unknown");
       return false;
     }
   }
@@ -8012,7 +8150,8 @@ static bool mr_arena_ensure_pipelines() {
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaConfigure(
-    JNIEnv *, jclass, jint renderDistance, jint capMb, jboolean gpuCull, jboolean oracle) {
+    JNIEnv *, jclass, jint renderDistance, jint capMb, jboolean gpuCull,
+    jboolean oracle) {
   @autoreleasepool {
     std::lock_guard<std::mutex> lock(g_arenaMutex);
     g_arenaGpuCull = gpuCull == JNI_TRUE;
@@ -8035,18 +8174,21 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaConfigure(
     if (!mr_arena_alloc_buffers_locked())
       return JNI_FALSE;
     if (!g_arenaSprites) {
-      g_arenaSprites = [g_device mr_newBufferWithLength:4096 options:MTLResourceStorageModeShared];
+      g_arenaSprites =
+          [g_device mr_newBufferWithLength:4096
+                                   options:MTLResourceStorageModeShared];
       memset([g_arenaSprites contents], 0, 4096);
     }
     g_arenaReady = true;
-    dbg("arena ready: renderDistance=%d capMb=%d gpuCull=%d\n", g_arenaRenderDistance, (int)capMb,
-        g_arenaGpuCull ? 1 : 0);
+    dbg("arena ready: renderDistance=%d capMb=%d gpuCull=%d\n",
+        g_arenaRenderDistance, (int)capMb, g_arenaGpuCull ? 1 : 0);
     return JNI_TRUE;
   }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaReady(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaReady(
+    JNIEnv *, jclass) {
   return g_arenaReady ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -8056,9 +8198,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaSetSprites(
   void *bytes = data ? env->GetDirectBufferAddress(data) : nullptr;
   if (!bytes || count <= 0 || !g_device)
     return;
-  id<MTLBuffer> nb = [g_device mr_newBufferWithBytes:bytes
-                                           length:(NSUInteger)count * 8
-                                          options:MTLResourceStorageModeShared];
+  id<MTLBuffer> nb =
+      [g_device mr_newBufferWithBytes:bytes
+                               length:(NSUInteger)count * 8
+                              options:MTLResourceStorageModeShared];
   std::lock_guard<std::mutex> lock(g_arenaMutex);
   if (g_arenaSprites)
     mr_arena_retire_object_locked(g_arenaSprites);
@@ -8067,10 +8210,12 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaSetSprites(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublish(
-    JNIEnv *env, jclass, jint cx, jint cy, jint cz, jint lodTier, jobject quads, jint quadBytes, jobject units,
-    jint unitCount, jint quadCount) {
-  uint8_t *quadPtr = quads ? (uint8_t *)env->GetDirectBufferAddress(quads) : nullptr;
-  uint8_t *unitPtr = units ? (uint8_t *)env->GetDirectBufferAddress(units) : nullptr;
+    JNIEnv *env, jclass, jint cx, jint cy, jint cz, jint lodTier, jobject quads,
+    jint quadBytes, jobject units, jint unitCount, jint quadCount) {
+  uint8_t *quadPtr =
+      quads ? (uint8_t *)env->GetDirectBufferAddress(quads) : nullptr;
+  uint8_t *unitPtr =
+      units ? (uint8_t *)env->GetDirectBufferAddress(units) : nullptr;
   std::lock_guard<std::mutex> lock(g_arenaMutex);
   if (!g_arenaReady)
     return JNI_FALSE;
@@ -8113,15 +8258,18 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublish(
     }
     slot = g_arenaSlotHigh++;
   }
-  memcpy((uint8_t *)[g_arenaBuf contents] + (size_t)arenaOff * 1024, quadPtr, (size_t)quadBytes);
+  memcpy((uint8_t *)[g_arenaBuf contents] + (size_t)arenaOff * 1024, quadPtr,
+         (size_t)quadBytes);
   uint32_t baseQuad = (uint32_t)(((uint64_t)arenaOff * 1024) / 16);
-  ArenaUnitRecord *dstUnits = (ArenaUnitRecord *)[g_arenaUnitBuf contents] + unitOff;
+  ArenaUnitRecord *dstUnits =
+      (ArenaUnitRecord *)[g_arenaUnitBuf contents] + unitOff;
   const ArenaUnitRecord *srcUnits = (const ArenaUnitRecord *)unitPtr;
   for (int i = 0; i < unitCount; i++) {
     dstUnits[i] = srcUnits[i];
     dstUnits[i].firstQuad += baseQuad;
   }
-  ArenaSectionRecord *rec = (ArenaSectionRecord *)[g_arenaSecBuf contents] + slot;
+  ArenaSectionRecord *rec =
+      (ArenaSectionRecord *)[g_arenaSecBuf contents] + slot;
   rec->x = cx * 16;
   rec->y = cy * 16;
   rec->z = cz * 16;
@@ -8149,13 +8297,15 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublish(
   g_arenaSecs[key] = sec;
   g_arenaLiveQuads += sec.quadCount;
   g_arenaLivePayload += sec.payloadBytes;
-  g_arenaHighKiB = std::max<uint64_t>(g_arenaHighKiB, g_arenaKiB.capacity - g_arenaKiB.freeTotal);
+  g_arenaHighKiB = std::max<uint64_t>(g_arenaHighKiB, g_arenaKiB.capacity -
+                                                          g_arenaKiB.freeTotal);
   return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublishExt(
-    JNIEnv *env, jclass, jint cx, jint cy, jint cz, jobject ext, jint extBytes) {
+    JNIEnv *env, jclass, jint cx, jint cy, jint cz, jobject ext,
+    jint extBytes) {
   uint8_t *p = ext ? (uint8_t *)env->GetDirectBufferAddress(ext) : nullptr;
   std::lock_guard<std::mutex> lock(g_arenaMutex);
   if (!g_arenaReady || !p || extBytes <= 0)
@@ -8164,8 +8314,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublishExt(
   if (it == g_arenaSecs.end())
     return JNI_FALSE;
   if (!g_arenaExtBuf) {
-    g_arenaExtBuf = [g_device mr_newBufferWithLength:(NSUInteger)(g_arenaBuf.length / 2)
-                                          options:MTLResourceStorageModeShared];
+    g_arenaExtBuf =
+        [g_device mr_newBufferWithLength:(NSUInteger)(g_arenaBuf.length / 2)
+                                 options:MTLResourceStorageModeShared];
     if (!g_arenaExtBuf)
       return JNI_FALSE;
     memset([g_arenaExtBuf contents], 0, g_arenaExtBuf.length);
@@ -8178,7 +8329,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaPublishExt(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClearExt(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClearExt(
+    JNIEnv *, jclass) {
   std::lock_guard<std::mutex> lock(g_arenaMutex);
   if (g_arenaExtBuf) {
     mr_arena_retire_object_locked(g_arenaExtBuf);
@@ -8187,19 +8339,23 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClearExt(JNIE
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClear(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaClear(
+    JNIEnv *, jclass) {
   mr_arena_clear();
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaStats(JNIEnv *env, jclass, jlongArray out) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaStats(
+    JNIEnv *env, jclass, jlongArray out) {
   if (!out)
     return 0;
   jlong values[11] = {0};
   {
     std::lock_guard<std::mutex> lock(g_arenaMutex);
     if (g_arenaReady) {
-      values[0] = (jlong)((uint64_t)(g_arenaKiB.capacity - g_arenaKiB.freeTotal) * 1024);
+      values[0] =
+          (jlong)((uint64_t)(g_arenaKiB.capacity - g_arenaKiB.freeTotal) *
+                  1024);
       values[1] = (jlong)((uint64_t)g_arenaKiB.capacity * 1024);
       values[2] = (jlong)(g_arenaKiB.freeTotal * 1024);
       values[3] = (jlong)g_arenaKiB.byOff.size();
@@ -8221,13 +8377,14 @@ static bool mr_arena_mesh_ready() {
   bool indirect = false;
   if (@available(macOS 14.0, *))
     indirect = [g_device supportsFamily:MTLGPUFamilyApple9];
-  return indirect && g_arenaMeshEnabled && g_arenaGpuCull && !g_arenaOracle && g_pipelineArenaMesh[0] &&
-         g_pipelineArenaMesh[1] && g_pipelineArenaMesh[2] && g_pipelineArenaMesh[3] && g_arenaMeshArgs[0] &&
-         g_arenaMeshArgs[1];
+  return indirect && g_arenaMeshEnabled && g_arenaGpuCull && !g_arenaOracle &&
+         g_pipelineArenaMesh[0] && g_pipelineArenaMesh[1] &&
+         g_pipelineArenaMesh[2] && g_pipelineArenaMesh[3] &&
+         g_arenaMeshArgs[0] && g_arenaMeshArgs[1];
 }
 
-static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, uint32_t listCap,
-                                     bool diag = false) {
+static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount,
+                                     uint32_t listCap, bool diag = false) {
   float vp[16];
   for (int c = 0; c < 4; c++) {
     for (int r = 0; r < 4; r++) {
@@ -8252,7 +8409,8 @@ static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, u
   f.viewDist = (float)g_configuredRenderDistBlocks;
   f.sectionCount = sectionCount;
   f.listCapacity = listCap;
-  f.pad = (g_cameraFacingCullingEnabled.load(std::memory_order_relaxed) ? 1u : 0u);
+  f.pad =
+      (g_cameraFacingCullingEnabled.load(std::memory_order_relaxed) ? 1u : 0u);
   memset(f.prevViewProj, 0, sizeof(f.prevViewProj));
   memset(f.prevOffset, 0, sizeof(f.prevOffset));
   f.hizSize[0] = f.hizSize[1] = 0;
@@ -8264,15 +8422,17 @@ static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, u
     built = g_arenaHizBuilt;
   }
   uint64_t frameNow = g_backendFrameInProgress.load(std::memory_order_acquire);
-  double ox = g_camX - built.cam[0], oy = g_camY - built.cam[1], oz = g_camZ - built.cam[2];
-  bool hizOn = g_arenaHizEnabled && built.valid && g_arenaHizTex && built.frame + 1 == frameNow &&
+  double ox = g_camX - built.cam[0], oy = g_camY - built.cam[1],
+         oz = g_camZ - built.cam[2];
+  bool hizOn = g_arenaHizEnabled && built.valid && g_arenaHizTex &&
+               built.frame + 1 == frameNow &&
                ox * ox + oy * oy + oz * oz < 16.0 * 16.0;
   if (diag) {
-    int reason = hizOn                              ? kHizDiagCullOn
-                 : !g_arenaHizEnabled               ? kHizDiagCullOffDisabled
-                 : !built.valid || !g_arenaHizTex   ? kHizDiagCullOffInvalid
-                 : built.frame + 1 != frameNow      ? kHizDiagCullOffFrame
-                                                    : kHizDiagCullOffMoved;
+    int reason = hizOn                            ? kHizDiagCullOn
+                 : !g_arenaHizEnabled             ? kHizDiagCullOffDisabled
+                 : !built.valid || !g_arenaHizTex ? kHizDiagCullOffInvalid
+                 : built.frame + 1 != frameNow    ? kHizDiagCullOffFrame
+                                                  : kHizDiagCullOffMoved;
     g_hizDiag[reason].fetch_add(1, std::memory_order_relaxed);
   }
   if (hizOn) {
@@ -8293,13 +8453,17 @@ static void mr_arena_fill_cull_frame(ArenaCullFrame &f, uint32_t sectionCount, u
   }
 }
 
-bool mr_arena_hiz_enabled() { return g_arenaHizEnabled && g_arenaHizFromDepth && g_arenaHizDown; }
+bool mr_arena_hiz_enabled() {
+  return g_arenaHizEnabled && g_arenaHizFromDepth && g_arenaHizDown;
+}
 
 void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
-  if (!cmd || !depth || !g_arenaHizEnabled || !g_arenaHizFromDepth || !g_arenaHizDown || !g_device)
+  if (!cmd || !depth || !g_arenaHizEnabled || !g_arenaHizFromDepth ||
+      !g_arenaHizDown || !g_device)
     return;
   static const uint32_t kHizMinSections = 1500;
-  if (g_arenaLiveSections.load(std::memory_order_relaxed) < kHizMinSections && !mr_far_active()) {
+  if (g_arenaLiveSections.load(std::memory_order_relaxed) < kHizMinSections &&
+      !mr_far_active()) {
     g_hizDiag[kHizDiagSkipThreshold].fetch_add(1, std::memory_order_relaxed);
     std::lock_guard<std::mutex> hl(g_arenaHizMutex);
     g_arenaHizPending.valid = false;
@@ -8317,14 +8481,15 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
     g_hizDiag[kHizDiagSkipStale].fetch_add(1, std::memory_order_relaxed);
     return;
   }
-  if (depth.pixelFormat != MTLPixelFormatDepth32Float || depth.textureType != MTLTextureType2D ||
-      depth.sampleCount != 1 || (depth.usage & MTLTextureUsageShaderRead) == 0 ||
+  if (depth.pixelFormat != MTLPixelFormatDepth32Float ||
+      depth.textureType != MTLTextureType2D || depth.sampleCount != 1 ||
+      (depth.usage & MTLTextureUsageShaderRead) == 0 ||
       depth.storageMode == MTLStorageModeMemoryless) {
     static bool warned = false;
     if (!warned) {
       warned = true;
-      dbg("arena: terrain depth not readable (fmt=%d usage=%d), hi-z off\n", (int)depth.pixelFormat,
-          (int)depth.usage);
+      dbg("arena: terrain depth not readable (fmt=%d usage=%d), hi-z off\n",
+          (int)depth.pixelFormat, (int)depth.usage);
     }
     g_hizDiag[kHizDiagSkipDepth].fetch_add(1, std::memory_order_relaxed);
     return;
@@ -8341,10 +8506,11 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
     uint32_t mips = 1;
     while (mips < 16 && ((w >> mips) > 0 || (h >> mips) > 0))
       mips++;
-    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR32Float
-                                                                                 width:w
-                                                                                height:h
-                                                                             mipmapped:YES];
+    MTLTextureDescriptor *d = [MTLTextureDescriptor
+        texture2DDescriptorWithPixelFormat:MTLPixelFormatR32Float
+                                     width:w
+                                    height:h
+                                 mipmapped:YES];
     d.mipmapLevelCount = mips;
     d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
     d.storageMode = MTLStorageModePrivate;
@@ -8353,17 +8519,19 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
       return;
     g_arenaHizTex.label = @"metalrender terrain hi-z";
     for (uint32_t m = 0; m < mips; m++)
-      g_arenaHizViews[m] = [g_arenaHizTex newTextureViewWithPixelFormat:MTLPixelFormatR32Float
-                                                            textureType:MTLTextureType2D
-                                                                 levels:NSMakeRange(m, 1)
-                                                                 slices:NSMakeRange(0, 1)];
+      g_arenaHizViews[m] =
+          [g_arenaHizTex newTextureViewWithPixelFormat:MTLPixelFormatR32Float
+                                           textureType:MTLTextureType2D
+                                                levels:NSMakeRange(m, 1)
+                                                slices:NSMakeRange(0, 1)];
     g_arenaHizMips = mips;
     g_arenaHizDepthW = dw;
     g_arenaHizDepthH = dh;
   }
-  id<MTLComputeCommandEncoder> ce = [cmd respondsToSelector:@selector(computeCommandEncoderAfterStages:)]
-                                       ? [(MRCmdBuf *)cmd computeCommandEncoderAfterStages:MTLStageFragment]
-                                       : [cmd computeCommandEncoder];
+  id<MTLComputeCommandEncoder> ce =
+      [cmd respondsToSelector:@selector(computeCommandEncoderAfterStages:)]
+          ? [(MRCmdBuf *)cmd computeCommandEncoderAfterStages:MTLStageFragment]
+          : [cmd computeCommandEncoder];
   if (!ce)
     return;
   ce.label = @"metalrender terrain hi-z";
@@ -8372,13 +8540,15 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
   [ce setComputePipelineState:g_arenaHizFromDepth];
   [ce setTexture:depth atIndex:0];
   [ce setTexture:g_arenaHizViews[0] atIndex:1];
-  [ce dispatchThreads:MTLSizeMake(g_arenaHizViews[0].width, g_arenaHizViews[0].height, 1)
+  [ce dispatchThreads:MTLSizeMake(g_arenaHizViews[0].width,
+                                  g_arenaHizViews[0].height, 1)
       threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
   [ce setComputePipelineState:g_arenaHizDown];
   for (uint32_t m = 1; m < g_arenaHizMips; m++) {
     [ce setTexture:g_arenaHizViews[m - 1] atIndex:0];
     [ce setTexture:g_arenaHizViews[m] atIndex:1];
-    [ce dispatchThreads:MTLSizeMake(g_arenaHizViews[m].width, g_arenaHizViews[m].height, 1)
+    [ce dispatchThreads:MTLSizeMake(g_arenaHizViews[m].width,
+                                    g_arenaHizViews[m].height, 1)
         threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
   }
   [ce endEncoding];
@@ -8387,7 +8557,8 @@ void mr_arena_hiz_build(id<MTLCommandBuffer> cmd, id<MTLTexture> depth) {
   g_arenaHizBuilt = snap;
 }
 
-static bool mr_arena_box_visible(const ArenaCullFrame &f, const float lo[3], const float hi[3]) {
+static bool mr_arena_box_visible(const ArenaCullFrame &f, const float lo[3],
+                                 const float hi[3]) {
   for (int i = 0; i < 4; i++) {
     const float *pl = f.planes[i];
     float px = pl[0] > 0.0f ? hi[0] : lo[0];
@@ -8399,7 +8570,8 @@ static bool mr_arena_box_visible(const ArenaCullFrame &f, const float lo[3], con
   return true;
 }
 
-static bool mr_arena_unit_facing(const ArenaUnitRecord &unit, const float cam[3], const ArenaCullFrame &f) {
+static bool mr_arena_unit_facing(const ArenaUnitRecord &unit,
+                                 const float cam[3], const ArenaCullFrame &f) {
   uint32_t bucket = (unit.meta >> 5) & 7u;
   if ((f.pad & 1u) != 0u && bucket < 6u) {
     float plane = (float)unit.plane / 256.0f;
@@ -8416,20 +8588,25 @@ static bool mr_arena_unit_facing(const ArenaUnitRecord &unit, const float cam[3]
   return true;
 }
 
-static bool mr_arena_unit_keep(const ArenaUnitRecord &unit, const float cam[3], const float rel[3],
-                               const ArenaCullFrame &f) {
+static bool mr_arena_unit_keep(const ArenaUnitRecord &unit, const float cam[3],
+                               const float rel[3], const ArenaCullFrame &f) {
   if (!mr_arena_unit_facing(unit, cam, f))
     return false;
   uint32_t b = unit.box;
-  float lo[3] = {rel[0] + (float)(b & 31u) - 8.0f, rel[1] + (float)((b >> 5) & 31u) - 8.0f,
+  float lo[3] = {rel[0] + (float)(b & 31u) - 8.0f,
+                 rel[1] + (float)((b >> 5) & 31u) - 8.0f,
                  rel[2] + (float)((b >> 10) & 31u) - 8.0f};
-  float hi[3] = {rel[0] + (float)((b >> 15) & 31u) - 8.0f, rel[1] + (float)((b >> 20) & 31u) - 8.0f,
+  float hi[3] = {rel[0] + (float)((b >> 15) & 31u) - 8.0f,
+                 rel[1] + (float)((b >> 20) & 31u) - 8.0f,
                  rel[2] + (float)((b >> 25) & 31u) - 8.0f};
   return mr_arena_box_visible(f, lo, hi);
 }
 
-static void mr_arena_cpu_cull(const ArenaCullFrame &f, const ArenaSectionRecord *secs, const ArenaUnitRecord *units,
-                              uint32_t *lists, uint32_t *args, uint64_t &quadsOut, uint64_t &unitsOut,
+static void mr_arena_cpu_cull(const ArenaCullFrame &f,
+                              const ArenaSectionRecord *secs,
+                              const ArenaUnitRecord *units, uint32_t *lists,
+                              uint32_t *args, uint64_t &quadsOut,
+                              uint64_t &unitsOut,
                               uint64_t *tierQuadsOut = nullptr) {
   uint32_t counts[kArenaLists] = {};
   uint64_t quads = 0, kept = 0;
@@ -8438,7 +8615,8 @@ static void mr_arena_cpu_cull(const ArenaCullFrame &f, const ArenaSectionRecord 
     ArenaSectionRecord sec = secs[s];
     if ((sec.flags & 3u) != 3u)
       continue;
-    float rel[3] = {(float)(sec.x - f.camBlock[0]) - f.camFrac[0], (float)(sec.y - f.camBlock[1]) - f.camFrac[1],
+    float rel[3] = {(float)(sec.x - f.camBlock[0]) - f.camFrac[0],
+                    (float)(sec.y - f.camBlock[1]) - f.camFrac[1],
                     (float)(sec.z - f.camBlock[2]) - f.camFrac[2]};
     float dx = rel[0] + 8.0f, dz = rel[2] + 8.0f;
     float lim = f.viewDist + 16.0f;
@@ -8463,7 +8641,10 @@ static void mr_arena_cpu_cull(const ArenaCullFrame &f, const ArenaSectionRecord 
       if (!mr_arena_unit_keep(unit, cam, rel, f))
         continue;
       uint32_t n = (unit.meta & 31u) + 1u;
-      uint32_t cls = n <= 2 ? 0 : (n <= 4 ? 1 : (n <= 8 ? 2 : (n <= 12 ? 3 : (n <= 20 ? 4 : 5))));
+      uint32_t cls =
+          n <= 2
+              ? 0
+              : (n <= 4 ? 1 : (n <= 8 ? 2 : (n <= 12 ? 3 : (n <= 20 ? 4 : 5))));
       uint32_t li = (((unit.meta >> 12) & 1u) * 3 + layer) * 6 + cls;
       uint32_t k = counts[li]++;
       quads += (unit.meta & 31u) + 1u;
@@ -8474,10 +8655,11 @@ static void mr_arena_cpu_cull(const ArenaCullFrame &f, const ArenaSectionRecord 
       if (lists && k < f.listCapacity) {
         uint32_t *dst = lists + ((size_t)li * f.listCapacity + k) * 2;
         dst[0] = unit.firstQuad;
-        dst[1] = (unit.meta & 31u) | (((unit.meta >> 8) & 3u) << 5) |
-                 (((uint32_t)((sec.x >> 4) - (f.camBlock[0] >> 4)) & 255u) << 7) |
-                 (((uint32_t)((sec.y >> 4) - (f.camBlock[1] >> 4)) & 255u) << 15) |
-                 (((uint32_t)((sec.z >> 4) - (f.camBlock[2] >> 4)) & 255u) << 23);
+        dst[1] =
+            (unit.meta & 31u) | (((unit.meta >> 8) & 3u) << 5) |
+            (((uint32_t)((sec.x >> 4) - (f.camBlock[0] >> 4)) & 255u) << 7) |
+            (((uint32_t)((sec.y >> 4) - (f.camBlock[1] >> 4)) & 255u) << 15) |
+            (((uint32_t)((sec.z >> 4) - (f.camBlock[2] >> 4)) & 255u) << 23);
       }
     }
   }
@@ -8500,7 +8682,8 @@ static void mr_arena_cpu_cull(const ArenaCullFrame &f, const ArenaSectionRecord 
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(
+    JNIEnv *, jclass) {
   if (!g_arenaReady)
     return;
   @autoreleasepool {
@@ -8509,8 +8692,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     std::lock_guard<std::mutex> lock(g_arenaMutex);
     mr_arena_collect_locked();
     mr_arena_evict_locked();
-    g_arenaLiveSections.store((uint32_t)g_arenaSecs.size(), std::memory_order_relaxed);
-    int slot = (int)(g_backendFrameInProgress.load(std::memory_order_acquire) & 1u);
+    g_arenaLiveSections.store((uint32_t)g_arenaSecs.size(),
+                              std::memory_order_relaxed);
+    int slot =
+        (int)(g_backendFrameInProgress.load(std::memory_order_acquire) & 1u);
     ArenaFrameBufs &fb = g_arenaFrame[slot];
     [fb.arena release];
     [fb.sections release];
@@ -8518,19 +8703,24 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
     [fb.sprites release];
     [fb.lists release];
     fb.arena = [g_arenaBuf retain];
-    size_t snapBytes = (size_t)std::max<uint32_t>(g_arenaSlotHigh, 1u) * sizeof(ArenaSectionRecord);
+    size_t snapBytes = (size_t)std::max<uint32_t>(g_arenaSlotHigh, 1u) *
+                       sizeof(ArenaSectionRecord);
     if (!g_arenaSecSnap[slot] || g_arenaSecSnap[slot].length < snapBytes) {
       [g_arenaSecSnap[slot] release];
-      g_arenaSecSnap[slot] = [g_device mr_newBufferWithLength:snapBytes + snapBytes / 2
-                                                   options:MTLResourceStorageModeShared |
-                                                           MTLResourceCPUCacheModeWriteCombined];
+      g_arenaSecSnap[slot] = [g_device
+          mr_newBufferWithLength:snapBytes + snapBytes / 2
+                         options:MTLResourceStorageModeShared |
+                                 MTLResourceCPUCacheModeWriteCombined];
     }
     if (g_arenaSecSnap[slot]) {
-      auto *sections = static_cast<ArenaSectionRecord *>([g_arenaSecSnap[slot] contents]);
-      memcpy(sections, [g_arenaSecBuf contents], (size_t)g_arenaSlotHigh * sizeof(ArenaSectionRecord));
+      auto *sections =
+          static_cast<ArenaSectionRecord *>([g_arenaSecSnap[slot] contents]);
+      memcpy(sections, [g_arenaSecBuf contents],
+             (size_t)g_arenaSlotHigh * sizeof(ArenaSectionRecord));
       if (mr_far_has_near_mask()) {
         for (uint32_t i = 0; i < g_arenaSlotHigh; i++) {
-          if (sections[i].flags != 0 && !mr_far_near_column(sections[i].x >> 4, sections[i].z >> 4))
+          if (sections[i].flags != 0 &&
+              !mr_far_near_column(sections[i].x >> 4, sections[i].z >> 4))
             sections[i].flags = 0;
         }
       }
@@ -8562,14 +8752,17 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
       uint64_t quads = 0, kept = 0;
       if (!g_arenaGpuCull) {
         uint64_t tierQuads[3] = {};
-        mr_arena_cpu_cull(frame, secs, units, (uint32_t *)[fb.lists contents], (uint32_t *)[argsBuf contents], quads,
-                          kept, tierQuads);
+        mr_arena_cpu_cull(frame, secs, units, (uint32_t *)[fb.lists contents],
+                          (uint32_t *)[argsBuf contents], quads, kept,
+                          tierQuads);
         g_arenaDrawnQuads.store((long long)quads, std::memory_order_relaxed);
         for (int tier = 0; tier < 3; tier++)
-          g_arenaDrawnLodQuads[tier].store((long long)tierQuads[tier], std::memory_order_relaxed);
+          g_arenaDrawnLodQuads[tier].store((long long)tierQuads[tier],
+                                           std::memory_order_relaxed);
       } else {
         mr_arena_cpu_cull(frame, secs, units, nullptr, nullptr, quads, kept);
-        g_arenaOracleCpuQuads[slot].store((long long)quads, std::memory_order_relaxed);
+        g_arenaOracleCpuQuads[slot].store((long long)quads,
+                                          std::memory_order_relaxed);
       }
     }
     if (g_arenaGpuCull && g_arenaSlotHigh > 0 && g_arenaCullMain) {
@@ -8579,7 +8772,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
       [ce setComputePipelineState:g_arenaCullReset];
       [ce setBuffer:argsBuf offset:0 atIndex:0];
       [ce setBuffer:statsBuf offset:0 atIndex:1];
-      [ce dispatchThreads:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+      [ce dispatchThreads:MTLSizeMake(1, 1, 1)
+          threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
       [ce setComputePipelineState:g_arenaCullMain];
       [ce setBytes:&frame length:sizeof(frame) atIndex:0];
       [ce setBuffer:fb.sections offset:0 atIndex:1];
@@ -8587,38 +8781,49 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainPrepare(JNI
       [ce setBuffer:argsBuf offset:0 atIndex:3];
       [ce setBuffer:fb.lists offset:0 atIndex:4];
       [ce setBuffer:statsBuf offset:0 atIndex:5];
-      [ce setTexture:(frame.hizFlags != 0u ? g_arenaHizTex : g_arenaHizFallback) atIndex:0];
-      [ce dispatchThreadgroups:MTLSizeMake(frame.sectionCount, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+      [ce setTexture:(frame.hizFlags != 0u ? g_arenaHizTex : g_arenaHizFallback)
+             atIndex:0];
+      [ce dispatchThreadgroups:MTLSizeMake(frame.sectionCount, 1, 1)
+          threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
       [ce setComputePipelineState:g_arenaCullFinish];
       [ce setBuffer:argsBuf offset:0 atIndex:0];
       [ce setBuffer:g_arenaMeshArgs[slot] offset:0 atIndex:2];
       [ce setBytes:&frame length:sizeof(frame) atIndex:1];
-      [ce dispatchThreads:MTLSizeMake(kArenaLists, 1, 1) threadsPerThreadgroup:MTLSizeMake(kArenaLists, 1, 1)];
+      [ce dispatchThreads:MTLSizeMake(kArenaLists, 1, 1)
+          threadsPerThreadgroup:MTLSizeMake(kArenaLists, 1, 1)];
       [ce endEncoding];
       bool oracle = g_arenaOracle;
       [cb addCompletedHandler:^(id<MTLCommandBuffer> completed) {
         if (completed.GPUEndTime > completed.GPUStartTime)
-          g_arenaCullGpuUs.store((long long)((completed.GPUEndTime - completed.GPUStartTime) * 1000000.0),
-                                 std::memory_order_relaxed);
+          g_arenaCullGpuUs.store(
+              (long long)((completed.GPUEndTime - completed.GPUStartTime) *
+                          1000000.0),
+              std::memory_order_relaxed);
         const uint32_t *st = (const uint32_t *)[statsBuf contents];
         long long gpuQuads = (long long)st[1];
         g_arenaDrawnQuads.store(gpuQuads, std::memory_order_relaxed);
         for (int tier = 0; tier < 3; tier++)
-          g_arenaDrawnLodQuads[tier].store((long long)st[5 + tier], std::memory_order_relaxed);
+          g_arenaDrawnLodQuads[tier].store((long long)st[5 + tier],
+                                           std::memory_order_relaxed);
         g_arenaHizCulled.store((long long)st[2], std::memory_order_relaxed);
-        g_hizDiag[kHizDiagUnitCulled].store((long long)st[8], std::memory_order_relaxed);
+        g_hizDiag[kHizDiagUnitCulled].store((long long)st[8],
+                                            std::memory_order_relaxed);
         g_arenaFaceCullInput.store(st[3], std::memory_order_relaxed);
         g_arenaFaceCullRemoved.store(st[4], std::memory_order_relaxed);
         if (oracle) {
-          long long cpuQuads = g_arenaOracleCpuQuads[slot].load(std::memory_order_relaxed);
+          long long cpuQuads =
+              g_arenaOracleCpuQuads[slot].load(std::memory_order_relaxed);
           double diff = 0.0;
           if (cpuQuads > 0 || gpuQuads > 0)
-            diff = 100.0 * fabs((double)gpuQuads - (double)cpuQuads) / (double)std::max(cpuQuads, gpuQuads);
-          g_arenaOracleDiffMilli.store((int)(diff * 1000.0), std::memory_order_relaxed);
+            diff = 100.0 * fabs((double)gpuQuads - (double)cpuQuads) /
+                   (double)std::max(cpuQuads, gpuQuads);
+          g_arenaOracleDiffMilli.store((int)(diff * 1000.0),
+                                       std::memory_order_relaxed);
           uint64_t now = mach_absolute_time();
           uint64_t last = g_arenaLastOracleLog.load(std::memory_order_relaxed);
           ensureTimebase();
-          if (now - last > (uint64_t)(1.0e9 * g_cachedTimebase.denom / g_cachedTimebase.numer)) {
+          if (now - last > (uint64_t)(1.0e9 * g_cachedTimebase.denom /
+                                      g_cachedTimebase.numer)) {
             g_arenaLastOracleLog.store(now, std::memory_order_relaxed);
             dbg("ORACLE gpu=%lld cpu=%lld\n", gpuQuads, cpuQuads);
           }
@@ -8749,8 +8954,12 @@ static void mr_arena_encode(id<MTLRenderCommandEncoder> enc) {
         int li = group * 6 + oi % 6;
         bool solid = group % 3 == 0;
         bool tiled = group >= 3;
-        [enc setRenderPipelineState:mr_ext_pso(g_pipelineArenaMesh[(tiled ? 2 : 0) + (solid ? 0 : 1)])];
-        [enc setMeshBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
+        [enc setRenderPipelineState:mr_ext_pso(
+                                        g_pipelineArenaMesh[(tiled ? 2 : 0) +
+                                                            (solid ? 0 : 1)])];
+        [enc setMeshBuffer:fb.lists
+                    offset:(NSUInteger)li * fb.listCap * 8
+                   atIndex:0];
         uint32_t mp[2] = {kMeshClassQuads[oi % 6], (uint32_t)li};
         [enc setMeshBytes:mp length:8 atIndex:9];
         [enc drawMeshThreadgroupsWithIndirectBuffer:g_arenaMeshArgs[slot]
@@ -8768,10 +8977,15 @@ static void mr_arena_encode(id<MTLRenderCommandEncoder> enc) {
     int li = group * 6 + oi % 6;
     bool tiled = group >= 3;
     bool solid = group % 3 == 0;
-    id<MTLRenderPipelineState> full = solid ? g_pipelineArenaSolid : g_pipelineArena;
+    id<MTLRenderPipelineState> full =
+        solid ? g_pipelineArenaSolid : g_pipelineArena;
     id<MTLRenderPipelineState> slim = g_pipelineArenaSlim[solid ? 0 : 1];
-    [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(!tiled && slim ? slim : full)];
-    [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
+    [enc setRenderPipelineState:g_terrainPsoOverride
+                                    ? g_terrainPsoOverride
+                                    : mr_ext_pso(!tiled && slim ? slim : full)];
+    [enc setVertexBuffer:fb.lists
+                  offset:(NSUInteger)li * fb.listCap * 8
+                 atIndex:0];
     [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                      indexType:MTLIndexTypeUInt16
                    indexBuffer:g_arenaQuadIdx
@@ -8785,7 +8999,8 @@ static void mr_arena_encode(id<MTLRenderCommandEncoder> enc) {
 static void mr_arena_encode_water(id<MTLRenderCommandEncoder> enc) {
   int slot = g_arenaWaterSlot;
   g_arenaWaterSlot = -1;
-  if (!g_arenaReady || slot < 0 || !g_pipelineArenaWater || !g_depthStateNoWrite)
+  if (!g_arenaReady || slot < 0 || !g_pipelineArenaWater ||
+      !g_depthStateNoWrite)
     return;
   ArenaFrameBufs &fb = g_arenaFrame[slot];
   if (!fb.valid || !fb.arena || !fb.sprites)
@@ -8826,9 +9041,14 @@ static void mr_arena_encode_water(id<MTLRenderCommandEncoder> enc) {
     for (int li = 12; li < kArenaLists; li++) {
       if (li >= 18 && li < 30)
         continue;
-      id<MTLRenderPipelineState> waterPso = li < 18 && g_pipelineArenaSlim[2] ? g_pipelineArenaSlim[2] : g_pipelineArenaWater;
-      [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride : mr_ext_pso(waterPso)];
-      [enc setVertexBuffer:fb.lists offset:(NSUInteger)li * fb.listCap * 8 atIndex:0];
+      id<MTLRenderPipelineState> waterPso = li < 18 && g_pipelineArenaSlim[2]
+                                                ? g_pipelineArenaSlim[2]
+                                                : g_pipelineArenaWater;
+      [enc setRenderPipelineState:g_terrainPsoOverride ? g_terrainPsoOverride
+                                                       : mr_ext_pso(waterPso)];
+      [enc setVertexBuffer:fb.lists
+                    offset:(NSUInteger)li * fb.listCap * 8
+                   atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                        indexType:MTLIndexTypeUInt16
                      indexBuffer:g_arenaQuadIdx
@@ -8844,16 +9064,23 @@ static void mr_arena_encode_water(id<MTLRenderCommandEncoder> enc) {
 id<MTLDevice> mr_host_device() { return g_device; }
 id<MTLCommandQueue> mr_host_queue() { return g_queue; }
 id<MTLLibrary> mr_host_library() { return g_shaderLibrary; }
-id<MTLRenderPipelineState> mr_host_make_pipeline(MTLRenderPipelineDescriptor *desc, NSError **err) {
+id<MTLRenderPipelineState>
+mr_host_make_pipeline(MTLRenderPipelineDescriptor *desc, NSError **err) {
   return makePipeline(desc, err);
 }
-id<MTLRenderPipelineState> mr_host_ext_pso(id<MTLRenderPipelineState> pso) { return mr_ext_pso(pso); }
+id<MTLRenderPipelineState> mr_host_ext_pso(id<MTLRenderPipelineState> pso) {
+  return mr_ext_pso(pso);
+}
 MTLWinding mr_host_ext_winding() { return mr_ext_winding(); }
-id<MTLDepthStencilState> mr_host_depth_state(bool write) { return write ? g_depthState : g_depthStateNoWrite; }
+id<MTLDepthStencilState> mr_host_depth_state(bool write) {
+  return write ? g_depthState : g_depthStateNoWrite;
+}
 id<MTLBuffer> mr_host_sprites() { return g_arenaSprites; }
 id<MTLTexture> mr_host_atlas() { return g_blockAtlas; }
 id<MTLBuffer> mr_host_quad_index() { return g_arenaQuadIdx; }
-id<MTLTexture> mr_host_hiz(bool valid) { return valid && g_arenaHizTex ? g_arenaHizTex : g_arenaHizFallback; }
+id<MTLTexture> mr_host_hiz(bool valid) {
+  return valid && g_arenaHizTex ? g_arenaHizTex : g_arenaHizFallback;
+}
 void mr_host_fill_cull_frame(void *out, size_t size) {
   ArenaCullFrame f;
   mr_arena_fill_cull_frame(f, 0, 0);
@@ -8876,11 +9103,16 @@ void mr_host_cam(double *out) {
   out[2] = g_camZ;
 }
 bool mr_host_reverse_z() { return g_reverseZ; }
-uint64_t mr_host_frame_in_progress() { return g_backendFrameInProgress.load(std::memory_order_acquire); }
-uint64_t mr_host_frame_completed() { return g_backendCompletedFrame.load(std::memory_order_acquire); }
+uint64_t mr_host_frame_in_progress() {
+  return g_backendFrameInProgress.load(std::memory_order_acquire);
+}
+uint64_t mr_host_frame_completed() {
+  return g_backendCompletedFrame.load(std::memory_order_acquire);
+}
 void mr_host_count_draw() { g_drawCallCount++; }
 
-static void mr_apply_external_state(id<MTLRenderCommandEncoder> enc, int width, int height) {
+static void mr_apply_external_state(id<MTLRenderCommandEncoder> enc, int width,
+                                    int height) {
   g_externalMode = true;
   g_extTargetW = width;
   g_extTargetH = height;
@@ -8894,7 +9126,8 @@ static void mr_apply_external_state(id<MTLRenderCommandEncoder> enc, int width, 
   [enc setViewport:vp];
   [enc setVertexBytes:g_projMatrix length:64 atIndex:1];
   [enc setVertexBytes:g_mvMatrix length:64 atIndex:2];
-  float camPos[4] = {(float)g_camX, (float)g_camY, (float)g_camZ, g_skyBrightness};
+  float camPos[4] = {(float)g_camX, (float)g_camY, (float)g_camZ,
+                     g_skyBrightness};
   [enc setVertexBytes:camPos length:16 atIndex:3];
   float chunkOff[4] = {0, 0, 0, 0};
   [enc setVertexBytes:chunkOff length:16 atIndex:4];
@@ -8917,18 +9150,22 @@ static void mr_release_external_encoder() {
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetArenaHizCull(JNIEnv *, jclass, jboolean enabled) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetArenaHizCull(
+    JNIEnv *, jclass, jboolean enabled) {
   g_arenaHizEnabled = enabled == JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaHizDiag(JNIEnv *env, jclass, jlongArray out) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaHizDiag(
+    JNIEnv *env, jclass, jlongArray out) {
   if (!out)
     return 0;
   jlong values[kHizDiagCount + 2];
   for (int i = 0; i < kHizDiagCount; i++)
-    values[i] = i == kHizDiagUnitCulled ? (jlong)g_hizDiag[i].load(std::memory_order_relaxed)
-                                        : (jlong)g_hizDiag[i].exchange(0, std::memory_order_relaxed);
+    values[i] =
+        i == kHizDiagUnitCulled
+            ? (jlong)g_hizDiag[i].load(std::memory_order_relaxed)
+            : (jlong)g_hizDiag[i].exchange(0, std::memory_order_relaxed);
   values[kHizDiagCount] = (jlong)g_arenaSlotHigh;
   values[kHizDiagCount + 1] = g_arenaHizEnabled ? 1 : 0;
   jsize n = std::min<jsize>(env->GetArrayLength(out), kHizDiagCount + 2);
@@ -8937,7 +9174,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nArenaHizDiag(JNIEn
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetArenaHizCulled(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nGetArenaHizCulled(
+    JNIEnv *, jclass) {
   return (jlong)g_arenaHizCulled.load(std::memory_order_relaxed);
 }
 
@@ -8949,8 +9187,10 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetReverseZ(
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDraw(
-    JNIEnv *env, jclass cls, jlong encoder, jlong indexBuffer, jint width, jint height) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+    JNIEnv *env, jclass cls, jlong encoder, jlong indexBuffer, jint width,
+    jint height) {
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
   if (!enc || !g_pipelineInhouse)
     return 0;
   @autoreleasepool {
@@ -8958,17 +9198,20 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDra
     mr_arena_encode(enc);
     {
       std::lock_guard<std::mutex> hl(g_arenaHizMutex);
-      memcpy(g_arenaHizPending.proj, g_projMatrix, sizeof(g_arenaHizPending.proj));
+      memcpy(g_arenaHizPending.proj, g_projMatrix,
+             sizeof(g_arenaHizPending.proj));
       memcpy(g_arenaHizPending.mv, g_mvMatrix, sizeof(g_arenaHizPending.mv));
       g_arenaHizPending.cam[0] = g_camX;
       g_arenaHizPending.cam[1] = g_camY;
       g_arenaHizPending.cam[2] = g_camZ;
-      g_arenaHizPending.frame = g_backendFrameInProgress.load(std::memory_order_acquire);
+      g_arenaHizPending.frame =
+          g_backendFrameInProgress.load(std::memory_order_acquire);
       g_arenaHizPending.reverse = g_reverseZ;
       g_arenaHizPending.valid = true;
     }
-    jint drawn = Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChunks(
-        env, cls, 1, indexBuffer);
+    jint drawn =
+        Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChunks(
+            env, cls, 1, indexBuffer);
     mr_release_external_encoder();
     return drawn;
   }
@@ -8977,7 +9220,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDra
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nFarExternalDraw(
     JNIEnv *, jclass, jlong encoder, jint width, jint height) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
   if (!enc)
     return;
   @autoreleasepool {
@@ -8990,65 +9234,88 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nFarExternalDraw(
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDraw(
     JNIEnv *env, jclass cls, jlong encoder, jint width, jint height) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
   if (!enc)
     return;
   @autoreleasepool {
     mr_apply_external_state(enc, width, height);
     mr_far_encode_water(enc);
     mr_arena_encode_water(enc);
-    Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterPass(env, cls, 1);
+    Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawDeferredWaterPass(
+        env, cls, 1);
     mr_release_external_encoder();
   }
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDrawEx(
-    JNIEnv *env, jclass cls, jlong encoder, jlong indexBuffer, jint width, jint height, jlong psoOverride) {
-  g_terrainPsoOverride = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
-  jint n = Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDraw(
-      env, cls, encoder, indexBuffer, width, height);
+    JNIEnv *env, jclass cls, jlong encoder, jlong indexBuffer, jint width,
+    jint height, jlong psoOverride) {
+  g_terrainPsoOverride =
+      psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  jint n =
+      Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainExternalDraw(
+          env, cls, encoder, indexBuffer, width, height);
   g_terrainPsoOverride = nil;
   return n;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDrawEx(
-    JNIEnv *env, jclass cls, jlong encoder, jint width, jint height, jlong psoOverride) {
-  g_terrainPsoOverride = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
-  Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDraw(env, cls, encoder, width, height);
+    JNIEnv *env, jclass cls, jlong encoder, jint width, jint height,
+    jlong psoOverride) {
+  g_terrainPsoOverride =
+      psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nWaterExternalDraw(
+      env, cls, encoder, width, height);
   g_terrainPsoOverride = nil;
 }
 
-static id<MTLBuffer> g_shadowLists = nil, g_shadowArgs = nil, g_shadowStats = nil, g_shadowMeshArgs = nil;
+static id<MTLBuffer> g_shadowLists = nil, g_shadowArgs = nil,
+                     g_shadowStats = nil, g_shadowMeshArgs = nil;
 static uint32_t g_shadowListBytes = 0;
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
-    JNIEnv *env, jclass, jlong encoder, jfloatArray lightView, jfloatArray lightProj, jlong psoOverride) {
-  id<MTLRenderCommandEncoder> enc = (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
-  if (!enc || !lightView || !lightProj || env->GetArrayLength(lightView) < 16 || env->GetArrayLength(lightProj) < 16)
+    JNIEnv *env, jclass, jlong encoder, jfloatArray lightView,
+    jfloatArray lightProj, jlong psoOverride) {
+  id<MTLRenderCommandEncoder> enc =
+      (id<MTLRenderCommandEncoder>)(uintptr_t)encoder;
+  if (!enc || !lightView || !lightProj || env->GetArrayLength(lightView) < 16 ||
+      env->GetArrayLength(lightProj) < 16)
     return 0;
   float lv[16], lp[16];
   env->GetFloatArrayRegion(lightView, 0, 16, lv);
   env->GetFloatArrayRegion(lightProj, 0, 16, lp);
-  id<MTLRenderPipelineState> pso = psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
-  if (!pso || !g_arenaReady || !g_arenaGpuCull || !g_arenaCullMain || !g_arenaCullReset || !g_arenaCullFinish)
+  id<MTLRenderPipelineState> pso =
+      psoOverride ? (id<MTLRenderPipelineState>)(uintptr_t)psoOverride : nil;
+  if (!pso || !g_arenaReady || !g_arenaGpuCull || !g_arenaCullMain ||
+      !g_arenaCullReset || !g_arenaCullFinish)
     return 0;
   @autoreleasepool {
     std::lock_guard<std::mutex> lock(g_arenaMutex);
-    if (g_arenaSlotHigh == 0 || !g_arenaBuf || !g_arenaSecBuf || !g_arenaUnitBuf || !g_arenaSprites)
+    if (g_arenaSlotHigh == 0 || !g_arenaBuf || !g_arenaSecBuf ||
+        !g_arenaUnitBuf || !g_arenaSprites)
       return 0;
     uint32_t cap = g_arenaListCap;
     NSUInteger listBytes = (NSUInteger)kArenaLists * cap * 8;
     if (!g_shadowLists || g_shadowLists.length < listBytes) {
       [g_shadowLists release];
-      g_shadowLists = [g_device mr_newBufferWithLength:listBytes options:MTLResourceStorageModePrivate];
+      g_shadowLists =
+          [g_device mr_newBufferWithLength:listBytes
+                                   options:MTLResourceStorageModePrivate];
     }
     if (!g_shadowArgs) {
-      g_shadowArgs = [g_device mr_newBufferWithLength:1024 options:MTLResourceStorageModeShared];
-      g_shadowStats = [g_device mr_newBufferWithLength:256 options:MTLResourceStorageModeShared];
-      g_shadowMeshArgs = [g_device mr_newBufferWithLength:kArenaLists * 12 options:MTLResourceStorageModePrivate];
+      g_shadowArgs =
+          [g_device mr_newBufferWithLength:1024
+                                   options:MTLResourceStorageModeShared];
+      g_shadowStats =
+          [g_device mr_newBufferWithLength:256
+                                   options:MTLResourceStorageModeShared];
+      g_shadowMeshArgs =
+          [g_device mr_newBufferWithLength:kArenaLists * 12
+                                   options:MTLResourceStorageModePrivate];
     }
     if (!g_shadowLists || !g_shadowArgs || !g_shadowStats || !g_shadowMeshArgs)
       return 0;
@@ -9064,11 +9331,11 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
       }
     float planes[24];
     extractFrustumPlanes(vp, planes);
-    memcpy(frame.planes, planes, sizeof(float)* 16);
+    memcpy(frame.planes, planes, sizeof(float) * 16);
     frame.viewDist = 1.0e9f;
     frame.pad = 0;
     memset(frame.prevViewProj, 0, sizeof(frame.prevViewProj));
-    frame.hizSize[0] = frame.hizSize[1]= 0;
+    frame.hizSize[0] = frame.hizSize[1] = 0;
     frame.hizMips = 0;
     frame.hizFlags = 0;
     id<MTLCommandBuffer> cb = [g_queue commandBuffer];
@@ -9077,7 +9344,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
     [ce setComputePipelineState:g_arenaCullReset];
     [ce setBuffer:g_shadowArgs offset:0 atIndex:0];
     [ce setBuffer:g_shadowStats offset:0 atIndex:1];
-    [ce dispatchThreads:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
+    [ce dispatchThreads:MTLSizeMake(1, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(1, 1, 1)];
     [ce setComputePipelineState:g_arenaCullMain];
     [ce setBytes:&frame length:sizeof(frame) atIndex:0];
     [ce setBuffer:g_arenaSecBuf offset:0 atIndex:1];
@@ -9086,12 +9354,14 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
     [ce setBuffer:g_shadowLists offset:0 atIndex:4];
     [ce setBuffer:g_shadowStats offset:0 atIndex:5];
     [ce setTexture:g_arenaHizFallback atIndex:0];
-    [ce dispatchThreadgroups:MTLSizeMake(frame.sectionCount, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+    [ce dispatchThreadgroups:MTLSizeMake(frame.sectionCount, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
     [ce setComputePipelineState:g_arenaCullFinish];
     [ce setBuffer:g_shadowArgs offset:0 atIndex:0];
     [ce setBuffer:g_shadowMeshArgs offset:0 atIndex:2];
     [ce setBytes:&frame length:sizeof(frame) atIndex:1];
-    [ce dispatchThreads:MTLSizeMake(kArenaLists, 1, 1) threadsPerThreadgroup:MTLSizeMake(kArenaLists, 1, 1)];
+    [ce dispatchThreads:MTLSizeMake(kArenaLists, 1, 1)
+        threadsPerThreadgroup:MTLSizeMake(kArenaLists, 1, 1)];
     [ce endEncoding];
     [cb commit];
     float camPos[4] = {0.0f, 0.0f, 0.0f, g_skyBrightness};
@@ -9127,7 +9397,9 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
     int draws = 0;
     for (int oi = 0; oi < 24; oi++) {
       int li = kDrawGroups[oi / 6] * 6 + oi % 6;
-      [enc setVertexBuffer:g_shadowLists offset:(NSUInteger)li * cap * 8 atIndex:0];
+      [enc setVertexBuffer:g_shadowLists
+                    offset:(NSUInteger)li * cap * 8
+                   atIndex:0];
       [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                        indexType:MTLIndexTypeUInt16
                      indexBuffer:g_arenaQuadIdx
@@ -9142,7 +9414,8 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nTerrainShadowDraw(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nExternalFrameEnd(JNIEnv *, jclass) {
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nExternalFrameEnd(
+    JNIEnv *, jclass) {
   g_externalMode = true;
   g_frameCount++;
   g_currentBufferIndex = (g_currentBufferIndex + 1) % kTripleBufferCount;
@@ -9159,17 +9432,26 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nExternalFrameEnd(J
 
 /* READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
 READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!*/
+READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW! READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW
+AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW
+AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW! FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW! FOLLOW
+AGENTS.MD!!*/
