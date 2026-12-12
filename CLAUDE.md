@@ -39,6 +39,6 @@ Human contributors are welcome, please see CONTRIBUTING.MD. If an AI tool sent y
 
 ## Licence
 
-All rights reserved. See LICENSE. 
+See LICENSE. 
 
 *Pebbles_Boon, 2026*
