@@ -31,4 +31,4 @@ This license grants no rights under trademark law. This covers the names "MetalR
 
 ## Other terms
 
-If any of these terms is found to be  unenforceable, the rest of them and the GNU General Public License still apply.
+If any of these terms is found to be unenforceable, the rest of them and the GNU General Public License still apply.
