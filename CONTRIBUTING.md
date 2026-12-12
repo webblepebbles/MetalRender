@@ -2,7 +2,9 @@
 
 Thank you for your support in improving MetalRender!
 
-Your changes should be understandable, safe, and verified on a Mac before you submit a PR (Pull Request). Please review this document before submitting any PR. By opening a Pull Request to MetalRender, you grant Pebbles_boon the right to licence your contributions under the [Pebbles-boon Licence](https://github.com/webblepebbles/MetalRender/blob/main/LICENSE.md). If you do not intend for your software to be licenced under the licence, do not open a Pull Request on this repository. 
+Your changes should be understandable, safe, and verified on a Mac before you submit a PR (Pull Request). Please review this document before submitting any PR. 
+
+By opening a Pull Request to MetalRender, you agree that your contribution(s) will be licensed under the [GNU General Public License, version 3](LICENSE.md) with the project's [additional terms](ADDITIONAL-TERMS.md), and that you have the right to license it that way. If you do not intend for your contribution to be licensed under those terms, do not open a Pull Request on this repository. 
 
 ## Before you start
 
