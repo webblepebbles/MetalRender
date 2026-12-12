@@ -18,6 +18,10 @@ repositories {
     }
     mavenCentral()
     maven {
+        name = "Bawnorton"
+        url = "https://maven.bawnorton.com/releases"
+    }
+    maven {
         name = "Modrinth"
         url = "https://api.modrinth.com/maven"
     }
@@ -36,6 +40,8 @@ dependencies {
     implementation "org.lwjgl:lwjgl:3.3.3:natives-macos"
     implementation "org.lwjgl:lwjgl-glfw:3.3.3:natives-macos"
     implementation 'org.joml:joml:1.10.5'
+    implementation "com.github.bawnorton.mixinsquared:mixinsquared-fabric:0.3.9"
+    include "com.github.bawnorton.mixinsquared:mixinsquared-fabric:0.3.9"
 }
 
 loom {
@@ -97,4 +103,5 @@ tasks.named('processResources') {
             into 'native'
         }
         from('LICENSE.md')
+        from('ADDITIONAL-TERMS.md')
     }
