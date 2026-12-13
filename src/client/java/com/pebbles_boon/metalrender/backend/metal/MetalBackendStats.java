@@ -1,5 +1,7 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
+import java.util.function.Supplier;
+
 public final class MetalBackendStats {
     private MetalBackendStats() {
     }
@@ -12,27 +14,26 @@ public final class MetalBackendStats {
     }
 
     public static String passReport() {
-        try {
-            return MetalNative.nPassReport();
-        } catch (UnsatisfiedLinkError e) {
-            return null;
-        }
+        return nativeOrNull(MetalNative::nPassReport);
     }
 
     public static String presentationReport() {
-        try {
-            return MetalNative.nPresentationReport();
-        } catch (UnsatisfiedLinkError e) {
-            return null;
-        }
+        return nativeOrNull(MetalNative::nPresentationReport);
     }
-
-//READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
 
     public static void setPresentationDiagnostics(boolean enabled) {
         try {
             MetalNative.nSetPresentationDiagnostics(enabled);
         } catch (UnsatisfiedLinkError e) {
+            // older native library without presentation diagnostics
+        }
+    }
+
+    private static String nativeOrNull(Supplier<String> call) {
+        try {
+            return call.get();
+        } catch (UnsatisfiedLinkError e) {
+            return null;
         }
     }
 }

@@ -22,12 +22,15 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import org.joml.Vector4fc;
 import org.lwjgl.system.MemoryUtil;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import net.minecraft.client.Minecraft;
+import java.util.Arrays;
 
 public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     private final MetalDeviceBackend device;
     private final long ctx;
-    private final MetalStagingRing staging;
-    private final MetalTransientMemory transientMemory;
+    private final MetalBuffer.StagingRing staging;
+    private final MetalBuffer.TransientPool transientMemory;
     private final long[] submitSerials = new long[2];
     private int submitCount;
     private long openSerial = 1;
@@ -56,8 +59,8 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     MetalCommandEncoderBackend(MetalDeviceBackend device, long ctx) {
         this.device = device;
         this.ctx = ctx;
-        this.staging = new MetalStagingRing(device.deviceHandle());
-        this.transientMemory = new MetalTransientMemory(device, this, device.deviceHandle());
+        this.staging = new MetalBuffer.StagingRing(device.deviceHandle());
+        this.transientMemory = new MetalBuffer.TransientPool(device, this, device.deviceHandle());
     }
 
     long ctx() {
@@ -99,11 +102,11 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         completedSerial = Math.max(completedSerial, MetalNative.nCtxCompleted(ctx));
     }
 
-    MetalStagingRing.Allocation stage(long size, long alignment) {
+    MetalBuffer.StagingRing.Allocation stage(long size, long alignment) {
         return staging.allocate(size, alignment, openSerial, completed());
     }
 
-    MetalStagingRing.Allocation stage(MetalStagingRing ring, long size, long alignment) {
+    MetalBuffer.StagingRing.Allocation stage(MetalBuffer.StagingRing ring, long size, long alignment) {
         return ring.allocate(size, alignment, openSerial, completed());
     }
 
@@ -119,10 +122,10 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     }
 
     void invalidateBindings() {
-        java.util.Arrays.fill(boundBuffer, 0L);
-        java.util.Arrays.fill(boundOffset, 0L);
-        java.util.Arrays.fill(boundTexture, 0L);
-        java.util.Arrays.fill(boundSampler, 0L);
+        Arrays.fill(boundBuffer, 0L);
+        Arrays.fill(boundOffset, 0L);
+        Arrays.fill(boundTexture, 0L);
+        Arrays.fill(boundSampler, 0L);
         boundVertex = 0;
         boundVertexOffset = 0;
         boundPipeline = 0;
@@ -339,7 +342,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
 
     @Override
     public RenderPassBackend createRenderPass(RenderPassDescriptor descriptor) {
-        MetalTextureView color = null;
+        MetalTexture.View color = null;
         Optional<Vector4fc> clearColor = Optional.empty();
         RenderPassLayout.Subpass subpass = descriptor.layout().subpass(0);
         List<RenderPassDescriptor.Attachment> attachments = descriptor.attachments();
@@ -350,19 +353,19 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
             }
             RenderPassDescriptor.Attachment attachment = attachments.get(index);
             if (attachment != null && attachment.textureView() != null) {
-                color = (MetalTextureView) attachment.textureView();
+                color = (MetalTexture.View) attachment.textureView();
                 clearColor = attachment.clearValue() != null && attachment.clearValue().color() != null
                         ? Optional.of(attachment.clearValue().color()) : Optional.empty();
                 break;
             }
         }
-        MetalTextureView depth = null;
+        MetalTexture.View depth = null;
         OptionalDouble clearDepth = OptionalDouble.empty();
         int depthIndex = subpass.depthStencilAttachment();
         if (depthIndex >= 0 && depthIndex < attachments.size()) {
             RenderPassDescriptor.Attachment attachment = attachments.get(depthIndex);
             if (attachment != null && attachment.textureView() != null) {
-                depth = (MetalTextureView) attachment.textureView();
+                depth = (MetalTexture.View) attachment.textureView();
                 clearDepth = attachment.clearValue() != null
                         ? OptionalDouble.of(attachment.clearValue().depth()) : OptionalDouble.empty();
             }
@@ -515,7 +518,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
             buffer.view(slice.offset(), length).put(data.duplicate());
             return;
         }
-        MetalStagingRing.Allocation alloc = stage(length, 16);
+        MetalBuffer.StagingRing.Allocation alloc = stage(length, 16);
         MemoryUtil.memByteBuffer(alloc.address(), length).put(data.duplicate());
         endRenderForBlit();
         MetalNative.nCtxCopyBuffer(ctx, alloc.buffer(), alloc.offset(), buffer.handle(), slice.offset(),
@@ -550,7 +553,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         int rowBytes = width * texture.getFormat().blockSize();
         long size = (long) rowBytes * height;
         flushPendingClears(target);
-        MetalStagingRing.Allocation alloc = stage(size, 16);
+        MetalBuffer.StagingRing.Allocation alloc = stage(size, 16);
         MemoryUtil.memByteBuffer(alloc.address(), (int) size).put(data.duplicate().limit(
                 data.position() + (int) size));
         endRenderForBlit();
@@ -607,12 +610,12 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
                 ((MetalTexture) target).handle(), 0, mipLevel, dstX, dstY, width, height);
     }
 
-    void blitToSurface(MetalSurface surface, MetalTextureView view) {
+    void blitToSurface(MetalSurface surface, MetalTexture.View view) {
         flushPendingClears(view.texture());
         endEncoder();
         long mainDepth = 0;
         try {
-            com.mojang.blaze3d.pipeline.RenderTarget target = net.minecraft.client.Minecraft.getInstance().gameRenderer.mainRenderTarget();
+            RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             if (target != null && target.getDepthTexture() instanceof MetalTexture depth) {
                 mainDepth = depth.handle();
             }
@@ -624,6 +627,25 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
 
     @Override
     public GpuFence createFence() {
-        return new MetalFence(this, openSerial);
+        return new Fence(this, openSerial);
+    }
+
+    private static final class Fence implements GpuFence {
+        private final MetalCommandEncoderBackend encoder;
+        private final long serial;
+
+        Fence(MetalCommandEncoderBackend encoder, long serial) {
+            this.encoder = encoder;
+            this.serial = serial;
+        }
+
+        @Override
+        public boolean awaitCompletion(long timeoutNanos) {
+            return encoder.awaitSerial(serial, timeoutNanos);
+        }
+
+        @Override
+        public void close() {
+        }
     }
 }

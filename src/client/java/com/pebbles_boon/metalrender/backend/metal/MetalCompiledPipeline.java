@@ -22,6 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.renderer.ShaderDefines;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.Comparator;
 
 public final class MetalCompiledPipeline implements BackendRenderPipeline {
     private static final int FC_HAS_BLEND = 0;
@@ -76,7 +82,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
     private final SpirvTranslation translation;
 
     MetalCompiledPipeline(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
-            RenderPipeline info, SpirvTranslation.Snapshot snapshot) {
+            RenderPipeline info, SpirvTranslation.ShaderBytes snapshot) {
         this.device = device;
         this.info = info;
         this.name = create.name();
@@ -102,7 +108,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
             }
             MetalLogger.info("uniforms %s [%s]", create.name(), ub.toString().trim());
             MetalLogger.info("layout %s family=%s elements=[%s] bindings=[%s] result=%s", create.name(), family,
-                    sb.toString().trim(), ab.toString().trim(), java.util.Arrays.toString(vertexLayout));
+                    sb.toString().trim(), ab.toString().trim(), Arrays.toString(vertexLayout));
         }
         List<String> uniformList = new ArrayList<>();
         List<String> samplerList = new ArrayList<>();
@@ -205,11 +211,11 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
     }
 
     boolean drawsNothing() {
-        return (drawable && !family.implemented()) || name.contains("oit_");
+        return (drawable && !family.isImplemented()) || name.contains("oit_");
     }
 
     int bufferSlot(String name) {
-        return translation != null ? translation.bufferSlot(name) : MetalBindings.bufferSlot(name);
+        return translation != null ? translation.bufferSlot(name) : MetalRenderPassBackend.Bindings.bufferSlot(name);
     }
 
     int textureSlot(String name, int position) {
@@ -217,7 +223,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
             int slot = translation.textureSlot(name);
             return slot >= 0 ? slot : position;
         }
-        return MetalBindings.textureSlot(name, position);
+        return MetalRenderPassBackend.Bindings.textureSlot(name, position);
     }
 
     int primitive() {
@@ -281,7 +287,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         }
         String vertexFunction;
         String fragmentFunction;
-        if (drawable && family.implemented()) {
+        if (drawable && family.isImplemented()) {
             vertexFunction = family.vertexFunction();
             fragmentFunction = family.fragmentFunction();
         } else {
@@ -316,7 +322,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         }
         List<VertexFormatElement> elements = new ArrayList<>(format.getElements());
         List<CompiledRenderPipeline.CreateInfo.AttribBinding> bindings = new ArrayList<>(create.attribBindings());
-        bindings.sort(java.util.Comparator.comparingInt(CompiledRenderPipeline.CreateInfo.AttribBinding::offset));
+        bindings.sort(Comparator.comparingInt(CompiledRenderPipeline.CreateInfo.AttribBinding::offset));
         List<Integer> layout = new ArrayList<>();
         layout.add(create.vertexBuffers().get(0).stride());
         int cursor = 0;
@@ -609,5 +615,331 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
             case CONSTANT_ALPHA -> 13;
             case ONE_MINUS_CONSTANT_ALPHA -> 14;
         };
+    }
+
+    static final class SpirvTranslation {
+        private static final int[] FREE_BUFFER_SLOTS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31};
+        private static final int MAX_TEXTURE_SLOT = 14;
+        private static final int EXTENDED_MAX_TEXTURE_SLOT = 30;
+        private static final int EXTENDED_MAX_BUFFER_SLOT = 30;
+
+        enum BindingKind {
+            BUFFER, TEXTURE, SAMPLER
+        }
+
+        public record BindingRequest(String name, int set, int binding, BindingKind kind) {
+        }
+
+        public record BindingResult(String name, int set, int binding, BindingKind kind, int slot) {
+        }
+
+        record ShaderBytes(ByteBuffer vertex, ByteBuffer fragment) {
+        }
+
+        public record SpirvResult(String msl, int[] bindingTable, List<BindingResult> reflection) {
+        }
+
+        public static SpirvResult translateSpirv(int[] spirvWords, int stage, boolean fixupClip,
+                boolean flipY, BindingRequest... resources) {
+            int[] nextSlot = new int[BindingKind.values().length];
+            List<Integer> table = new ArrayList<>();
+            List<BindingResult> reflection = new ArrayList<>();
+            for (BindingRequest info : resources) {
+                BindingKind kind = info.kind();
+                int limit = kind == BindingKind.BUFFER ? EXTENDED_MAX_BUFFER_SLOT : EXTENDED_MAX_TEXTURE_SLOT;
+                int slot = nextSlot[kind.ordinal()]++;
+                if (slot > limit) {
+                    throw new IllegalArgumentException("too many resources of kind " + kind);
+                }
+                table.add(info.set());
+                table.add(info.binding());
+                table.add(kind.ordinal());
+                table.add(slot);
+                reflection.add(new BindingResult(info.name(), info.set(), info.binding(), kind, slot));
+            }
+            int[] bindingTable = toArray(table);
+            ByteBuffer spv = ByteBuffer.allocateDirect(spirvWords.length * 4).order(ByteOrder.nativeOrder());
+            spv.asIntBuffer().put(spirvWords);
+            String msl = MetalNative.nSpirvToMsl(spv, spirvWords.length * 4, stage, fixupClip, flipY, true,
+                    bindingTable);
+            if (msl == null) {
+                throw new IllegalStateException("spirv translation failed: " + MetalNative.nLastError());
+            }
+            return new SpirvResult(msl, bindingTable, reflection);
+        }
+
+        private final long vertexLibrary;
+        private final long fragmentLibrary;
+        private final int[] vertexLayout;
+        private final Map<String, Integer> bufferSlots;
+        private final Map<String, Integer> textureSlots;
+
+        private SpirvTranslation(long vertexLibrary, long fragmentLibrary, int[] vertexLayout,
+                Map<String, Integer> bufferSlots, Map<String, Integer> textureSlots) {
+            this.vertexLibrary = vertexLibrary;
+            this.fragmentLibrary = fragmentLibrary;
+            this.vertexLayout = vertexLayout;
+            this.bufferSlots = bufferSlots;
+            this.textureSlots = textureSlots;
+        }
+
+        static ShaderBytes snapshot(CompiledRenderPipeline.CreateInfo create) {
+            ByteBuffer vertex = null;
+            ByteBuffer fragment = null;
+            for (SpvModule module : create.shaders()) {
+                if (module == null) {
+                    continue;
+                }
+                if (module.type() == ShaderType.VERTEX) {
+                    vertex = direct(module.spv());
+                } else if (module.type() == ShaderType.FRAGMENT) {
+                    fragment = direct(module.spv());
+                }
+            }
+            return new ShaderBytes(vertex, fragment);
+        }
+
+        static SpirvTranslation create(MetalDeviceBackend device, CompiledRenderPipeline.CreateInfo create,
+                ShaderBytes snapshot) {
+            try {
+                return translate(device, create, snapshot);
+            } catch (Exception | LinkageError e) {
+                MetalLogger.warn("spirv translation of %s failed: %s", create.name(), e);
+                return null;
+            }
+        }
+
+        private static SpirvTranslation translate(MetalDeviceBackend device,
+                CompiledRenderPipeline.CreateInfo create, ShaderBytes snapshot) throws Exception {
+            SpvModule vertex = null;
+            SpvModule fragment = null;
+            for (SpvModule module : create.shaders()) {
+                if (module == null) {
+                    continue;
+                }
+                if (module.type() == ShaderType.VERTEX) {
+                    vertex = module;
+                } else if (module.type() == ShaderType.FRAGMENT) {
+                    fragment = module;
+                }
+            }
+            if (vertex == null || fragment == null) {
+                MetalLogger.warn("pipeline %s has no vertex and fragment spirv", create.name());
+                return null;
+            }
+            ByteBuffer vertexSpv = snapshot.vertex();
+            ByteBuffer fragmentSpv = snapshot.fragment();
+            if (vertexSpv == null || fragmentSpv == null || !validSpirv(vertexSpv) || !validSpirv(fragmentSpv)) {
+                MetalLogger.warn("pipeline %s has no valid spirv snapshot", create.name());
+                return null;
+            }
+            Map<String, SpvModule.Reflection.Descriptor> vertexDescriptors = descriptors(vertex);
+            Map<String, SpvModule.Reflection.Descriptor> fragmentDescriptors = descriptors(fragment);
+
+            Map<String, Integer> bufferSlots = new HashMap<>();
+            Map<String, Integer> textureSlots = new HashMap<>();
+            if (!assignSlots(create, bufferSlots, textureSlots, false)) {
+                return null;
+            }
+            List<Integer> vertexTable = new ArrayList<>();
+            List<Integer> fragmentTable = new ArrayList<>();
+            for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+                String name = uniform.name();
+                boolean texture = uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER;
+                int slot = texture ? textureSlots.get(name) : bufferSlots.get(name);
+                BindingKind kind = texture ? BindingKind.TEXTURE : BindingKind.BUFFER;
+                addBinding(vertexTable, vertexDescriptors.get(name), kind, slot);
+                addBinding(fragmentTable, fragmentDescriptors.get(name), kind, slot);
+            }
+
+            long vertexLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), vertexSpv,
+                    vertexSpv.remaining(), true, toArray(vertexTable));
+            if (vertexLibrary == 0) {
+                MetalLogger.warn("pipeline %s vertex translation failed: %s", create.name(),
+                        MetalNative.nLastError());
+                return null;
+            }
+            long fragmentLibrary = MetalNative.nSpirvLibraryCreate(device.deviceHandle(), fragmentSpv,
+                    fragmentSpv.remaining(), false, toArray(fragmentTable));
+            if (fragmentLibrary == 0) {
+                MetalLogger.warn("pipeline %s fragment translation failed: %s", create.name(),
+                        MetalNative.nLastError());
+                MetalNative.nRelease(vertexLibrary);
+                return null;
+            }
+            MetalLogger.info("translated pipeline %s from spirv", create.name());
+            return new SpirvTranslation(vertexLibrary, fragmentLibrary, vertexLayout(create), bufferSlots,
+                    textureSlots);
+        }
+
+        private static boolean assignSlots(CompiledRenderPipeline.CreateInfo create,
+                Map<String, Integer> bufferSlots, Map<String, Integer> textureSlots, boolean extendedBindings) {
+            int nextFree = 0;
+            int maxTextureSlot = extendedBindings ? EXTENDED_MAX_TEXTURE_SLOT : MAX_TEXTURE_SLOT;
+            boolean[] usedTextures = new boolean[maxTextureSlot + 1];
+            for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+                String name = uniform.name();
+                if (uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER) {
+                    int known = MetalRenderPassBackend.Bindings.textureSlot(name, -1);
+                    if (known >= 0 && known <= maxTextureSlot) {
+                        textureSlots.put(name, known);
+                        usedTextures[known] = true;
+                    }
+                } else if (uniform.type() == UniformType.UNIFORM_BUFFER) {
+                    int known = extendedBindings ? -1 : MetalRenderPassBackend.Bindings.bufferSlot(name);
+                    if (known >= 0) {
+                        bufferSlots.put(name, known);
+                    }
+                } else {
+                    int texel = MetalRenderPassBackend.Bindings.texelBufferSlot(name);
+                    if (texel < 0) {
+                        MetalLogger.warn("pass %s uses unsupported texel buffer %s", create.name(), name);
+                        return false;
+                    }
+                    bufferSlots.put(name, texel);
+                }
+            }
+            for (CompiledRenderPipeline.CreateInfo.Uniform uniform : create.uniforms()) {
+                String name = uniform.name();
+                boolean image = uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER;
+                if (image && !textureSlots.containsKey(name)) {
+                    int slot = 0;
+                    while (slot <= maxTextureSlot && usedTextures[slot]) {
+                        slot++;
+                    }
+                    if (slot > maxTextureSlot) {
+                        MetalLogger.warn("pass %s has too many textures", create.name());
+                        return false;
+                    }
+                    usedTextures[slot] = true;
+                    textureSlots.put(name, slot);
+                } else if (uniform.type() == UniformType.UNIFORM_BUFFER && !bufferSlots.containsKey(name)) {
+                    if (extendedBindings) {
+                        if (nextFree > EXTENDED_MAX_BUFFER_SLOT) {
+                            MetalLogger.warn("pass %s has too many buffers", create.name());
+                            return false;
+                        }
+                        bufferSlots.put(name, nextFree++);
+                        continue;
+                    }
+                    if (nextFree >= FREE_BUFFER_SLOTS.length) {
+                        MetalLogger.warn("pass %s has too many uniform blocks", create.name());
+                        return false;
+                    }
+                    bufferSlots.put(name, FREE_BUFFER_SLOTS[nextFree++]);
+                }
+            }
+            return true;
+        }
+
+        private static Map<String, SpvModule.Reflection.Descriptor> descriptors(SpvModule module)
+                throws Exception {
+            Map<String, SpvModule.Reflection.Descriptor> out = new HashMap<>();
+            SpvModule.Reflection reflection = module.reflect();
+            if (reflection == null) {
+                return out;
+            }
+            for (SpvModule.Reflection.Descriptor descriptor : reflection.descriptors()) {
+                out.put(descriptor.name(), descriptor);
+            }
+            return out;
+        }
+
+        private static void addBinding(List<Integer> table, SpvModule.Reflection.Descriptor descriptor,
+                BindingKind kind, int slot) {
+            if (descriptor == null) {
+                return;
+            }
+            table.add(descriptor.descriptorSetIndex());
+            table.add(descriptor.binding());
+            table.add(kind.ordinal());
+            table.add(slot);
+        }
+
+        private static int[] vertexLayout(CompiledRenderPipeline.CreateInfo create) {
+            if (create.vertexBuffers().isEmpty() || create.attribBindings().isEmpty()) {
+                return null;
+            }
+            List<Integer> layout = new ArrayList<>();
+            layout.add(create.vertexBuffers().get(0).stride());
+            for (CompiledRenderPipeline.CreateInfo.AttribBinding binding : create.attribBindings()) {
+                if (binding.bufferSlot() != 0) {
+                    continue;
+                }
+                int metalFormat = MetalCompiledPipeline.vertexFormat(binding.format());
+                if (metalFormat == 0) {
+                    continue;
+                }
+                layout.add(binding.location());
+                layout.add(metalFormat);
+                layout.add(binding.offset());
+            }
+            return layout.size() == 1 ? null : toArray(layout);
+        }
+
+        private static boolean validSpirv(ByteBuffer spv) {
+            return spv.remaining() >= 20 && spv.getInt(spv.position()) == 0x07230203;
+        }
+
+        private static ByteBuffer direct(ByteBuffer spv) {
+            ByteBuffer source = spv.duplicate().order(ByteOrder.nativeOrder());
+            if (!source.hasRemaining()) {
+                source.clear();
+            }
+            int words = source.remaining() / 4;
+            int base = source.position();
+            int valid = 0;
+            if (words >= 5) {
+                valid = 5;
+                while (valid < words) {
+                    int count = source.getInt(base + valid * 4) >>> 16;
+                    if (count == 0 || valid + count > words) {
+                        break;
+                    }
+                    valid += count;
+                }
+            }
+            int bytes = valid > 0 ? valid * 4 : source.remaining();
+            source.limit(base + bytes);
+            ByteBuffer copy = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
+            copy.put(source);
+            copy.flip();
+            return copy;
+        }
+
+        private static int[] toArray(List<Integer> values) {
+            int[] out = new int[values.size()];
+            for (int i = 0; i < out.length; i++) {
+                out[i] = values.get(i);
+            }
+            return out;
+        }
+
+        long vertexLibrary() {
+            return vertexLibrary;
+        }
+
+        long fragmentLibrary() {
+            return fragmentLibrary;
+        }
+
+        int[] vertexLayout() {
+            return vertexLayout;
+        }
+
+        int bufferSlot(String name) {
+            Integer slot = bufferSlots.get(name);
+            return slot != null ? slot : -1;
+        }
+
+        int textureSlot(String name) {
+            Integer slot = textureSlots.get(name);
+            return slot != null ? slot : -1;
+        }
+
+        void release() {
+            MetalNative.nRelease(vertexLibrary);
+            MetalNative.nRelease(fragmentLibrary);
+        }
     }
 }

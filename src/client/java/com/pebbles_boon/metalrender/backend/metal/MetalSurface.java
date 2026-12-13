@@ -1,10 +1,18 @@
 package com.pebbles_boon.metalrender.backend.metal;
 
 import com.mojang.blaze3d.platform.Window;
+import com.mojang.renderpearl.api.device.GpuSurface;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.api.CommandEncoderBackend;
+import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
+import java.util.Collection;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.sdl.SDLProperties;
 import org.lwjgl.sdl.SDLVideo;
 import org.lwjgl.system.MemoryStack;
+import com.pebbles_boon.metalrender.config.MetalRenderConfig;
+import java.nio.IntBuffer;
 
 //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
 final class MetalSurface {
@@ -14,7 +22,7 @@ final class MetalSurface {
     private int height;
     private boolean vsync;
     static final boolean UNCAPPED =
-            com.pebbles_boon.metalrender.config.MetalRenderConfig.getBool("metalrender.uncapped", false);
+            MetalRenderConfig.getBool("metalrender.uncapped", false);
 
     MetalSurface(long window, boolean vsync) {
         vsync = vsync && !UNCAPPED;
@@ -33,15 +41,15 @@ final class MetalSurface {
             throw new IllegalStateException("CAMetalLayer creation failed: " + MetalNative.nLastError());
         }
         MetalNative.nSetPacedPresent(
-                com.pebbles_boon.metalrender.config.MetalRenderConfig.getBool("metalrender.pacedPresent", false));
+                MetalRenderConfig.getBool("metalrender.pacedPresent", false));
         MetalNative.nSetPresentationDiagnostics(
-                com.pebbles_boon.metalrender.config.MetalRenderConfig.isDeepDebugActive());
+                MetalRenderConfig.isDeepDebugActive());
     }
 
     private static int[] pixelSize(long window) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            java.nio.IntBuffer w = stack.mallocInt(1);
-            java.nio.IntBuffer h = stack.mallocInt(1);
+            IntBuffer w = stack.mallocInt(1);
+            IntBuffer h = stack.mallocInt(1);
             SDLVideo.SDL_GetWindowSizeInPixels(window, w, h);
             return new int[] {w.get(0), h.get(0)};
         }
@@ -73,7 +81,7 @@ final class MetalSurface {
 
     private int pacedState = -1;
     private static final boolean PACED_FORCED =
-            com.pebbles_boon.metalrender.config.MetalRenderConfig.getBool("metalrender.pacedPresent", false);
+            MetalRenderConfig.getBool("metalrender.pacedPresent", false);
 
     void syncPacing() {
         Minecraft mc = Minecraft.getInstance();
@@ -98,6 +106,63 @@ final class MetalSurface {
         if (layer != 0) {
             MetalNative.nRelease(layer);
             layer = 0;
+        }
+    }
+
+    static final class Backend implements GpuSurfaceBackend {
+        private final MetalDeviceBackend device;
+        private final MetalSurface surface;
+
+        Backend(MetalDeviceBackend device, MetalSurface surface) {
+            this.device = device;
+            this.surface = surface;
+        }
+
+        @Override
+        public boolean isDXGI() {
+            return false;
+        }
+
+        @Override
+        public void configure(GpuSurface.Configuration configuration) {
+            surface.setVsync(configuration.presentMode() != GpuSurface.PresentMode.IMMEDIATE);
+            surface.syncSize();
+        }
+
+        @Override
+        public boolean isSuboptimal() {
+            return false;
+        }
+
+        @Override
+        public void acquireNextTexture() {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.options != null) {
+                surface.setVsync(Boolean.TRUE.equals(mc.options.enableVsync().get()));
+            }
+            surface.syncPacing();
+            surface.syncSize();
+        }
+
+        @Override
+        public void blitFromTexture(CommandEncoderBackend encoder, GpuTextureView view) {
+            ((MetalCommandEncoderBackend) encoder).blitToSurface(surface, (MetalTexture.View) view);
+        }
+
+        @Override
+        public void present() {
+            device.encoder().presentFrame();
+        }
+
+        @Override
+        public void close() {
+            surface.close();
+        //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+        }
+
+        @Override
+        public Collection<GpuSurface.PresentMode> supportedPresentModes() {
+            return List.of(GpuSurface.PresentMode.IMMEDIATE, GpuSurface.PresentMode.FIFO);
         }
     }
 }

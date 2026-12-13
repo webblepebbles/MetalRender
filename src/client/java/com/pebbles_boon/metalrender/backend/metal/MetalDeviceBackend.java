@@ -23,6 +23,7 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.OptionalLong;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -32,6 +33,8 @@ import java.util.Set;
 import java.util.OptionalDouble;
 import java.util.function.Supplier;
 import org.lwjgl.system.MemoryUtil;
+import java.util.function.BooleanSupplier;
+import java.util.ArrayList;
 
 public final class MetalDeviceBackend implements GpuDeviceBackend {
     private record SamplerKey(AddressMode u, AddressMode v, FilterMode min, FilterMode mag,
@@ -45,10 +48,10 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     private final String deviceName;
     private MetalSurface surface;
     private final MetalCommandEncoderBackend encoder;
-    private final MetalBindings bindings;
+    private final MetalRenderPassBackend.Bindings bindings;
     private final Map<SamplerKey, Long> samplerStates = new HashMap<>();
     private final Map<Integer, Long> depthStates = new HashMap<>();
-    private final List<MetalCompiledPipeline> pipelines = new java.util.ArrayList<>();
+    private final List<MetalCompiledPipeline> pipelines = new ArrayList<>();
     private boolean closed;
     private static String libraryError;
 
@@ -78,7 +81,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
             throw new BackendCreationException("Metal command context failed: " + MetalNative.nLastError(), BackendCreationException.Reason.OTHER);
         }
         this.encoder = new MetalCommandEncoderBackend(this, ctx);
-        this.bindings = new MetalBindings(MetalNative.nUniformBlockSizes());
+        this.bindings = new MetalRenderPassBackend.Bindings(MetalNative.nUniformBlockSizes());
         MetalLogger.info("NativeImage formats: %s", Arrays.toString(NativeImage.Format.values()));
     }
 
@@ -169,7 +172,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         MetalNative.nCtxSetComputeTexture(ctx, texture.handle(), index);
     }
 
-    public void setComputeSampler(MetalSampler sampler, int index) {
+    public void setComputeSampler(MetalTexture.Sampler sampler, int index) {
         MetalNative.nCtxSetComputeSampler(ctx, sampler.handle(), index);
     }
 
@@ -241,7 +244,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         return encoder;
     }
 
-    MetalBindings bindings() {
+    MetalRenderPassBackend.Bindings bindings() {
         return bindings;
     }
 
@@ -256,11 +259,11 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     }
 
     @Override
-    public GpuSurfaceBackend createSurface(long windowHandle, java.util.function.BooleanSupplier unused, boolean dxgi) {
+    public GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier unused, boolean dxgi) {
         if (surface == null) {
             surface = new MetalSurface(windowHandle, true);
         }
-        return new MetalSurfaceBackend(this, surface);
+        return new MetalSurface.Backend(this, surface);
     }
 
     @Override
@@ -271,7 +274,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     @Override
     public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo info) {
         FamilyTable.logCoverage();
-        SpirvTranslation.Snapshot snapshot = SpirvTranslation.snapshot(info);
+        MetalCompiledPipeline.SpirvTranslation.ShaderBytes snapshot = MetalCompiledPipeline.SpirvTranslation.snapshot(info);
         return () -> {
             MetalCompiledPipeline pipeline = new MetalCompiledPipeline(this, info, FamilyTable.findOrSynthesize(info),
                     snapshot);
@@ -299,7 +302,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
                     maxLod.isPresent() ? (float) maxLod.getAsDouble() : 1000.0f);
             samplerStates.put(key, handle);
         }
-        return new MetalSampler(handle, addressModeU, addressModeV, minFilter, magFilter, maxAnisotropy,
+        return new MetalTexture.Sampler(handle, addressModeU, addressModeV, minFilter, magFilter, maxAnisotropy,
                 maxLod);
     }
 
@@ -319,7 +322,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
 
     @Override
     public GpuTextureView createTextureView(GpuTexture texture, int baseMipLevel, int mipLevels) {
-        return new MetalTextureView((MetalTexture) texture, baseMipLevel, mipLevels);
+        return new MetalTexture.View((MetalTexture) texture, baseMipLevel, mipLevels);
     }
 
     @Override
@@ -346,7 +349,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
 
     @Override
     public GpuQueryPool createTimestampQueryPool(int size) {
-        return new MetalQueryPool(size);
+        return new TimestampQueryPool(size);
     }
 
     @Override
@@ -384,4 +387,32 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         releaseCore(library, ctx);
     }
 
+    private static final class TimestampQueryPool implements GpuQueryPool {
+        private final int size;
+
+        TimestampQueryPool(int size) {
+            this.size = size;
+        }
+
+        @Override
+        public int size() {
+            return size;
+        }
+
+        @Override
+        public OptionalLong getValue(int index) {
+            return OptionalLong.empty();
+        }
+
+        @Override
+        public OptionalLong[] getValues(int first, int count) {
+            OptionalLong[] values = new OptionalLong[count];
+            Arrays.fill(values, OptionalLong.empty());
+            return values;
+        }
+
+        @Override
+        public void close() {
+        }
+    }
 }

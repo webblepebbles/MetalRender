@@ -10,6 +10,10 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import java.util.Optional;
 
 public final class FamilyTable {
     public enum Family {
@@ -31,7 +35,7 @@ public final class FamilyTable {
             this.functionPrefix = functionPrefix;
         }
 
-        public boolean implemented() {
+        public boolean isImplemented() {
             return functionPrefix != null;
         }
 
@@ -44,13 +48,13 @@ public final class FamilyTable {
         }
     }
 
-    static final Map<String, Family> BY_VERTEX_SHADER = new HashMap<>();
-    static final Map<String, Family> OVERRIDES = new HashMap<>();
+    static final Map<String, Family> FAMILY_BY_VERTEX_SHADER = new HashMap<>();
+    static final Map<String, Family> FAMILY_OVERRIDES = new HashMap<>();
     static final Map<String, Integer> VERTEX_VARIANTS = new HashMap<>();
     static final Map<String, Integer> FRAGMENT_VARIANTS = new HashMap<>();
 
-    private static Map<RenderPipeline, String> fieldNames;
-    private static boolean coverageLogged;
+    private static Map<RenderPipeline, String> pipelineFieldNames;
+    private static boolean coverageReported;
 
     static {
         vertex("core/block", Family.TERRAIN);
@@ -93,12 +97,12 @@ public final class FamilyTable {
         vertex("post/rotscale", Family.POST);
         vertex("core/animate_sprite", Family.SPRITE_ANIMATION);
 
-        OVERRIDES.put("END_SKY", Family.SKY);
-        OVERRIDES.put("SUNRISE_SUNSET", Family.SKY);
-        OVERRIDES.put("WEATHER_DEPTH_WRITE", Family.CLOUDS_WEATHER);
-        OVERRIDES.put("WEATHER_NO_DEPTH_WRITE", Family.CLOUDS_WEATHER);
-        OVERRIDES.put("ANIMATE_SPRITE_BLIT", Family.SPRITE_ANIMATION);
-        OVERRIDES.put("ANIMATE_SPRITE_INTERPOLATE", Family.SPRITE_ANIMATION);
+        FAMILY_OVERRIDES.put("END_SKY", Family.SKY);
+        FAMILY_OVERRIDES.put("SUNRISE_SUNSET", Family.SKY);
+        FAMILY_OVERRIDES.put("WEATHER_DEPTH_WRITE", Family.CLOUDS_WEATHER);
+        FAMILY_OVERRIDES.put("WEATHER_NO_DEPTH_WRITE", Family.CLOUDS_WEATHER);
+        FAMILY_OVERRIDES.put("ANIMATE_SPRITE_BLIT", Family.SPRITE_ANIMATION);
+        FAMILY_OVERRIDES.put("ANIMATE_SPRITE_INTERPOLATE", Family.SPRITE_ANIMATION);
 
         VERTEX_VARIANTS.put("core/gui", 0);
         VERTEX_VARIANTS.put("core/position_tex_color", 1);
@@ -190,26 +194,26 @@ public final class FamilyTable {
     }
 
     private static void vertex(String path, Family family) {
-        BY_VERTEX_SHADER.put("minecraft:" + path, family);
+        FAMILY_BY_VERTEX_SHADER.put("minecraft:" + path, family);
     }
 
-    static String shaderKey(net.minecraft.resources.Identifier id) {
+    static String shaderKey(Identifier id) {
         return id == null ? "" : id.getPath();
     }
 
     private static final Map<String, RenderPipeline> BY_LOCATION = new HashMap<>();
 
-    static net.minecraft.resources.Identifier vertexShader(RenderPipeline pipeline) {
-        return pipeline.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.VERTEX);
+    static Identifier vertexShader(RenderPipeline pipeline) {
+        return pipeline.getShaders().get(ShaderType.VERTEX);
     }
 
-    static net.minecraft.resources.Identifier fragmentShader(RenderPipeline pipeline) {
-        return pipeline.getShaders().get(com.mojang.renderpearl.api.pipeline.ShaderType.FRAGMENT);
+    static Identifier fragmentShader(RenderPipeline pipeline) {
+        return pipeline.getShaders().get(ShaderType.FRAGMENT);
     }
 
     static List<RenderPipeline> staticPipelines() {
         return RenderPipelines.staticPipelinesToPrecompile()
-                .map(com.mojang.blaze3d.pipeline.PipelineCache.Key::pipeline)
+                .map(PipelineCache.Key::pipeline)
                 .distinct()
                 .toList();
     }
@@ -232,7 +236,7 @@ public final class FamilyTable {
         RenderPipeline found = find(info.name());
         boolean glint = info.uniforms().stream().anyMatch(u -> "GlintSampler".equals(u.name()));
         if (glint || (found != null && found.getShaderDefines().flags().contains("GLINT"))) {
-            for (java.lang.reflect.Field field : RenderPipelines.class.getFields()) {
+            for (Field field : RenderPipelines.class.getFields()) {
                 if (field.getType() != RenderPipeline.class) continue;  /* READ AGENTS.md READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
                 FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
                 FOLLOW AGENTS.MD!!*/
@@ -253,14 +257,14 @@ public final class FamilyTable {
         }
         try {
             RenderPipeline.Builder builder = RenderPipeline.builder()
-                    .withLocation(net.minecraft.resources.Identifier.parse(info.name()))
-                    .withVertexShader(net.minecraft.resources.Identifier.parse(info.shaders().get(0).name()))
-                    .withFragmentShader(net.minecraft.resources.Identifier.parse(info.shaders().get(1).name()));
+                    .withLocation(Identifier.parse(info.name()))
+                    .withVertexShader(Identifier.parse(info.shaders().get(0).name()))
+                    .withFragmentShader(Identifier.parse(info.shaders().get(1).name()));
             builder.withPrimitiveTopology(info.primitiveTopology()).withCull(info.cull());
             if (!info.colorTargetStates().isEmpty()) {
                 builder.withColorTargetState(info.colorTargetStates().get(0));
             }
-            builder.withDepthStencilState(java.util.Optional.ofNullable(info.depthStencilState()));
+            builder.withDepthStencilState(Optional.ofNullable(info.depthStencilState()));
             RenderPipeline built = builder.build();
             BY_LOCATION.put(info.name(), built);
             return built;
@@ -273,12 +277,12 @@ public final class FamilyTable {
     public static Family lookup(RenderPipeline pipeline) {
         String field = fieldName(pipeline);
         if (field != null) {
-            Family override = OVERRIDES.get(field);
+            Family override = FAMILY_OVERRIDES.get(field);
             if (override != null) {
                 return override;
             }
         }
-        Family family = BY_VERTEX_SHADER.get(String.valueOf(vertexShader(pipeline)));
+        Family family = FAMILY_BY_VERTEX_SHADER.get(String.valueOf(vertexShader(pipeline)));
         return family != null ? family : Family.UNMAPPED;
     }
 
@@ -324,7 +328,7 @@ public final class FamilyTable {
         return FRAGMENT_VARIANTS.getOrDefault(shaderKey(fragmentShader(pipeline)), -1);
     }
 
-    private static boolean isVanilla(net.minecraft.resources.Identifier id) {
+    private static boolean isVanilla(Identifier id) {
         return id != null && "minecraft".equals(id.getNamespace());
     }
 
@@ -332,14 +336,14 @@ public final class FamilyTable {
         if (family == Family.UNMAPPED) {
             return false;
         }
-        if (!family.implemented()) {
+        if (!family.isImplemented()) {
             return true;
         }
         return vertexVariant(pipeline) >= 0 && fragmentVariant(pipeline) >= 0;
     }
 
     static synchronized String fieldName(RenderPipeline pipeline) {
-        if (fieldNames == null) {
+        if (pipelineFieldNames == null) {
             Map<RenderPipeline, String> names = new IdentityHashMap<>();
             for (Field f : RenderPipelines.class.getFields()) {
                 if (Modifier.isStatic(f.getModifiers()) && f.getType() == RenderPipeline.class) {
@@ -349,18 +353,18 @@ public final class FamilyTable {
                     }
                 }
             }
-            fieldNames = names;
+            pipelineFieldNames = names;
         }
-        return fieldNames.get(pipeline);
+        return pipelineFieldNames.get(pipeline);
     }
 
 //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
 
     static synchronized void logCoverage() {
-        if (coverageLogged) {
+        if (coverageReported) {
             return;
         }
-        coverageLogged = true;
+        coverageReported = true;
         List<RenderPipeline> pipelines = staticPipelines();
         int mapped = 0;
         StringBuilder unmapped = new StringBuilder();

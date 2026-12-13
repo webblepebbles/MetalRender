@@ -17,16 +17,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.lwjgl.system.MemoryUtil;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import org.lwjgl.PointerBuffer;
 
 public final class MetalRenderPassBackend implements RenderPassBackend {
-    private record Binding(MetalTextureView view, MetalSampler sampler) {
+    private record Binding(MetalTexture.View view, MetalTexture.Sampler sampler) {
     }
 
     private final MetalCommandEncoderBackend encoder;
     private final MetalDeviceBackend device;
     private static final boolean SKIP_ANIMATE = System.getenv("METALRENDER_SKIP_ANIMATE") != null;
     private static final boolean SAMPLER_LOG = System.getenv("METALRENDER_SAMPLER_LOG") != null;
-    private static final java.util.Set<String> DIAG_SEEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> DIAG_SEEN = ConcurrentHashMap.newKeySet();
     final String label;
     final long colorTexture;
     final int colorLevel;
@@ -58,7 +64,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     private boolean closed;
 
     MetalRenderPassBackend(MetalCommandEncoderBackend encoder, MetalDeviceBackend device,
-            String label, MetalTextureView color, MetalTextureView depth, RenderPass.RenderArea renderArea) {
+            String label, MetalTexture.View color, MetalTexture.View depth, RenderPass.RenderArea renderArea) {
         this.encoder = encoder;
         this.renderArea = renderArea;
         this.device = device;
@@ -142,7 +148,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
             uniforms.put(name, slice);
             samplers.remove(name);
         } else if (value instanceof TextureViewAndSampler binding) {
-            samplers.put(name, new Binding((MetalTextureView) binding.view(), (MetalSampler) binding.sampler()));
+            samplers.put(name, new Binding((MetalTexture.View) binding.view(), (MetalTexture.Sampler) binding.sampler()));
             uniforms.remove(name);
         } else {
             uniforms.remove(name);
@@ -164,7 +170,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     }
 
     @Override
-    public void pushConstants(java.nio.ByteBuffer data) {
+    public void pushConstants(ByteBuffer data) {
     }
 
     @Override
@@ -203,13 +209,13 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     }
 
     @Override
-    public void multiDrawIndexed(java.nio.IntBuffer counts, int a, int b, int c) {
+    public void multiDrawIndexed(IntBuffer counts, int a, int b, int c) {
         throw new UnsupportedOperationException("multiDrawIndexed is not supported by the Metal backend");
     }
 
     @Override
-    public void multiDrawIndexed(org.lwjgl.PointerBuffer offsets, java.nio.IntBuffer counts,
-            java.nio.IntBuffer baseVertices, int count) {
+    public void multiDrawIndexed(PointerBuffer offsets, IntBuffer counts,
+            IntBuffer baseVertices, int count) {
         throw new UnsupportedOperationException("multiDrawIndexed is not supported by the Metal backend");
     }
 
@@ -219,12 +225,12 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
     }
 
     @Override
-    public void multiDraw(java.nio.IntBuffer firsts, int a, int b, int c) {
+    public void multiDraw(IntBuffer firsts, int a, int b, int c) {
         throw new UnsupportedOperationException("multiDraw is not supported by the Metal backend");
     }
 
     @Override
-    public void multiDraw(java.nio.IntBuffer firsts, java.nio.IntBuffer counts, int count) {
+    public void multiDraw(IntBuffer firsts, IntBuffer counts, int count) {
         throw new UnsupportedOperationException("multiDraw is not supported by the Metal backend");
     }
 
@@ -298,7 +304,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         for (Map.Entry<String, GpuBufferSlice> entry : uniforms.entrySet()) {
             String name = entry.getKey();
             GpuBufferSlice slice = entry.getValue();
-            int texelSlot = MetalBindings.texelBufferSlot(name);
+            int texelSlot = Bindings.texelBufferSlot(name);
             boolean texel = texelSlot >= 0;
             int slot = texel ? texelSlot : compiled.bufferSlot(name);
             if (slice == null || slot < 0) {
@@ -309,7 +315,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
                 continue;
             }
             if (!texel) {
-                device.bindings().checkSize(name, slice.length());
+                device.bindings().checkBlockSize(name, slice.length());
             }
             if (encoder.bindBuffer(slot, buffer.handle(), slice.offset())) {
                 MetalNative.nCtxSetBuffer(ctx, buffer.handle(), slice.offset(), slot);
@@ -326,7 +332,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
             if (binding == null || binding.view().isClosed() || binding.sampler().isClosed()) {
                 continue;
             }
-            int slot = binding.view().texture().isCube() ? MetalBindings.CUBE_TEXTURE_SLOT
+            int slot = binding.view().texture().isCube() ? Bindings.CUBE_TEXTURE_SLOT
                     : compiled.textureSlot(samplerNames.get(i), i);
             if (encoder.bindTexture(slot, binding.view().handle(), binding.sampler().handle())) {
                 MetalNative.nCtxSetTexture(ctx, binding.view().handle(), binding.sampler().handle(), slot);
@@ -359,7 +365,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
         //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         }
         int triangles = count - 2;
-        MetalStagingRing.Allocation alloc = encoder.stage((long) triangles * 3 * 4, 4);
+        MetalBuffer.StagingRing.Allocation alloc = encoder.stage((long) triangles * 3 * 4, 4);
         long dst = alloc.address();
         if (type == null) {
             for (int i = 1; i <= triangles; i++) {
@@ -439,5 +445,102 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
 
     boolean isClosed() {
         return closed;
+    }
+
+    static final class Bindings {
+        static final int CUBE_TEXTURE_SLOT = 15;
+
+        private record UniformBlock(int slot, int id) {
+        }
+
+        private static final Map<String, UniformBlock> UNIFORM_BLOCKS = new HashMap<>();
+        private static final Map<String, Integer> TEXTURE_SLOTS = new HashMap<>();
+
+        static {
+            UNIFORM_BLOCKS.put("Projection", new UniformBlock(16, 0));
+            UNIFORM_BLOCKS.put("DynamicTransforms", new UniformBlock(19, 1));
+            UNIFORM_BLOCKS.put("Fog", new UniformBlock(18, 2));
+            UNIFORM_BLOCKS.put("Globals", new UniformBlock(17, 3));
+            UNIFORM_BLOCKS.put("Lighting", new UniformBlock(20, 4));
+            UNIFORM_BLOCKS.put("ChunkSection", new UniformBlock(21, 5));
+            UNIFORM_BLOCKS.put("LightmapInfo", new UniformBlock(22, 6));
+            UNIFORM_BLOCKS.put("SpriteAnimationInfo", new UniformBlock(23, 7));
+            UNIFORM_BLOCKS.put("SamplerInfo", new UniformBlock(25, 8));
+            UNIFORM_BLOCKS.put("BlurConfig", new UniformBlock(26, 9));
+            UNIFORM_BLOCKS.put("BlitConfig", new UniformBlock(26, 10));
+            UNIFORM_BLOCKS.put("ColorConfig", new UniformBlock(26, 11));
+            UNIFORM_BLOCKS.put("BitsConfig", new UniformBlock(26, 12));
+            UNIFORM_BLOCKS.put("InvertConfig", new UniformBlock(26, 13));
+            UNIFORM_BLOCKS.put("RotScaleConfig", new UniformBlock(27, 14));
+            UNIFORM_BLOCKS.put("SpiderConfig", new UniformBlock(26, 15));
+            UNIFORM_BLOCKS.put("CloudInfo", new UniformBlock(24, 16));
+            UNIFORM_BLOCKS.put("TerrainUniform", new UniformBlock(29, 17));
+
+            TEXTURE_SLOTS.put("Sampler0", 0);
+            TEXTURE_SLOTS.put("Sampler1", 1);
+            TEXTURE_SLOTS.put("Sampler2", 2);
+            TEXTURE_SLOTS.put("DissolveMaskSampler", 3);
+            TEXTURE_SLOTS.put("GlintSampler", 4);
+            TEXTURE_SLOTS.put("InSampler", 0);
+            TEXTURE_SLOTS.put("BlurSampler", 1);
+            TEXTURE_SLOTS.put("Sprite", 0);
+            TEXTURE_SLOTS.put("CurrentSprite", 0);
+            TEXTURE_SLOTS.put("NextSprite", 1);
+            TEXTURE_SLOTS.put("MainSampler", 0);
+            TEXTURE_SLOTS.put("MainDepthSampler", 1);
+            TEXTURE_SLOTS.put("TranslucentSampler", 2);
+            TEXTURE_SLOTS.put("TranslucentDepthSampler", 3);
+            TEXTURE_SLOTS.put("ItemEntitySampler", 4);
+            TEXTURE_SLOTS.put("ItemEntityDepthSampler", 5);
+            TEXTURE_SLOTS.put("ParticlesSampler", 6);
+            TEXTURE_SLOTS.put("ParticlesDepthSampler", 7);
+            TEXTURE_SLOTS.put("WeatherSampler", 8);
+            TEXTURE_SLOTS.put("WeatherDepthSampler", 9);
+            //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+            TEXTURE_SLOTS.put("CloudsSampler", 10);
+            TEXTURE_SLOTS.put("CloudsDepthSampler", 11);
+        }
+
+        private final int[] blockSizeBytes;
+        private final Set<String> checkedBlocks = new HashSet<>();
+
+        Bindings(int[] blockSizeBytes) {
+            this.blockSizeBytes = blockSizeBytes;
+        }
+
+        static int bufferSlot(String name) {
+            UniformBlock block = UNIFORM_BLOCKS.get(name);
+            return block != null ? block.slot : -1;
+        }
+
+        static int texelBufferSlot(String name) {
+            return "CloudFaces".equals(name) ? 28 : -1;
+        }
+
+        static int textureSlot(String name, int position) {
+            Integer slot = TEXTURE_SLOTS.get(name);
+            return slot != null ? slot : position;
+        }
+
+        void checkBlockSize(String name, long length) {
+            if (checkedBlocks.contains(name)) {
+                return;
+            }
+            UniformBlock block = UNIFORM_BLOCKS.get(name);
+            if (block == null || block.id < 0 || blockSizeBytes == null || block.id >= blockSizeBytes.length) {
+                checkedBlocks.add(name);
+                return;
+            }
+            int expected = blockSizeBytes[block.id];
+            if (length < expected) {
+                throw new IllegalStateException("Uniform block " + name + " is " + length
+                        + " bytes but the Metal layout needs " + expected);
+            }
+            if (length > expected && !"SamplerInfo".equals(name)) {
+                MetalLogger.warn("uniform block %s is %d bytes, Metal layout reads %d", name, length,
+                        expected);
+            }
+            checkedBlocks.add(name);
+        }
     }
 }

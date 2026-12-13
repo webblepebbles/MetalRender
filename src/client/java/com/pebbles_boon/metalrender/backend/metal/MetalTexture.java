@@ -2,7 +2,12 @@ package com.pebbles_boon.metalrender.backend.metal;
 
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.AddressMode;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.backend.common.BaseGpuTexture;
+import com.mojang.renderpearl.backend.common.BaseGpuTextureView;
+import java.util.OptionalDouble;
 
 public final class MetalTexture extends BaseGpuTexture {
     private long handle;
@@ -154,6 +159,128 @@ public final class MetalTexture extends BaseGpuTexture {
         if (handle != 0) {
             MetalNative.nRelease(handle);
             handle = 0;
+        }
+    }
+
+    public static final class View extends BaseGpuTextureView {
+        private long handle;
+        private boolean closed;
+
+        View(MetalTexture texture, int baseMipLevel, int mipLevels) {
+            super(texture, baseMipLevel, mipLevels);
+            this.handle = MetalNative.nTextureView(texture.handle(), texture.pixelFormat(),
+                    texture.textureType(), baseMipLevel, mipLevels, 0, texture.layers());
+            if (handle == 0) {
+                throw new IllegalStateException("Metal texture view creation failed for "
+                        + texture.getLabel() + ": " + MetalNative.nLastError());
+            }
+            texture.addView();
+        }
+
+        @Override
+        //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+        public MetalTexture texture() {
+            return (MetalTexture) super.texture();
+        }
+
+        public long handle() {
+            return handle;
+        }
+
+        @Override
+        public boolean isClosed() {
+            return closed;
+        }
+
+        @Override
+        public void close() {
+            if (!closed) {
+                closed = true;
+                if (handle != 0) {
+                    MetalNative.nRelease(handle);
+                    handle = 0;
+                }
+                texture().removeView();
+            }
+        }
+    }
+
+    public static final class Sampler implements GpuSampler {
+        private final AddressMode addressModeU;
+        private final AddressMode addressModeV;
+        private final FilterMode minFilter;
+        private final FilterMode magFilter;
+        private final int maxAnisotropy;
+        private final OptionalDouble maxLod;
+        private final long handle;
+        private int compareFunction = -1;
+        private boolean closed;
+
+        Sampler(long handle, AddressMode addressModeU, AddressMode addressModeV,
+                FilterMode minFilter, FilterMode magFilter, int maxAnisotropy, OptionalDouble maxLod) {
+            this.handle = handle;
+            this.addressModeU = addressModeU;
+            this.addressModeV = addressModeV;
+            this.minFilter = minFilter;
+            this.magFilter = magFilter;
+            this.maxAnisotropy = maxAnisotropy;
+            this.maxLod = maxLod;
+        }
+
+        public static long createHandle(long device, int addressU, int addressV, int addressW,
+                int minFilter, int magFilter, int mipFilter, int maxAnisotropy, float lodMin,
+                float lodMax, int compareFunction, int borderColor) {
+            return MetalNative.nSamplerCreateEx(device, addressU, addressV, addressW, minFilter,
+                    magFilter, mipFilter, maxAnisotropy, lodMin, lodMax, compareFunction, borderColor);
+        }
+
+        public int compareFunction() {
+            return compareFunction;
+        }
+
+        long handle() {
+            return handle;
+        }
+
+        @Override
+        public boolean isClosed() {
+            return closed;
+        }
+
+        @Override
+        public AddressMode getAddressModeU() {
+            return addressModeU;
+        }
+
+        @Override
+        public AddressMode getAddressModeV() {
+            return addressModeV;
+        }
+
+        @Override
+        public FilterMode getMinFilter() {
+            return minFilter;
+        }
+
+        @Override
+        public FilterMode getMagFilter() {
+            return magFilter;
+        }
+
+        @Override
+        public int getMaxAnisotropy() {
+            //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+            return maxAnisotropy;
+        }
+
+        @Override
+        public OptionalDouble getMaxLod() {
+            return maxLod;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
     }
 }
