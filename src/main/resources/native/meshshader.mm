@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <jni.h>
 #include <limits>
 #include <mutex>
 #include <unordered_map>

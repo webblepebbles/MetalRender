@@ -15,7 +15,6 @@
 #include <cmath>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
-#include <jni.h>
 #include <limits> // read Agents.md!
 #include <mach/mach.h>
 #include <mach/mach_host.h>
@@ -3693,5 +3692,5 @@ Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nUnregisterChunkMes
   g_activeMeshCount--;
 }
 
-#include "mr_draw.mm"
 #include "mr_arena.mm"
+#include "mr_draw.mm"

@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include <jni.h>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -155,7 +154,9 @@ bool g_failed = false;
 id<MTLDevice> g_dev = nil;
 id<MTLComputePipelineState> g_build = nil, g_cullReset = nil, g_cull = nil,
                             g_cullFinish = nil;
-id<MTLRenderPipelineState> g_pso[6] = {nil, nil, nil, nil, nil, nil};
+id<MTLRenderPipelineState> g_pso[12] = {nil, nil, nil, nil, nil, nil,
+                                        nil, nil, nil, nil, nil, nil};
+uint32_t g_fadeUntil = 0;
 id<MTLBuffer> g_tiles = nil, g_blobs = nil, g_quads = nil, g_tints = nil,
               g_looks = nil, g_mask = nil;
 id<MTLBuffer> g_live[2] = {nil, nil};
@@ -388,11 +389,14 @@ bool ensure_pipelines() {
                                           error:&err];
   [vcv release];
   NSString *frags[3] = {@"far_fs_solid", @"far_fs_cutout", @"far_fs_water"};
-  for (int m = 0; m < 2; m++) {
+  for (int mf = 0; mf < 4; mf++) {
+    int m = mf & 1;
+    bool fadeOn = mf >= 2;
     MTLFunctionConstantValues *cv = [[MTLFunctionConstantValues alloc] init];
     bool masked = m == 1;
     [cv setConstantValue:&masked type:MTLDataTypeBool atIndex:0];
     [cv setConstantValue:&extOff type:MTLDataTypeBool atIndex:1];
+    [cv setConstantValue:&fadeOn type:MTLDataTypeBool atIndex:2];
     for (int k = 0; k < 3; k++) {
       id<MTLFunction> fs = [lib newFunctionWithName:frags[k]
                                      constantValues:cv
@@ -422,10 +426,10 @@ bool ensure_pipelines() {
       }
       d.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
       d.label = @"FarTerrain";
-      g_pso[m * 3 + k] = mr_host_make_pipeline(d, &err);
+      g_pso[(fadeOn ? 6 : 0) + m * 3 + k] = mr_host_make_pipeline(d, &err);
       [d release];
       [fs release];
-      if (!g_pso[m * 3 + k]) {
+      if (!g_pso[(fadeOn ? 6 : 0) + m * 3 + k]) {
         NSLog(@"metalrender far: pipeline failed %@", err);
         [cv release];
         g_failed = true;
@@ -824,6 +828,10 @@ static void far_bind(id<MTLRenderCommandEncoder> enc, int slot) {
 
 static uintptr_t g_ovr[3] = {0, 0, 0};
 
+static bool far_fade_active() {
+  return (g_opts & 32u) != 0u && (int32_t)(far_now_ms() - g_fadeUntil) < 0;
+}
+
 static void far_draw_list(id<MTLRenderCommandEncoder> enc, int slot,
                           uint32_t li, id<MTLRenderPipelineState> pso) {
   uintptr_t o = g_ovr[li % 3];
@@ -856,10 +864,11 @@ void mr_far_encode(id<MTLRenderCommandEncoder> enc) {
     [enc setDepthStencilState:ds];
   [enc setCullMode:MTLCullModeBack];
   far_bind(enc, slot);
-  far_draw_list(enc, slot, 0, g_pso[0]);
-  far_draw_list(enc, slot, 3, g_pso[3]);
-  far_draw_list(enc, slot, 1, g_pso[1]);
-  far_draw_list(enc, slot, 4, g_pso[4]);
+  int base = far_fade_active() ? 6 : 0;
+  far_draw_list(enc, slot, 0, g_pso[base]);
+  far_draw_list(enc, slot, 3, g_pso[base + 3]);
+  far_draw_list(enc, slot, 1, g_pso[base + 1]);
+  far_draw_list(enc, slot, 4, g_pso[base + 4]);
 }
 
 void mr_far_encode_water(id<MTLRenderCommandEncoder> enc) {
@@ -873,8 +882,9 @@ void mr_far_encode_water(id<MTLRenderCommandEncoder> enc) {
     [enc setDepthStencilState:ds];
   [enc setCullMode:MTLCullModeNone];
   far_bind(enc, slot);
-  far_draw_list(enc, slot, 2, g_pso[2]);
-  far_draw_list(enc, slot, 5, g_pso[5]);
+  int base = far_fade_active() ? 6 : 0;
+  far_draw_list(enc, slot, 2, g_pso[base + 2]);
+  far_draw_list(enc, slot, 5, g_pso[base + 5]);
 }
 
 void mr_far_set_pipeline_override(uintptr_t opaque, uintptr_t cutout,
@@ -1321,8 +1331,10 @@ extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
     for (size_t i = 0; i < vec.size(); i++) {
       if (vec[i].state == kBuilt) {
         make_live(vec[i]);
-        if (fade)
+        if (fade) {
           ((TileRec *)[g_tiles contents])[vec[i].slot].fadeIn = now;
+          g_fadeUntil = now + 160u;
+        }
         vec.erase(vec.begin() + (long)i);
         break;
       }
@@ -1337,6 +1349,7 @@ extern "C" JNIEXPORT jlongArray JNICALL FAR_JNI(nFarCommit)(JNIEnv *env, jclass,
         TileRec *rec = &((TileRec *)[g_tiles contents])[lit->second.slot];
         if (rec->fadeOut == 0) {
           rec->fadeOut = now;
+          g_fadeUntil = now + 160u;
           g_fading.push_back({(int64_t)key, lit->second.slot, now + 140u});
         }
       } else {
