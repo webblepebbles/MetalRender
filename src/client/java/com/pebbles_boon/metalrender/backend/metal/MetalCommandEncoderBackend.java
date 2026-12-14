@@ -46,7 +46,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     private final long[] boundTexture = new long[BIND_SLOTS];
     private final long[] boundSampler = new long[BIND_SLOTS];
     private long boundVertex;
-    private long boundVertexOffset;
+    private long boundVertOffset;
     private long boundPipeline;
     private long boundDepthState;
     private int boundScissorX = -1;
@@ -127,7 +127,7 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         Arrays.fill(boundTexture, 0L);
         Arrays.fill(boundSampler, 0L);
         boundVertex = 0;
-        boundVertexOffset = 0;
+        boundVertOffset = 0;
         boundPipeline = 0;
         boundDepthState = 0;
         boundScissorX = -1;
@@ -181,11 +181,11 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
     }
 
     boolean bindVertex(long buffer, long offset) {
-        if (boundVertex == buffer && boundVertexOffset == offset) {
+        if (boundVertex == buffer && boundVertOffset == offset) {
             return false;
         }
         boundVertex = buffer;
-        boundVertexOffset = offset;
+        boundVertOffset = offset;
         return true;
     }
 

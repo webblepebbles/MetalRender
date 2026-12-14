@@ -22,17 +22,17 @@ final class MetalRenderSettings {
     private int pendingMaxMemMb;
 
     private final int initialBiomeDetail;
-    private int initialLeafCulling;
+    private int initialLeafCull;
     private final boolean initialMetalOn;
-    private final boolean initialCameraFacingCulling;
-    private final boolean initialClusterFrustumCulling;
-    private final boolean initialGpuTranslucencySort;
+    private final boolean startFaceCull;
+    private final boolean startClusterCull;
+    private final boolean startGpuSort;
     private final boolean initialDistanceLod;
     private final int initialLodNearChunks;
     private final int initialLodMidChunks;
     private final boolean initialGreedyMid;
     private final boolean initialGreedyFar;
-    private final boolean initialSmoothLighting;
+    private final boolean smoothAtStart;
     private boolean initialSmoothGlass;
 
     MetalRenderSettings() {
@@ -41,13 +41,13 @@ final class MetalRenderSettings {
         pendingMaxMemMb = config.maxMemoryMB;
 
         initialBiomeDetail = config.biomeTransitionDetail;
-        initialLeafCulling = config.leafCullingMode;
-        initialSmoothLighting = config.smoothLighting;
+        initialLeafCull = config.leafCullingMode;
+        smoothAtStart = config.smoothLighting;
         initialSmoothGlass = config.smoothGlass;
         initialMetalOn = config.enableMetalRendering;
-        initialCameraFacingCulling = config.enableCameraFacingCulling;
-        initialClusterFrustumCulling = config.enableClusterFrustumCulling;
-        initialGpuTranslucencySort = config.enableGpuTranslucencySort;
+        startFaceCull = config.enableCameraFacingCulling;
+        startClusterCull = config.enableClusterFrustumCulling;
+        startGpuSort = config.enableGpuTranslucencySort;
         initialDistanceLod = config.enableDistanceLod;
         initialLodNearChunks = config.lodNearChunks;
         initialLodMidChunks = config.lodMidChunks;
@@ -63,8 +63,8 @@ final class MetalRenderSettings {
         boolean metalFlip = config.enableMetalRendering != initialMetalOn;
         boolean needsRebuild = renderDistanceChanged
                 || (config.biomeTransitionDetail != initialBiomeDetail)
-                || (config.leafCullingMode != initialLeafCulling)
-                || (config.smoothLighting != initialSmoothLighting)
+                || (config.leafCullingMode != initialLeafCull)
+                || (config.smoothLighting != smoothAtStart)
                 || (config.smoothGlass != initialSmoothGlass)
                 || (config.enableDistanceLod != initialDistanceLod)
                 || (config.lodNearChunks != initialLodNearChunks)
@@ -73,16 +73,16 @@ final class MetalRenderSettings {
                 || (config.enableGreedyFar != initialGreedyFar);
 
         boolean biomeChanged = config.biomeTransitionDetail != initialBiomeDetail;
-        boolean cameraFacingCullingChanged = config.enableCameraFacingCulling != initialCameraFacingCulling;
-        boolean cullingFeaturesChanged = config.enableClusterFrustumCulling != initialClusterFrustumCulling
-                || config.enableGpuTranslucencySort != initialGpuTranslucencySort;
+        boolean cameraFacingCullingChanged = config.enableCameraFacingCulling != startFaceCull;
+        boolean cullingFeaturesChanged = config.enableClusterFrustumCulling != startClusterCull
+                || config.enableGpuTranslucencySort != startGpuSort;
         MetalLogger.info(
                 "settings close: rebuild=%b rd=%b bm=%b lf=%b lt=%b",
                 needsRebuild,
                 renderDistanceChanged,
                 biomeChanged,
-                config.leafCullingMode != initialLeafCulling,
-                config.smoothLighting != initialSmoothLighting);
+                config.leafCullingMode != initialLeafCull,
+                config.smoothLighting != smoothAtStart);
         MetalRenderClient.requestDeferredApply(
                 metalFlip || cameraFacingCullingChanged,
                 metalFlip,
@@ -124,7 +124,7 @@ final class MetalRenderSettings {
         controls.choice("Leaves Quality", List.of("Fast", "𝒻𝒶𝓃𝒸𝓎"), config.leafCullingMode == 0 ? "Fast" : "𝒻𝒶𝓃𝒸𝓎",
                 value -> {
                     config.leafCullingMode = value.equals("Fast") ? 0 : 1;
-                    initialLeafCulling = config.leafCullingMode;
+                    initialLeafCull = config.leafCullingMode;
                     MetalRenderClient.requestDeferredApply(false, false, true);
                 });
     }

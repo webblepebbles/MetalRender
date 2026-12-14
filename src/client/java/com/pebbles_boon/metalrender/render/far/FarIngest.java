@@ -22,6 +22,8 @@ public final class FarIngest {
         int[] runs = new int[1024 * 3];
     }
 
+    private static final int[][] SIDES = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
     private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
 
     private FarIngest() {
@@ -153,6 +155,11 @@ public final class FarIngest {
         }
         int[][] out = new int[256][];
         int[] runs = s.runs;
+        BlockPos.MutableBlockPos probePos = new BlockPos.MutableBlockPos();
+        boolean[] neighbourLoaded = new boolean[SIDES.length];
+        for (int i = 0; i < SIDES.length; i++) {
+            neighbourLoaded[i] = level.getChunkSource().getChunkNow(cx + SIDES[i][0], cz + SIDES[i][1]) != null;
+        }
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
                 int col = lz * 16 + lx;
@@ -201,20 +208,20 @@ public final class FarIngest {
                     int sky = above >= height || above > top ? 15 : light(skyLayers, above, lx, lz, 15);
                     int blk = above >= height ? 0 : light(blockLayers, above, lx, lz, 0);
                     int topCell = y - 1;
-                    int midCell = (start + topCell) >> 1;
-                    for (int probe = 0; probe < 2 && sky < 15; probe++) {
-                        int py = probe == 0 ? topCell : midCell;
-                        if (lx > 0) {
-                            sky = Math.max(sky, sideLight(kind, skyLayers, py, lx - 1, lz));
-                        }
-                        if (lx < 15) {
-                            sky = Math.max(sky, sideLight(kind, skyLayers, py, lx + 1, lz));
-                        }
-                        if (lz > 0) {
-                            sky = Math.max(sky, sideLight(kind, skyLayers, py, lx, lz - 1));
-                        }
-                        if (lz < 15) {
-                            sky = Math.max(sky, sideLight(kind, skyLayers, py, lx, lz + 1));
+                    for (int py = topCell; py >= start && sky < 15; py--) {
+                        for (int side = 0; side < SIDES.length; side++) {
+                            int nx = lx + SIDES[side][0];
+                            int nz = lz + SIDES[side][1];
+                            if (nx >= 0 && nx < 16 && nz >= 0 && nz < 16) {
+                                sky = Math.max(sky, sideLight(kind, skyLayers, py, nx, nz, 15));
+                                blk = Math.max(blk, sideLight(kind, blockLayers, py, nx, nz, 0));
+                            } else if (!neighbourLoaded[side]) {
+                                sky = 15;
+                            } else {
+                                probePos.set(baseX + nx, minY + py, baseZ + nz);
+                                sky = Math.max(sky, skyL.getLightValue(probePos));
+                                blk = Math.max(blk, blockL.getLightValue(probePos));
+                            }
                         }
                     }
                     if (n * 3 + 3 > runs.length) {
@@ -243,12 +250,12 @@ public final class FarIngest {
         return out;
     }
 
-    private static int sideLight(byte[] kind, DataLayer[] layers, int y, int lx, int lz) {
+    private static int sideLight(byte[] kind, DataLayer[] layers, int y, int lx, int lz, int fallback) {
         int c = (y * 16 + lz) * 16 + lx;
         if (kind[c] == FarLooks.KIND_SOLID) {
             return 0;
         }
-        return light(layers, y, lx, lz, 15);
+        return light(layers, y, lx, lz, fallback);
     }
 
     private static int light(DataLayer[] layers, int y, int lx, int lz, int fallback) {

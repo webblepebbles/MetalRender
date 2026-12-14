@@ -43,12 +43,12 @@ public class MetalParticleRenderer {
     private long[] vbufs = new long[3];
     private int vtxCount;
 
-    private long cachedParticlePipeline = 0;
-    private long cachedParticleFallbackPipeline = 0;
+    private long cachedPartPipe = 0;
+    private long partFallbackPipe = 0;
     private final ArrayList<ParticleDrawCommand> pendingDrawPool = new ArrayList<>();
     private int pendingDrawCount;
 
-    private final ArrayList<CapturedParticle> capturedParticlePool = new ArrayList<>();
+    private final ArrayList<CapturedParticle> capturedPartPool = new ArrayList<>();
     private int count = 0;
     private int culledCount = 0;
     private long captureNs = 0;
@@ -56,10 +56,10 @@ public class MetalParticleRenderer {
     private static final int TEXTURE_CACHE_SIZE = 2048;
     private static final long TEXTURE_UNCACHED = Long.MIN_VALUE;
     private final long[] textureCache = new long[TEXTURE_CACHE_SIZE];
-    private final int[] textureUploadFrame = new int[TEXTURE_CACHE_SIZE];
+    private final int[] textureUpFr = new int[TEXTURE_CACHE_SIZE];
     {
         java.util.Arrays.fill(textureCache, TEXTURE_UNCACHED);
-        java.util.Arrays.fill(textureUploadFrame, -1);
+        java.util.Arrays.fill(textureUpFr, -1);
     }
 
     private static final int ATLAS_REFRESH_FRAMES = 1200;
@@ -166,11 +166,11 @@ public class MetalParticleRenderer {
             }
             captured++;
             CapturedParticle cp;
-            if (count < capturedParticlePool.size()) {
-                cp = capturedParticlePool.get(count);
+            if (count < capturedPartPool.size()) {
+                cp = capturedPartPool.get(count);
             } else {
                 cp = new CapturedParticle();
-                capturedParticlePool.add(cp);
+                capturedPartPool.add(cp);
             }
             count++;
             BillboardParticleAccessor bpa = (BillboardParticleAccessor) bp;
@@ -232,7 +232,7 @@ public class MetalParticleRenderer {
 
             int logged = 0;
             for (int _di = 0; _di < count; _di++) {
-                CapturedParticle dbg = capturedParticlePool.get(_di);
+                CapturedParticle dbg = capturedPartPool.get(_di);
                 if (logged >= 5)
                     break;
                 MetalLogger.info("  particle scale=%.4f cls=%s pos=(%.1f,%.1f,%.1f)",
@@ -253,7 +253,7 @@ public class MetalParticleRenderer {
             return;
         }
         long buildStartNs = System.nanoTime();
-        buildParticleGeometry();
+        buildPartGeometry();
         MetalRenderProfiler.getInstance().recordParticles(count, culledCount,
                 captureNs + System.nanoTime() - buildStartNs);
         culledCount = 0;
@@ -276,20 +276,20 @@ public class MetalParticleRenderer {
             frameCount++;
             return;
         }
-        long particlePipeline = cachedParticlePipeline;
+        long particlePipeline = cachedPartPipe;
         if (particlePipeline == 0) {
             particlePipeline = NativeBridge.nGetParticlePipelineHandle(renderer.getHandle());
             if (particlePipeline == 0) {
-                long fb = cachedParticleFallbackPipeline;
+                long fb = partFallbackPipe;
                 if (fb == 0) {
                     fb = NativeBridge.nGetEntityTranslucentPipelineHandle(
                             renderer.getHandle());
                     if (fb != 0)
-                        cachedParticleFallbackPipeline = fb;
+                        partFallbackPipe = fb;
                 }
                 particlePipeline = fb;
             } else {
-                cachedParticlePipeline = particlePipeline;
+                cachedPartPipe = particlePipeline;
             }
         }
         if (particlePipeline == 0) {
@@ -345,11 +345,11 @@ public class MetalParticleRenderer {
         pendingDrawCount = 0;
 
         for (int i = 0; i < count; i++)
-            capturedParticlePool.get(i).atlasId = null;
+            capturedPartPool.get(i).atlasId = null;
         count = 0;
     }
 
-    private void buildParticleGeometry() {
+    private void buildPartGeometry() {
         vertexStagingBuffer.clear();
         vtxCount = 0;
         pendingDrawCount = 0;
@@ -367,7 +367,7 @@ public class MetalParticleRenderer {
             int batchStartVertex = vtxCount;
             int batchVertexCount = 0;
             for (int _pi = 0; _pi < count; _pi++) {
-                CapturedParticle cp = capturedParticlePool.get(_pi);
+                CapturedParticle cp = capturedPartPool.get(_pi);
                 if (cp.translucent != translucentPass)
                     continue;
                 if (vtxCount + 6 > MAX_PARTICLE_VERTICES)
@@ -381,7 +381,7 @@ public class MetalParticleRenderer {
                 }
                 if (batchVertexCount == 0 || atlasChanged) {
                     currentAtlasId = cp.atlasId;
-                    currentGlTexId = cp.atlasId != null ? getGlTextureIdForAtlas(cp.atlasId) : 0;
+                    currentGlTexId = cp.atlasId != null ? getGlTexIdForAtlas(cp.atlasId) : 0;
                 }
                 buildBillboardQuad(cp, camRot);
                 batchVertexCount += 6;
@@ -439,21 +439,21 @@ public class MetalParticleRenderer {
         float u0 = cp.maxU, u1 = cp.minU, u2 = cp.minU, u3 = cp.maxU;
         float v0 = cp.maxV, v1 = cp.maxV, v2 = cp.minV, v3 = cp.minV;
 
-        writeParticleVertex(bbCorners[0].x, bbCorners[0].y, bbCorners[0].z, u0, v0,
+        writePartVert(bbCorners[0].x, bbCorners[0].y, bbCorners[0].z, u0, v0,
                 color, nx, ny, nz, light);
-        writeParticleVertex(bbCorners[1].x, bbCorners[1].y, bbCorners[1].z, u1, v1,
+        writePartVert(bbCorners[1].x, bbCorners[1].y, bbCorners[1].z, u1, v1,
                 color, nx, ny, nz, light);
-        writeParticleVertex(bbCorners[2].x, bbCorners[2].y, bbCorners[2].z, u2, v2,
+        writePartVert(bbCorners[2].x, bbCorners[2].y, bbCorners[2].z, u2, v2,
                 color, nx, ny, nz, light);
-        writeParticleVertex(bbCorners[0].x, bbCorners[0].y, bbCorners[0].z, u0, v0,
+        writePartVert(bbCorners[0].x, bbCorners[0].y, bbCorners[0].z, u0, v0,
                 color, nx, ny, nz, light);
-        writeParticleVertex(bbCorners[2].x, bbCorners[2].y, bbCorners[2].z, u2, v2,
+        writePartVert(bbCorners[2].x, bbCorners[2].y, bbCorners[2].z, u2, v2,
                 color, nx, ny, nz, light);
-        writeParticleVertex(bbCorners[3].x, bbCorners[3].y, bbCorners[3].z, u3, v3,
+        writePartVert(bbCorners[3].x, bbCorners[3].y, bbCorners[3].z, u3, v3,
                 color, nx, ny, nz, light);
     }
 
-    private void writeParticleVertex(float px, float py, float pz, float u,
+    private void writePartVert(float px, float py, float pz, float u,
             float v, int color, float nx, float ny,
             float nz, int light) {
         if (vtxCount >= MAX_PARTICLE_VERTICES ||
@@ -495,9 +495,9 @@ public class MetalParticleRenderer {
         if (glTextureId == 0 || device == 0)
             return 0;
         boolean inBounds = glTextureId >= 0 && glTextureId < TEXTURE_CACHE_SIZE;
-        int lastUpload = inBounds ? textureUploadFrame[glTextureId] : -1;
+        int lastUpload = inBounds ? textureUpFr[glTextureId] : -1;
         long cached = inBounds ? textureCache[glTextureId] : TEXTURE_UNCACHED;
-        boolean needsRefresh = shouldRefreshTexture(cached, lastUpload, atlasId);
+        boolean needsRefresh = shouldRefreshTex(cached, lastUpload, atlasId);
         if (cached != TEXTURE_UNCACHED && !needsRefresh)
             return cached;
         try {
@@ -531,13 +531,13 @@ public class MetalParticleRenderer {
             if (cached != TEXTURE_UNCACHED && cached != 0) {
                 NativeBridge.nUpdateTexture2D(cached, width, height, pixelData);
                 if (inBounds)
-                    textureUploadFrame[glTextureId] = frameCount;
+                    textureUpFr[glTextureId] = frameCount;
                 return cached;
             }
             long metalTex = NativeBridge.nCreateTexture2D(device, width, height, 1, pixelData);
             if (inBounds) {
                 textureCache[glTextureId] = metalTex;
-                textureUploadFrame[glTextureId] = frameCount;
+                textureUpFr[glTextureId] = frameCount;
             }
             if (metalTex != 0 && frameCount < 3) {
                 MetalLogger.info(
@@ -554,7 +554,7 @@ public class MetalParticleRenderer {
         }
     }
 
-    private boolean shouldRefreshTexture(long cached, int lastUpload,
+    private boolean shouldRefreshTex(long cached, int lastUpload,
             Identifier atlasId) {
         if (cached == TEXTURE_UNCACHED || lastUpload < 0) {
             return true;
@@ -574,7 +574,7 @@ public class MetalParticleRenderer {
         return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
     }
 
-    private int getGlTextureIdForAtlas(Identifier atlasId) {
+    private int getGlTexIdForAtlas(Identifier atlasId) {
         if (MetalRenderClient.isBackendMode()) {
             return 0;
         }
@@ -601,18 +601,18 @@ public class MetalParticleRenderer {
                 NativeBridge.nDestroyTexture2D(h);
         }
         java.util.Arrays.fill(textureCache, TEXTURE_UNCACHED);
-        java.util.Arrays.fill(textureUploadFrame, -1);
+        java.util.Arrays.fill(textureUpFr, -1);
         MetalLogger.info("particle tex cache cleared");
     }
 
     public void shutdown() {
         active = false;
-        cachedParticlePipeline = 0;
-        cachedParticleFallbackPipeline = 0;
+        cachedPartPipe = 0;
+        partFallbackPipe = 0;
         textureReadbackBuf = null;
         texturePixelBuf = null;
         for (int i = 0; i < count; i++)
-            capturedParticlePool.get(i).atlasId = null;
+            capturedPartPool.get(i).atlasId = null;
         count = 0;
         for (int _ti = 0; _ti < TEXTURE_CACHE_SIZE; _ti++) {
             long h = textureCache[_ti];
@@ -620,7 +620,7 @@ public class MetalParticleRenderer {
                 NativeBridge.nDestroyTexture2D(h);
         }
         java.util.Arrays.fill(textureCache, TEXTURE_UNCACHED);
-        java.util.Arrays.fill(textureUploadFrame, -1);
+        java.util.Arrays.fill(textureUpFr, -1);
         for (int i = 0; i < 3; i++) {
             if (vbufs[i] != 0) {
                 NativeBridge.nDestroyBuffer(vbufs[i]);

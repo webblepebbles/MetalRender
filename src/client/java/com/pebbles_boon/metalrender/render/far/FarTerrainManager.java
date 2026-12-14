@@ -3,7 +3,7 @@ package com.pebbles_boon.metalrender.render.far;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.config.MetalRenderConfig;
 import com.pebbles_boon.metalrender.nativebridge.NativeBridge;
-import com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher;
+import com.pebbles_boon.metalrender.render.chunk.ChunkMesher;
 import com.pebbles_boon.metalrender.render.far.seed.FarSeedSource;
 import com.pebbles_boon.metalrender.render.far.seed.SeedColumns;
 import com.pebbles_boon.metalrender.util.MetalLogger;
@@ -30,6 +30,11 @@ import net.minecraft.world.level.storage.LevelResource;
 public final class FarTerrainManager {
     private static final FarTerrainManager INSTANCE = new FarTerrainManager();
     private static final int MAX_INFLIGHT_PER_THREAD = 8;
+    private static final int QOS_UTILITY = 0x11;
+    private static final int QOS_BACKGROUND = 0x09;
+    private static volatile boolean qosUnavailable;
+    private static final long REQUEST_INTERVAL_NS = 16_000_000L;
+    private static final long NEAR_MASK_INTERVAL_NS = 50_000_000L;
     private static final double[] LADDER = { 0.0, 0.35, 1.0, 2.0, 4.0, 8.0, 16.0 };
     private static final double ZOOM_CAP = 3072.0;
     private static final double ZOOM_CAP_FULL = 16384.0;
@@ -73,7 +78,10 @@ public final class FarTerrainManager {
     private final java.util.concurrent.atomic.AtomicBoolean flushing = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.ExecutorService flusher = java.util.concurrent.Executors
             .newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "metalrender-far-flush");
+                Thread t = new Thread(() -> {
+                    setThreadQos(QOS_BACKGROUND);
+                    r.run();
+                }, "metalrender-far-flush");
                 t.setDaemon(true);
                 t.setPriority(Thread.MIN_PRIORITY);
                 return t;
@@ -100,6 +108,11 @@ public final class FarTerrainManager {
     private volatile float frameMsAvg;
     private long lastFrameNs;
     private long lastSwapNs;
+    private long lastRequestNs;
+    private long lastMaskNs;
+    private int lastMaskRd = Integer.MIN_VALUE;
+    private final LongArrayList requestScaffold = new LongArrayList();
+    private final LongArrayList requestRoots = new LongArrayList();
     private long lastCoverageNs;
     private long lastHealMs;
     private long lastSelectNs;
@@ -291,6 +304,7 @@ public final class FarTerrainManager {
         level = null;
     }
 
+    // start
     private void start(ClientLevel lvl, MetalRenderConfig cfg) {
         looks = FarLooks.get();
         if (looks == null) {
@@ -302,16 +316,22 @@ public final class FarTerrainManager {
         level = lvl;
         minY = lvl.getMinY();
         int cores = Runtime.getRuntime().availableProcessors();
-        int threads = cfg.farThreads > 0 ? cfg.farThreads : Math.max(2, cores / 2 - 1);
+        int perf = NativeBridge.nGetPerfCoreCount();
+        if (perf <= 0) {
+            perf = Math.max(2, cores / 2);
+        }
+        int threads = cfg.farThreads > 0 ? cfg.farThreads : Math.max(2, perf / 2);
         baseThreads = threads;
-        boostThreads = cfg.farThreads > 0 ? threads : Math.max(threads, Math.min(10, cores - 1));
-        threads = boostThreads;
-        poolBoosted = true;
+        boostThreads = cfg.farThreads > 0 ? threads : Math.max(threads, Math.min(4, perf));
+        poolBoosted = false;
         generation++;
         int gen = generation;
         pool = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, new PriorityBlockingQueue<>(),
                 r -> {
-                    Thread t = new Thread(r, "metalrender-far");
+                    Thread t = new Thread(() -> {
+                        setThreadQos(QOS_UTILITY);
+                        r.run();
+                    }, "metalrender-far");
                     t.setDaemon(true);
                     t.setPriority(Thread.MIN_PRIORITY);
                     return t;
@@ -520,6 +540,25 @@ public final class FarTerrainManager {
         editDue.putIfAbsent(ck, System.currentTimeMillis() + 400);
     }
 
+    private static void setThreadQos(int qosClass) {
+        if (qosUnavailable || !NativeBridge.isLibLoaded()) {
+            return;
+        }
+        try {
+            NativeBridge.nSetThreadQos(qosClass);
+        } catch (UnsatisfiedLinkError e) {
+            qosUnavailable = true;
+        }
+    }
+
+    public void onLightChanged(int sectionX, int sectionZ) {
+        if (!running || level == null) {
+            return;
+        }
+        long ck = ((long) sectionX << 32) | (sectionZ & 0xFFFFFFFFL);
+        editDue.putIfAbsent(ck, System.currentTimeMillis() + 1500);
+    }
+
     private void drainEdits() {
         if (editDue.isEmpty() || level == null) {
             return;
@@ -675,6 +714,7 @@ public final class FarTerrainManager {
         }
     }
 
+    // frame
     public void frame(double camX, double camY, double camZ) {
         MetalRenderConfig cfg = MetalRenderClient.getConfig();
         Minecraft mc = Minecraft.getInstance();
@@ -693,7 +733,7 @@ public final class FarTerrainManager {
         if (!settled && !running) {
             return;
         }
-        if (wantFar <= 0 || !CustomChunkMesher.tiersActive()) {
+        if (wantFar <= 0 || !ChunkMesher.tiersActive()) {
             if (running) {
                 stop();
             }
@@ -748,7 +788,12 @@ public final class FarTerrainManager {
             var buf = looks.snapshot(n);
             NativeBridge.nFarSetLooks(buf, n[0]);
         }
-        nearMask.update(mc.level, rd, camX, camZ, farRadius);
+        long maskNow = System.nanoTime();
+        if (rd != lastMaskRd || maskNow - lastMaskNs >= NEAR_MASK_INTERVAL_NS) {
+            lastMaskNs = maskNow;
+            lastMaskRd = rd;
+            nearMask.update(mc.level, rd, camX, camZ, farRadius);
+        }
         drainEdits();
         drainChanged();
         drainFinished();
@@ -825,7 +870,10 @@ public final class FarTerrainManager {
             fr = Math.min(coverage, fr + Math.max(2.0f, fr * 0.01f));
         }
         fogReach = fr;
-        request(camX, camZ);
+        if (zoomedView || nowNs - lastRequestNs >= REQUEST_INTERVAL_NS) {
+            lastRequestNs = nowNs;
+            request(camX, camZ);
+        }
         upload();
         if (frame % 600 == 300) {
             diagnose(camX, camZ);
@@ -1036,6 +1084,7 @@ public final class FarTerrainManager {
         }
     }
 
+    // select
     private void select(double cx, double cz, int rd) {
         selRd = rd;
         var zc = MetalRenderClient.getConfig();
@@ -1125,17 +1174,6 @@ public final class FarTerrainManager {
             }
         }
         return (float) d;
-    }
-
-    private boolean inView(long key, double cx, double cz) {
-        int sz = FarKeys.size(FarKeys.level(key));
-        double mx = FarKeys.originX(key) + sz * 0.5 - cx;
-        double mz = FarKeys.originZ(key) + sz * 0.5 - cz;
-        double ml = Math.sqrt(mx * mx + mz * mz);
-        if (ml <= sz) {
-            return true;
-        }
-        return aimed(mx, mz, ml, sz);
     }
 
     private boolean inTarget(long key) {
@@ -1552,7 +1590,7 @@ public final class FarTerrainManager {
         int cap = p.getMaximumPoolSize() * MAX_INFLIGHT_PER_THREAD;
         com.pebbles_boon.metalrender.render.MetalWorldRenderer wr = com.pebbles_boon.metalrender.render.MetalWorldRenderer
                 .getInstance();
-        CustomChunkMesher mesher = wr != null ? wr.getChunkMesher() : null;
+        ChunkMesher mesher = wr != null ? wr.getChunkMesher() : null;
         int backlog = mesher != null ? mesher.getPendingCount() : 0;
         if (backlog > 64) {
             cap = Math.max(2, cap / 3);
@@ -1583,8 +1621,10 @@ public final class FarTerrainManager {
         if (inflight.size() >= cap) {
             return;
         }
-        LongArrayList sc = new LongArrayList();
-        LongArrayList rc = new LongArrayList();
+        LongArrayList sc = requestScaffold;
+        LongArrayList rc = requestRoots;
+        sc.clear();
+        rc.clear();
         for (long key : scaffold) {
             if (!live.contains(key) && !built.contains(key) && !inflight.contains(key) && !uploaded.contains(key)) {
                 (rootKeys.contains(key) ? rc : sc).add(key);
@@ -1596,8 +1636,8 @@ public final class FarTerrainManager {
                 rc.add(key);
             }
         }
-        long[] order = sortedByPriority(sc, cx, cz);
-        long[] rorder = sortedByPriority(rc, cx, cz);
+        long[] order = sortedByPrio(sc, cx, cz);
+        long[] rorder = sortedByPrio(rc, cx, cz);
         int si = 0;
         int ri = 0;
         int scanned = 0;
@@ -1651,7 +1691,7 @@ public final class FarTerrainManager {
         }
     }
 
-    private long[] sortedByPriority(LongArrayList keys, double cx, double cz) {
+    private long[] sortedByPrio(LongArrayList keys, double cx, double cz) {
         long[] order = new long[keys.size()];
         for (int i = 0; i < order.length; i++) {
             order[i] = ((long) Float.floatToIntBits(priority(keys.getLong(i), cx, cz)) << 32) | i;

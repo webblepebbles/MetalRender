@@ -9,6 +9,7 @@ public final class MetalRenderConfig {
     public int biomeTransitionDetail = 2;
     public int targetFrameRate = 300;
     public int menuMaxFps = 0;
+    public int unfocusedMaxFps = 30;
     public int menuVsync = -1;
     public boolean prioritizeFpsOverTps = false;
     public int maxMemoryMB = 2048;
@@ -70,8 +71,8 @@ public final class MetalRenderConfig {
     public boolean farLodFade = true;
     public boolean farBiomeBlend = true;
     private static volatile float resolutionScale = 1.0f;
-    private static volatile boolean adaptiveResolutionEnabled = false;
-    private static volatile boolean metalFXTemporalEnabled = false;
+    private static volatile boolean adaptiveResOn = false;
+    private static volatile boolean metalFXTemporalOn = false;
     private static volatile boolean deepDebugActive = false;
 
     private static java.nio.file.Path configFile() {
@@ -84,7 +85,7 @@ public final class MetalRenderConfig {
                 .getConfigDir().resolve("metalrender-debug-next-run.flag");
     }
 
-    private static void activateOneRunDeepDebugIfRequested() {
+    private static void maybeDeepDbg() {
         java.nio.file.Path flagPath = deepDebugFlagFile();
         try {
             deepDebugActive = java.nio.file.Files.exists(flagPath);
@@ -97,7 +98,7 @@ public final class MetalRenderConfig {
     }
 
     public static MetalRenderConfig load() {
-        activateOneRunDeepDebugIfRequested();
+        maybeDeepDbg();
         MetalRenderConfig cfg = new MetalRenderConfig();
 
         try {
@@ -121,6 +122,8 @@ public final class MetalRenderConfig {
                     cfg.biomeTransitionDetail = obj.get("biomeTransitionDetail").getAsInt();
                 if (obj.has("menuMaxFps"))
                     cfg.menuMaxFps = obj.get("menuMaxFps").getAsInt();
+                if (obj.has("unfocusedMaxFps"))
+                    cfg.unfocusedMaxFps = obj.get("unfocusedMaxFps").getAsInt();
                 if (obj.has("menuVsync"))
                     cfg.menuVsync = obj.get("menuVsync").getAsInt();
                 if (obj.has("targetFrameRate"))
@@ -242,10 +245,10 @@ public final class MetalRenderConfig {
                     resolutionScale = clamp(obj.get("savedResolutionScale").getAsFloat(), 0.10f, 1.5f);
 
                 if (obj.has("enableAdaptiveResolution"))
-                    adaptiveResolutionEnabled = obj.get("enableAdaptiveResolution").getAsBoolean();
+                    adaptiveResOn = obj.get("enableAdaptiveResolution").getAsBoolean();
 
                 if (obj.has("enableMetalFXTemporal"))
-                    metalFXTemporalEnabled = obj.get("enableMetalFXTemporal").getAsBoolean();
+                    metalFXTemporalOn = obj.get("enableMetalFXTemporal").getAsBoolean();
             }
         } catch (Exception e) {
         }
@@ -292,8 +295,8 @@ public final class MetalRenderConfig {
             enableArgumentBuffers = false;
             off.append(" argumentBuffers");
         }
-        if (!metalFx && metalFXTemporalEnabled) {
-            metalFXTemporalEnabled = false;
+        if (!metalFx && metalFXTemporalOn) {
+            metalFXTemporalOn = false;
             off.append(" metalFXTemporal");
         }
         if (!progBlend && enableProgrammableBlending) {
@@ -336,6 +339,7 @@ public final class MetalRenderConfig {
             obj.addProperty("biomeTransitionDetail", biomeTransitionDetail);
             obj.addProperty("targetFrameRate", targetFrameRate);
             obj.addProperty("menuMaxFps", menuMaxFps);
+            obj.addProperty("unfocusedMaxFps", unfocusedMaxFps);
             obj.addProperty("menuVsync", menuVsync);
             obj.addProperty("prioritizeFpsOverTps", prioritizeFpsOverTps);
             obj.addProperty("maxMemoryMB", maxMemoryMB);
@@ -394,8 +398,8 @@ public final class MetalRenderConfig {
             obj.addProperty("customHexText", customHexText);
 
             obj.addProperty("savedResolutionScale", resolutionScale);
-            obj.addProperty("enableAdaptiveResolution", adaptiveResolutionEnabled);
-            obj.addProperty("enableMetalFXTemporal", metalFXTemporalEnabled);
+            obj.addProperty("enableAdaptiveResolution", adaptiveResOn);
+            obj.addProperty("enableMetalFXTemporal", metalFXTemporalOn);
             java.nio.file.Path path = configFile();
             java.nio.file.Files.createDirectories(path.getParent());
             java.nio.file.Files.writeString(path,
@@ -421,7 +425,8 @@ public final class MetalRenderConfig {
     }
 
     public static boolean isDeepDebugActive() {
-        return deepDebugActive;
+        boolean active = deepDebugActive;
+        return active;
     }
 
     public static void setDeepDebugActive(boolean enabled) {
@@ -454,19 +459,22 @@ public final class MetalRenderConfig {
     }
 
     public static boolean isAdaptiveResolutionEnabled() {
-        return adaptiveResolutionEnabled;
+        if (adaptiveResOn)
+            return true;
+        return false;
     }
 
     public static void setAdaptiveResolutionEnabled(boolean v) {
-        adaptiveResolutionEnabled = v;
+        adaptiveResOn = v;
     }
 
     public static boolean isMetalFXTemporalEnabled() {
-        return metalFXTemporalEnabled;
+        boolean enabled = metalFXTemporalOn;
+        return enabled;
     }
 
     public static void setMetalFXTemporalEnabled(boolean v) {
-        metalFXTemporalEnabled = v;
+        metalFXTemporalOn = v;
     }
 
     public static void loadFromSystemProperties() {
@@ -511,7 +519,14 @@ public final class MetalRenderConfig {
     }
 
     private static int clamp(int v, int lo, int hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
+        int out = v;
+        if (out < lo) {
+            out = lo;
+        }
+        if (out > hi) {
+            out = hi;
+        }
+        return out;
     }
 
     private static float clamp(float v, float lo, float hi) {

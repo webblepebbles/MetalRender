@@ -119,7 +119,7 @@ public class MetalCloudRenderer {
         long[] cells = null;
         int texW = 0;
         int texH = 0;
-        CloudRenderer.TextureData texData = vanillaTextureData(mc);
+        CloudRenderer.TextureData texData = vanillaTexData(mc);
         if (texData != null && texData.cells() != null
                 && texData.width() > 0 && texData.height() > 0) {
             cells = texData.cells();
@@ -367,7 +367,7 @@ public class MetalCloudRenderer {
         return (cell & 1L) != 0L;
     }
 
-    private CloudRenderer.TextureData vanillaTextureData(Minecraft mc) {
+    private CloudRenderer.TextureData vanillaTexData(Minecraft mc) {
         try {
             if (cloudRendererField == null && !reflectionWarned) {
                 try {

@@ -2,6 +2,7 @@ package com.pebbles_boon.metalrender.mixins;
 
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.render.MetalWorldRenderer;
+import com.pebbles_boon.metalrender.render.far.FarTerrainManager;
 import com.pebbles_boon.metalrender.util.MetalLogger;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.core.SectionPos;
@@ -40,6 +41,9 @@ public class ChunkCacheMixin {
 
     @Inject(method = "onLightUpdate", at = @At("RETURN"))
     private void metalrender$onLightUpdate(LightLayer layer, SectionPos pos, CallbackInfo ci) {
+        if (MetalRenderClient.isEnabled()) {
+            FarTerrainManager.get().onLightChanged(pos.x(), pos.z());
+        }
         if (!MetalWorldRenderer.legacyTerrainEnabled()) return;
         MetalWorldRenderer renderer = MetalRenderClient.getWorldRenderer();
         if (renderer != null) {

@@ -92,7 +92,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         VertexFormat format = !bindings.isEmpty() ? bindings.get(0) : null;
         this.translation = info != null && drawable ? null : SpirvTranslation.create(device, create, snapshot);
         this.vertexLayout = translation != null ? translation.vertexLayout()
-                : buildVertexLayout(create, format);
+                : buildVertLayout(create, format);
         if (System.getenv("METALRENDER_LAYOUT_LOG") != null && format != null && family != FamilyTable.Family.UNMAPPED) {
             StringBuilder sb = new StringBuilder();
             for (VertexFormatElement e : format.getElements()) {
@@ -316,9 +316,9 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         failed = false;
     }
 
-    private static int[] buildVertexLayout(CompiledRenderPipeline.CreateInfo create, VertexFormat format) {
+    private static int[] buildVertLayout(CompiledRenderPipeline.CreateInfo create, VertexFormat format) {
         if (format == null || create.vertexBuffers().isEmpty()) {
-            return buildVertexLayout(format);
+            return buildVertLayout(format);
         }
         List<VertexFormatElement> elements = new ArrayList<>(format.getElements());
         List<CompiledRenderPipeline.CreateInfo.AttribBinding> bindings = new ArrayList<>(create.attribBindings());
@@ -360,7 +360,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         return out;
     }
 
-    private static int[] buildVertexLayout(VertexFormat format) {
+    private static int[] buildVertLayout(VertexFormat format) {
         if (format == null) {
             return null;
         }

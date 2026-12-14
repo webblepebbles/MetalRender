@@ -83,7 +83,7 @@ public class MetalVertexConsumer implements VertexConsumer {
         this.normalX = x;
         this.normalY = y;
         this.normalZ = z;
-        commitToQuadBuffer();
+        commitToQuadBuf();
         return this;
     }
 
@@ -106,10 +106,10 @@ public class MetalVertexConsumer implements VertexConsumer {
         this.normalX = nx;
         this.normalY = ny;
         this.normalZ = nz;
-        commitToQuadBuffer();
+        commitToQuadBuf();
     }
 
-    private void commitToQuadBuffer() {
+    private void commitToQuadBuf() {
         int idx = quadVertexIndex;
         quadPos[idx][0] = posX;
         quadPos[idx][1] = posY;
@@ -127,19 +127,19 @@ public class MetalVertexConsumer implements VertexConsumer {
         if (quadVertexIndex == 4) {
             boolean flipWinding = shouldFlipQuadWinding();
             if (flipWinding) {
-                writeTriangleVertex(0);
-                writeTriangleVertex(2);
-                writeTriangleVertex(1);
-                writeTriangleVertex(0);
-                writeTriangleVertex(3);
-                writeTriangleVertex(2);
+                writeTriangleVert(0);
+                writeTriangleVert(2);
+                writeTriangleVert(1);
+                writeTriangleVert(0);
+                writeTriangleVert(3);
+                writeTriangleVert(2);
             } else {
-                writeTriangleVertex(0);
-                writeTriangleVertex(1);
-                writeTriangleVertex(2);
-                writeTriangleVertex(0);
-                writeTriangleVertex(2);
-                writeTriangleVertex(3);
+                writeTriangleVert(0);
+                writeTriangleVert(1);
+                writeTriangleVert(2);
+                writeTriangleVert(0);
+                writeTriangleVert(2);
+                writeTriangleVert(3);
             }
             quadVertexIndex = 0;
         }
@@ -170,7 +170,7 @@ public class MetalVertexConsumer implements VertexConsumer {
         return crossX * normalX + crossY * normalY + crossZ * normalZ < 0.0f;
     }
 
-    private void writeTriangleVertex(int qi) {
+    private void writeTriangleVert(int qi) {
         if (vertexCount >= maxVertices || buffer.remaining() < VERTEX_STRIDE)
             return;
         float px = quadPos[qi][0], py = quadPos[qi][1], pz = quadPos[qi][2];

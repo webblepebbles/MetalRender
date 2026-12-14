@@ -101,8 +101,10 @@ public final class MetalRenderCommands {
                                 .toggleVisible();
                         boolean nowVisible = MetalRenderProfiler
                                 .getInstance().isVisible();
-                        msg(ctx.getSource(), nowVisible ? "§aMetalRender profiler enabled"
-                                : "§eMetalRender profiler disabled");
+                        String res = "";
+                        if (nowVisible == true) { res = "§aMetalRender profiler enabled"; }
+                        else if (nowVisible == false) { res = "§eMetalRender profiler disabled"; }
+                        msg(ctx.getSource(), res);
                         return 1;
                     }))
                     .executes(ctx -> {

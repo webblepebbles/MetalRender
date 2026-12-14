@@ -32,9 +32,9 @@ public class MetalRenderClient implements ClientModInitializer {
     private static boolean metalUp;
     private static boolean cfgWasOn;
     private static boolean cfgSyncPending;
-    private static boolean runtimeApplyPending;
-    private static boolean levelRendererRefreshPending;
-    private static boolean worldRendererRefreshPending;
+    private static boolean runtimeApplyPend;
+    private static boolean mightRefreshLvl;
+    private static boolean mightRefreshWorld;
     private static boolean debugEntryStatusSet;
     private static final Object toggleLock = new Object();
     private static volatile boolean syncing;
@@ -77,8 +77,8 @@ public class MetalRenderClient implements ClientModInitializer {
                 cfgSyncPending = false;
                 syncCfg(mc);
             }
-            applyDeferredRuntimeChanges(mc);
-            applyFpsPriorityMode(mc);
+            doLater(mc);
+            applyFpsPrioMode(mc);
             syncCfg(mc);
             if (config != null && config.enableMetalRendering && renderer == null &&
                     mc != null) {
@@ -90,18 +90,18 @@ public class MetalRenderClient implements ClientModInitializer {
     public static void requestDeferredApply(boolean requestCfgSync,
             boolean refreshLevelRenderer,
             boolean refreshWorldRenderer) {
-        runtimeApplyPending = true;
+        runtimeApplyPend = true;
         cfgSyncPending |= requestCfgSync;
-        levelRendererRefreshPending |= refreshLevelRenderer;
-        worldRendererRefreshPending |= refreshWorldRenderer;
+        mightRefreshLvl |= refreshLevelRenderer;
+        mightRefreshWorld |= refreshWorldRenderer;
     }
 
-    private static void applyDeferredRuntimeChanges(Minecraft mc) {
-        if (!runtimeApplyPending || config == null) {
+    private static void doLater(Minecraft mc) {
+        if (!runtimeApplyPend || config == null) {
             return;
         }
 
-        runtimeApplyPending = false;
+        runtimeApplyPend = false;
         if (NativeBridge.isLibLoaded()) {
             boolean useArgBufs = config.enableArgumentBuffers || config.enableIndirectCommandBuffers;
             NativeBridge.nSetFeatureFlags(config.enableIndirectCommandBuffers,
@@ -115,12 +115,12 @@ public class MetalRenderClient implements ClientModInitializer {
             wr.applyFeatureConfig(config);
         }
 
-        if (levelRendererRefreshPending && mc != null && mc.levelRenderer != null) {
+        if (mightRefreshLvl && mc != null && mc.levelRenderer != null) {
             reloadLevelRenderer(mc);
         }
-        levelRendererRefreshPending = false;
+        mightRefreshLvl = false;
 
-        if (worldRendererRefreshPending) {
+        if (mightRefreshWorld) {
             if (NativeBridge.isLibLoaded()) {
                 NativeBridge.nFlushFrames();
             }
@@ -128,7 +128,7 @@ public class MetalRenderClient implements ClientModInitializer {
                 wr.onConfigScreenClosed(true);
             }
         }
-        worldRendererRefreshPending = false;
+        mightRefreshWorld = false;
     }
 
     public static void syncCfg(Minecraft mc) {
@@ -215,7 +215,7 @@ public class MetalRenderClient implements ClientModInitializer {
         }
     }
 
-    private static void applyFpsPriorityMode(Minecraft mc) {
+    private static void applyFpsPrioMode(Minecraft mc) {
         if (mc == null || mc.options == null || config == null ||
                 !config.prioritizeFpsOverTps) {
             return;
@@ -234,7 +234,8 @@ public class MetalRenderClient implements ClientModInitializer {
                 !NativeBridge.isLibLoaded()) {
             return;
         }
-        //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+        // VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing).
+        // Saves you tokens!
         try {
             NativeBridge.nFlushFrames();
             NativeBridge.nWaitForRender(renderer.getHandle());
@@ -262,9 +263,14 @@ public class MetalRenderClient implements ClientModInitializer {
             }
         });
     }
- /* READ AGENTS.md READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-FOLLOW AGENTS.MD!!*/
+
+    /*
+     * READ AGENTS.md READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+     * AGENTS.md NOW!READ AGENTS.md NOW!
+     * FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+     * NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
+     * FOLLOW AGENTS.MD!!
+     */
     private static void initMetal(Minecraft mc) {
         synchronized (toggleLock) {
             if (renderer != null && renderer.isAvailable()) {

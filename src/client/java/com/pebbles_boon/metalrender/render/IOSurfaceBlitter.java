@@ -22,7 +22,7 @@ public final class IOSurfaceBlitter {
     private int glTextureRect = 0;
     private int ioSurfaceFbo = 0;
     private int intermediateFbo = 0;
-    private int intermediateTexture = 0;
+    private int intermediateTex = 0;
     private int vao = 0;
     private int vbo = 0;
     private int shaderProgram = 0;
@@ -37,7 +37,7 @@ public final class IOSurfaceBlitter {
     private volatile boolean destroyed = false;
     private int blitFrameCount = 0;
     private boolean ioSurfaceFailed = false;
-    private int consecutiveFastPathFailures = 0;
+    private int fastFailed = 0;
     private static final int MAX_FAST_PATH_FAILURES = 3;
     private int lastIOSurfaceWidth = 0;
     private int lastIOSurfaceHeight = 0;
@@ -52,7 +52,7 @@ public final class IOSurfaceBlitter {
 
     private int cachedQuadPrevProgram = -1;
     private int cachedQuadPrevVao = -1;
-    private int cachedQuadPrevActiveTexture = -1;
+    private int quadPrevTex = -1;
     private int cachedQuadPrevTex = -1;
     private boolean cachedQuadWasDepth = false;
     private boolean cachedQuadWasBlend = false;
@@ -168,6 +168,7 @@ public final class IOSurfaceBlitter {
         try {
             deleteShaderProgram();
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
             if (rectShaderProgram != 0) {
@@ -176,14 +177,17 @@ public final class IOSurfaceBlitter {
                 rectTexSizeLoc = -1;
             }
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
             deleteQuadGeometry();
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
             deleteTextures();
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
             if (ioSurfaceFbo != 0) {
@@ -191,6 +195,7 @@ public final class IOSurfaceBlitter {
                 ioSurfaceFbo = 0;
             }
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
             if (intermediateFbo != 0) {
@@ -198,13 +203,15 @@ public final class IOSurfaceBlitter {
                 intermediateFbo = 0;
             }
         } catch (Throwable ignored) {
+            // ignore
         }
         try {
-            if (intermediateTexture != 0) {
-                GL11.glDeleteTextures(intermediateTexture);
-                intermediateTexture = 0;
+            if (intermediateTex != 0) {
+                GL11.glDeleteTextures(intermediateTex);
+                intermediateTex = 0;
             }
         } catch (Throwable ignored) {
+            // ignore
         }
         initialized = false;
         boundWidth = 0;
@@ -256,15 +263,15 @@ public final class IOSurfaceBlitter {
             }
             long t1 = System.nanoTime();
             if (!ioSurfaceFailed &&
-                    consecutiveFastPathFailures < MAX_FAST_PATH_FAILURES) {
+                    fastFailed < MAX_FAST_PATH_FAILURES) {
                 if (glTextureRect == 0) {
                     glTextureRect = GL11.glGenTextures();
                 }
                 boolean bound = NativeBridge.nBindIOSurfaceToTexture(metalHandle, glTextureRect);
                 long t2 = System.nanoTime();
-                if (bound && blitToIntermediateTexture(width, height)) {
+                if (bound && blitToIntermediateTex(width, height)) {
                     long t3 = System.nanoTime();
-                    consecutiveFastPathFailures = 0;
+                    fastFailed = 0;
                     boolean ok = drawFullscreenQuad(width, height);
                     long t4 = System.nanoTime();
                     double wMs = (t1 - t0) / 1_000_000.0;
@@ -297,12 +304,12 @@ public final class IOSurfaceBlitter {
                     }
                     return ok;
                 } else {
-                    consecutiveFastPathFailures++;
+                    fastFailed++;
                     if (blitFrameCount <= 10) {
                         MetalLogger.warn("[iosurface] fastpath fail #%d, slow fallback",
-                                consecutiveFastPathFailures);
+                                fastFailed);
                     }
-                    if (consecutiveFastPathFailures >= MAX_FAST_PATH_FAILURES) {
+                    if (fastFailed >= MAX_FAST_PATH_FAILURES) {
                         MetalLogger.warn("[iosurface] fastpath off (%d fails)",
                                 MAX_FAST_PATH_FAILURES);
                         ioSurfaceFailed = true;
@@ -326,7 +333,7 @@ public final class IOSurfaceBlitter {
         }
     }
 
-    private boolean blitToIntermediateTexture(int width, int height) {
+    private boolean blitToIntermediateTex(int width, int height) {
         com.pebbles_boon.metalrender.util.VanillaRenderState.setIOSurfaceBlitting(
                 true);
         try {
@@ -350,7 +357,7 @@ public final class IOSurfaceBlitter {
             if (ioSurfaceFbo == 0) {
                 ioSurfaceFbo = GL30.glGenFramebuffers();
             }
-            ensureIntermediateTexture(width, height);
+            ensureIntermediateTex(width, height);
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, ioSurfaceFbo);
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER,
@@ -398,21 +405,21 @@ public final class IOSurfaceBlitter {
         }
     }
 
-    private void ensureIntermediateTexture(int width, int height) {
-        if (intermediateTexture != 0 && boundWidth == width &&
+    private void ensureIntermediateTex(int width, int height) {
+        if (intermediateTex != 0 && boundWidth == width &&
                 boundHeight == height) {
             return;
         }
         readFboVerified = false;
         drawFboVerified = false;
-        if (intermediateTexture != 0) {
-            GL11.glDeleteTextures(intermediateTexture);
+        if (intermediateTex != 0) {
+            GL11.glDeleteTextures(intermediateTex);
         }
         if (intermediateFbo == 0) {
             intermediateFbo = GL30.glGenFramebuffers();
         }
-        intermediateTexture = GL11.glGenTextures();
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, intermediateTexture);
+        intermediateTex = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, intermediateTex);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
                 GL11.GL_NEAREST);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER,
@@ -424,7 +431,7 @@ public final class IOSurfaceBlitter {
         GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, GL11.GL_RGBA8, width, height);
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, intermediateFbo);
         GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0,
-                GL11.GL_TEXTURE_2D, intermediateTexture, 0);
+                GL11.GL_TEXTURE_2D, intermediateTex, 0);
         int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
         if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
             MetalLogger.error("[iosurface] inter fbo setup bad 0x%X", status);
@@ -521,7 +528,7 @@ public final class IOSurfaceBlitter {
         bDstA = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         cachedQuadPrevProgram = prevProgram;
         cachedQuadPrevVao = prevVao;
-        cachedQuadPrevActiveTexture = prevActiveTexture;
+        quadPrevTex = prevActiveTexture;
         cachedQuadPrevTex = prevTex;
         cachedQuadWasDepth = wasDepth;
         cachedQuadWasBlend = wasBlend;
@@ -553,7 +560,7 @@ public final class IOSurfaceBlitter {
             GL11.glColorMask(true, true, true, true);
             GL20.glUseProgram(shaderProgram);
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            int texToUse = intermediateTexture != 0 ? intermediateTexture : glTexture;
+            int texToUse = intermediateTex != 0 ? intermediateTex : glTexture;
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texToUse);
             GL30.glBindVertexArray(vao);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6);
@@ -642,9 +649,9 @@ public final class IOSurfaceBlitter {
             GL11.glDeleteTextures(glTexture);
             glTexture = 0;
         }
-        if (intermediateTexture != 0) {
-            GL11.glDeleteTextures(intermediateTexture);
-            intermediateTexture = 0;
+        if (intermediateTex != 0) {
+            GL11.glDeleteTextures(intermediateTex);
+            intermediateTex = 0;
         }
         boundWidth = 0;
         boundHeight = 0;
@@ -656,7 +663,7 @@ public final class IOSurfaceBlitter {
 
     private void resetFastPathState() {
         ioSurfaceFailed = false;
-        consecutiveFastPathFailures = 0;
+        fastFailed = 0;
         lastIOSurfaceWidth = 0;
         lastIOSurfaceHeight = 0;
     }
@@ -688,9 +695,9 @@ public final class IOSurfaceBlitter {
             GL11.glDeleteTextures(glTextureRect);
             glTextureRect = 0;
         }
-        if (intermediateTexture != 0) {
-            GL11.glDeleteTextures(intermediateTexture);
-            intermediateTexture = 0;
+        if (intermediateTex != 0) {
+            GL11.glDeleteTextures(intermediateTex);
+            intermediateTex = 0;
         }
     }
 }

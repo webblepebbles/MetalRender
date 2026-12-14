@@ -55,19 +55,19 @@ public class MetalEntityRenderer {
     private long device;
     private boolean active;
     private int frameCount;
-    private long lastEntityLogTime;
+    private long lastEntLogTime;
     private int captureCallsPerSec;
     private int renderCallsPerSec;
-    private int entitiesCapturedPerSec;
+    private int entCapPerSec;
     private final ByteBuffer vertexStagingBuffer;
     private final long[] vbufs = new long[3];
     private int vtxCount;
-    private long cachedEntityPipeline;
-    private boolean residencySetsInitialized;
+    private long cachedEntPipe;
+    private boolean resSetsReady;
     private final MetalVertexConsumer metalVertexConsumer;
     private final ArrayList<EntityDrawCommand> pendingDrawPool = new ArrayList<>();
     private int pendingDrawCount;
-    private final ArrayList<CapturedEntity> capturedEntityPool = new ArrayList<>();
+    private final ArrayList<CapturedEntity> capturedEntPool = new ArrayList<>();
     private int count;
     private final HashMap<Integer, Integer> submergedHoldFrames = new HashMap<>();
     private final long[] textureCache = new long[TEXTURE_CACHE_SIZE];
@@ -75,7 +75,7 @@ public class MetalEntityRenderer {
     private final CameraRenderState reusableCameraRenderState = new CameraRenderState();
     private final Vector3f[] overlayCorners = { new Vector3f(), new Vector3f(),
             new Vector3f(), new Vector3f() };
-    private MetalRenderCommandQueue reusableCmdQueue;
+    private MetalRenderCommandQueue reusableCmdQ;
 
     public MetalEntityRenderer() {
         vertexStagingBuffer = ByteBuffer.allocateDirect(MAX_BATCH_VERTICES * ENTITY_VERTEX_STRIDE)
@@ -92,9 +92,9 @@ public class MetalEntityRenderer {
                 vbufs[i] = NativeBridge.nCreateBuffer(
                         device, MAX_BATCH_VERTICES * ENTITY_VERTEX_STRIDE, 0);
             }
-            if (!residencySetsInitialized) {
+            if (!resSetsReady) {
                 ResidencySetManager.initialize(device);
-                residencySetsInitialized = true;
+                resSetsReady = true;
             }
             MetalLogger.info("entity wendewer: dev=%d vb0=%d vb1=%d vb2=%d",
                     device, vbufs[0], vbufs[1], vbufs[2]);
@@ -109,19 +109,20 @@ public class MetalEntityRenderer {
         return active;
     }
 
+    // capture entity
     public void captureEntity(Entity entity, float delta, Matrix4f model) {
         if (!active || entity == null || count >= MAX_ENTITIES_PER_FRAME) {
             return;
         }
-        entitiesCapturedPerSec++;
+        entCapPerSec++;
         captureCallsPerSec++;
 
         CapturedEntity captured;
-        if (count < capturedEntityPool.size()) {
-            captured = capturedEntityPool.get(count);
+        if (count < capturedEntPool.size()) {
+            captured = capturedEntPool.get(count);
         } else {
             captured = new CapturedEntity();
-            capturedEntityPool.add(captured);
+            capturedEntPool.add(captured);
         }
 
         captured.entity = entity;
@@ -202,7 +203,7 @@ public class MetalEntityRenderer {
         int boxFallbacks = 0;
 
         for (int entityIndex = 0; entityIndex < count; entityIndex++) {
-            CapturedEntity captured = capturedEntityPool.get(entityIndex);
+            CapturedEntity captured = capturedEntPool.get(entityIndex);
             Entity entity = captured.entity;
             if (entity == null || entity.isRemoved()) {
                 continue;
@@ -211,7 +212,7 @@ public class MetalEntityRenderer {
             int startVertex = metalVertexConsumer.getVertexCount();
             boolean usedModel = false;
             try {
-                usedModel = renderEntityModel(entity, captured, renderDispatcher, camX,
+                usedModel = renderEntModel(entity, captured, renderDispatcher, camX,
                         camY, camZ, delta);
             } catch (Throwable e) {
                 if (frameCount < 5) {
@@ -222,10 +223,10 @@ public class MetalEntityRenderer {
 
             if (!usedModel || metalVertexConsumer.getVertexCount() == startVertex) {
                 if (entity instanceof ItemEntity itemEntity) {
-                    boolean rendered = renderItemEntity(itemEntity, captured, camX, camY, camZ, delta);
+                    boolean rendered = renderItemEnt(itemEntity, captured, camX, camY, camZ, delta);
                     if (rendered) {
                         if (metalVertexConsumer.getVertexCount() > startVertex) {
-                            enqueueEntityDraws(startVertex, captured,
+                            enqueueEntDraws(startVertex, captured,
                                     captured.isHurt ? captured.hurtFactor : 0.0f);
                             drawn++;
                             modelCaptures++;
@@ -234,27 +235,27 @@ public class MetalEntityRenderer {
                     continue;
                 }
 
-                if (isFallingBlockEntity(entity) &&
+                if (isFallingBEnt(entity) &&
                         renderFallingBlockFallback(entity, captured, camX, camY, camZ)) {
                     if (metalVertexConsumer.getVertexCount() > startVertex) {
-                        enqueueEntityDraws(startVertex, captured, 0.0f);
+                        enqueueEntDraws(startVertex, captured, 0.0f);
                         drawn++;
                         modelCaptures++;
                     }
                     continue;
                 }
 
-                buildEntityQuads(entity, captured, camX, camY, camZ);
+                buildEntQuads(entity, captured, camX, camY, camZ);
                 int verticesAdded = metalVertexConsumer.getVertexCount() - startVertex;
                 if (verticesAdded > 0) {
-                    enqueueEntityDraws(startVertex, captured, captured.hurtFactor);
+                    enqueueEntDraws(startVertex, captured, captured.hurtFactor);
                     drawn++;
                     boxFallbacks++;
                 }
             } else {
                 int verticesAdded = metalVertexConsumer.getVertexCount() - startVertex;
                 if (verticesAdded > 0) {
-                    enqueueEntityDraws(startVertex, captured, captured.hurtFactor);
+                    enqueueEntDraws(startVertex, captured, captured.hurtFactor);
                     drawn++;
                     modelCaptures++;
                 }
@@ -264,9 +265,9 @@ public class MetalEntityRenderer {
         int beStart = metalVertexConsumer.getVertexCount();
         for (net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState beState : blockEntityStates) {
             try {
-                renderBlockEntity(beState, mc, camX, camY, camZ, delta);
+                renderBEnt(beState, mc, camX, camY, camZ, delta);
             } catch (Throwable e) {
-                if (blockEntityFailures++ < 10) {
+                if (blockEntFailures++ < 10) {
                     MetalLogger.warn("block entity fail: %s", e);
                 }
             }
@@ -284,17 +285,17 @@ public class MetalEntityRenderer {
             matrixStack.setIdentity();
             matrixStack.translate(breaking.blockPos().getX() - camX,
                     breaking.blockPos().getY() - camY, breaking.blockPos().getZ() - camZ);
-            if (reusableCmdQueue == null) {
-                reusableCmdQueue = new MetalRenderCommandQueue(metalVertexConsumer, 0x00F000F0);
+            if (reusableCmdQ == null) {
+                reusableCmdQ = new MetalRenderCommandQueue(metalVertexConsumer, 0x00F000F0);
             } else {
-                reusableCmdQueue.reset(metalVertexConsumer, 0x00F000F0);
+                reusableCmdQ.reset(metalVertexConsumer, 0x00F000F0);
             }
             java.util.ArrayList<net.minecraft.client.renderer.block.dispatch.BlockStateModelPart> breakingParts = new java.util.ArrayList<>();
             mc.getModelManager().getBlockStateModelSet().get(breaking.blockState()).collectParts(
                     net.minecraft.util.RandomSource.create(breaking.blockState().getSeed(breaking.blockPos())),
                     breakingParts);
-            reusableCmdQueue.submitBreakingBlockModel(matrixStack, breakingParts, breaking.progress(), false);
-            for (MetalRenderCommandQueue.DrawSegment segment : reusableCmdQueue.getSegments()) {
+            reusableCmdQ.submitBreakingBlockModel(matrixStack, breakingParts, breaking.progress(), false);
+            for (MetalRenderCommandQueue.DrawSegment segment : reusableCmdQ.getSegments()) {
                 enqueueDraw(segment.startVertex, segment.vertexCount, 0,
                         segment.glTextureId, segment.renderFlags);
             }
@@ -307,18 +308,18 @@ public class MetalEntityRenderer {
         }
     }
 
-    private int blockEntityFailures;
+    private int blockEntFailures;
 
-    private void renderBlockEntity(net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState state,
+    private void renderBEnt(net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState state,
             Minecraft mc, double camX, double camY, double camZ, float tickDelta) {
         if (state == null || state.blockPos == null) {
             return;
         }
         int light = state.lightCoords != 0 ? state.lightCoords : 0x00F000F0;
-        if (reusableCmdQueue == null) {
-            reusableCmdQueue = new MetalRenderCommandQueue(metalVertexConsumer, light);
+        if (reusableCmdQ == null) {
+            reusableCmdQ = new MetalRenderCommandQueue(metalVertexConsumer, light);
         } else {
-            reusableCmdQueue.reset(metalVertexConsumer, light);
+            reusableCmdQ.reset(metalVertexConsumer, light);
         }
         matrixStack.setIdentity();
         matrixStack.translate(state.blockPos.getX() - camX, state.blockPos.getY() - camY,
@@ -327,9 +328,9 @@ public class MetalEntityRenderer {
         if (camera != null && camera.isInitialized()) {
             camera.extractRenderState(reusableCameraRenderState, mc.getDeltaTracker());
         }
-        mc.getBlockEntityRenderDispatcher().submit(state, matrixStack, reusableCmdQueue,
+        mc.getBlockEntityRenderDispatcher().submit(state, matrixStack, reusableCmdQ,
                 reusableCameraRenderState);
-        for (MetalRenderCommandQueue.DrawSegment segment : reusableCmdQueue.getSegments()) {
+        for (MetalRenderCommandQueue.DrawSegment segment : reusableCmdQ.getSegments()) {
             enqueueDraw(segment.startVertex, segment.vertexCount, 0,
                     segment.glTextureId, segment.renderFlags);
         }
@@ -344,10 +345,10 @@ public class MetalEntityRenderer {
         return drawCommand;
     }
 
-    private void enqueueEntityDraws(int startVertex, CapturedEntity captured,
+    private void enqueueEntDraws(int startVertex, CapturedEntity captured,
             float hurtFactor) {
-        if (reusableCmdQueue != null) {
-            java.util.List<MetalRenderCommandQueue.DrawSegment> segs = reusableCmdQueue.getSegments();
+        if (reusableCmdQ != null) {
+            java.util.List<MetalRenderCommandQueue.DrawSegment> segs = reusableCmdQ.getSegments();
             if (segs != null && !segs.isEmpty()) {
                 for (MetalRenderCommandQueue.DrawSegment seg : segs) {
                     if (seg.vertexCount <= 0) {
@@ -407,8 +408,9 @@ public class MetalEntityRenderer {
         pendingDrawCount++;
     }
 
+    // render ent model
     @SuppressWarnings({ "rawtypes", "unchecked" })
-    private boolean renderEntityModel(Entity entity, CapturedEntity captured,
+    private boolean renderEntModel(Entity entity, CapturedEntity captured,
             EntityRenderDispatcher renderDispatcher,
             double camX, double camY, double camZ,
             float tickDelta) {
@@ -451,10 +453,10 @@ public class MetalEntityRenderer {
 
         int light = state.lightCoords != 0 ? state.lightCoords : 0x00F000F0;
         captured.light = light;
-        if (reusableCmdQueue == null) {
-            reusableCmdQueue = new MetalRenderCommandQueue(metalVertexConsumer, light);
+        if (reusableCmdQ == null) {
+            reusableCmdQ = new MetalRenderCommandQueue(metalVertexConsumer, light);
         } else {
-            reusableCmdQueue.reset(metalVertexConsumer, light);
+            reusableCmdQ.reset(metalVertexConsumer, light);
         }
 
         Minecraft mc = Minecraft.getInstance();
@@ -470,7 +472,7 @@ public class MetalEntityRenderer {
         }
 
         try {
-            renderer.submit(state, matrixStack, reusableCmdQueue,
+            renderer.submit(state, matrixStack, reusableCmdQ,
                     reusableCameraRenderState);
             if (hasFireRenderState(state) &&
                     reusableCameraRenderState.orientation != null) {
@@ -499,15 +501,15 @@ public class MetalEntityRenderer {
         } catch (Exception ignored) {
         }
         if (captured.glTextureId == 0) {
-            captured.glTextureId = resolveGenericRendererTexture(renderer, state);
+            captured.glTextureId = probablyRendTex(renderer, state);
         }
-        if (captured.glTextureId == 0 && reusableCmdQueue != null) {
-            captured.glTextureId = reusableCmdQueue.getRequestedGlTextureId();
+        if (captured.glTextureId == 0 && reusableCmdQ != null) {
+            captured.glTextureId = reusableCmdQ.getRequestedGlTextureId();
         }
         return true;
     }
 
-    private int resolveGenericRendererTexture(EntityRenderer<?, ?> renderer,
+    private int probablyRendTex(EntityRenderer<?, ?> renderer,
             EntityRenderState state) {
         try {
             for (Method method : renderer.getClass().getMethods()) {
@@ -544,8 +546,8 @@ public class MetalEntityRenderer {
     private void appendFireOverlay(CapturedEntity captured,
             EntityRenderState state, double ex, double ey,
             double ez, Quaternionf cameraOrientation) {
-        TextureAtlasSprite fire0 = getBlockAtlasSprite(FIRE_SPRITE_0);
-        TextureAtlasSprite fire1 = getBlockAtlasSprite(FIRE_SPRITE_1);
+        TextureAtlasSprite fire0 = getBAtlasSprite(FIRE_SPRITE_0);
+        TextureAtlasSprite fire1 = getBAtlasSprite(FIRE_SPRITE_1);
         int blockAtlasTextureId = getBlockAtlasTextureId();
         if (blockAtlasTextureId == 0 || (fire0 == null && fire1 == null)) {
             return;
@@ -646,7 +648,7 @@ public class MetalEntityRenderer {
         corner.add((float) ex, (float) ey, (float) ez);
     }
 
-    private TextureAtlasSprite getBlockAtlasSprite(Identifier spriteId) {
+    private TextureAtlasSprite getBAtlasSprite(Identifier spriteId) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) {
             return null;
@@ -790,6 +792,7 @@ public class MetalEntityRenderer {
         return true;
     }
 
+    // emit fallback baked quad
     private void emitFallbackBakedQuad(
             net.minecraft.client.resources.model.geometry.BakedQuad quad,
             net.minecraft.world.level.block.state.BlockState blockState,
@@ -886,49 +889,6 @@ public class MetalEntityRenderer {
         }
     }
 
-    private TextureAtlasSprite resolveFallingBlockSprite(Entity entity) {
-        Object blockState = invokeNamedMethod(entity, new String[] { "getBlockState" });
-        if (blockState == null) {
-            return null;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) {
-            return null;
-        }
-
-        Object blockRenderer = invokeNamedMethod(
-                mc, new String[] { "getBlockRenderer", "getBlockRenderDispatcher",
-                        "getBlockRenderManager" });
-        if (blockRenderer != null) {
-            Object model = invokeNamedMethod(
-                    blockRenderer, new String[] { "getBlockModel", "getModel" },
-                    blockState);
-            if (model != null) {
-                Object particleMaterial = invokeNamedMethod(
-                        model, new String[] { "particleMaterial", "getParticleIcon",
-                                "getParticleTexture" });
-                if (particleMaterial instanceof TextureAtlasSprite sprite) {
-                    return sprite;
-                }
-                Object sprite = invokeNamedMethod(particleMaterial,
-                        new String[] { "sprite", "getSprite" });
-                if (sprite instanceof TextureAtlasSprite textureAtlasSprite) {
-                    return textureAtlasSprite;
-                }
-            }
-        }
-
-        Object block = invokeNamedMethod(blockState, new String[] { "getBlock" });
-        Object blockId = invokeNamedMethod(BuiltInRegistries.BLOCK,
-                new String[] { "getKey" }, block);
-        if (blockId instanceof Identifier identifier) {
-            return getBlockAtlasSprite(Identifier.fromNamespaceAndPath(
-                    identifier.getNamespace(), "block/" + identifier.getPath()));
-        }
-        return null;
-    }
-
     private Object invokeNamedMethod(Object target, String[] methodNames,
             Object... args) {
         if (target == null) {
@@ -981,7 +941,7 @@ public class MetalEntityRenderer {
         return null;
     }
 
-    private boolean isFallingBlockEntity(Entity entity) {
+    private boolean isFallingBEnt(Entity entity) {
         return entity != null &&
                 entity.getClass().getSimpleName().equals("FallingBlockEntity");
     }
@@ -1011,7 +971,7 @@ public class MetalEntityRenderer {
         }
     }
 
-    private boolean renderItemEntity(ItemEntity entity, CapturedEntity captured,
+    private boolean renderItemEnt(ItemEntity entity, CapturedEntity captured,
             double camX, double camY, double camZ,
             float tickDelta) {
         try {
@@ -1107,7 +1067,7 @@ public class MetalEntityRenderer {
         }
     }
 
-    private void buildEntityQuads(Entity entity, CapturedEntity captured,
+    private void buildEntQuads(Entity entity, CapturedEntity captured,
             double camX, double camY, double camZ) {
         float tickDelta = captured.tickDelta;
         Vec3 position = entity.getPosition(tickDelta);
@@ -1153,18 +1113,6 @@ public class MetalEntityRenderer {
         metalVertexConsumer.vertex(x3, y3, z3, color, 0, 1, 0, light, nx, ny, nz);
     }
 
-    private void emitTexturedQuad(float x0, float y0, float z0, float x1,
-            float y1, float z1, float x2, float y2,
-            float z2, float x3, float y3, float z3,
-            float nx, float ny, float nz, float u0,
-            float u1, float v0, float v1, int color,
-            int light) {
-        metalVertexConsumer.vertex(x0, y0, z0, color, u0, v1, 0, light, nx, ny, nz);
-        metalVertexConsumer.vertex(x1, y1, z1, color, u1, v1, 0, light, nx, ny, nz);
-        metalVertexConsumer.vertex(x2, y2, z2, color, u1, v0, 0, light, nx, ny, nz);
-        metalVertexConsumer.vertex(x3, y3, z3, color, u0, v0, 0, light, nx, ny, nz);
-    }
-
     public void renderCapturedEntities(long ctx, boolean inWater,
             java.util.List<BlockBreakingRenderState> breakingStates,
             java.util.List<net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> blockEntityStates) {
@@ -1174,19 +1122,19 @@ public class MetalEntityRenderer {
         renderCallsPerSec++;
         long now = System.currentTimeMillis();
         if (MetalRenderConfig.isDeepDebugActive() &&
-                now - lastEntityLogTime >= 10000) {
+                now - lastEntLogTime >= 10000) {
             MetalLogger.info(
                     "entity stats: cap=%d/10s wendew=%d/10s ent=%d/10s",
-                    captureCallsPerSec, renderCallsPerSec, entitiesCapturedPerSec);
+                    captureCallsPerSec, renderCallsPerSec, entCapPerSec);
             captureCallsPerSec = 0;
             renderCallsPerSec = 0;
-            entitiesCapturedPerSec = 0;
-            lastEntityLogTime = now;
-        } else if (now - lastEntityLogTime >= 10000) {
+            entCapPerSec = 0;
+            lastEntLogTime = now;
+        } else if (now - lastEntLogTime >= 10000) {
             captureCallsPerSec = 0;
             renderCallsPerSec = 0;
-            entitiesCapturedPerSec = 0;
-            lastEntityLogTime = now;
+            entCapPerSec = 0;
+            lastEntLogTime = now;
         }
 
         buildMeshes(ctx, breakingStates, blockEntityStates);
@@ -1210,11 +1158,11 @@ public class MetalEntityRenderer {
             return;
         }
 
-        long entityPipeline = cachedEntityPipeline;
+        long entityPipeline = cachedEntPipe;
         if (entityPipeline == 0) {
             entityPipeline = NativeBridge.nGetEntityPipelineHandle(renderer.getHandle());
             if (entityPipeline != 0) {
-                cachedEntityPipeline = entityPipeline;
+                cachedEntPipe = entityPipeline;
             }
         }
 
@@ -1282,7 +1230,7 @@ public class MetalEntityRenderer {
 
         pendingDrawCount = 0;
         for (int entityIndex = 0; entityIndex < count; entityIndex++) {
-            capturedEntityPool.get(entityIndex).entity = null;
+            capturedEntPool.get(entityIndex).entity = null;
         }
         count = 0;
     }
@@ -1291,7 +1239,7 @@ public class MetalEntityRenderer {
         if (MetalRenderClient.isBackendMode() || glTextureId == 0 || device == 0) {
             return 0;
         }
-        long liveAtlas = getLiveBlockAtlasTexture(glTextureId);
+        long liveAtlas = getLiveBAtlasTex(glTextureId);
         if (liveAtlas != 0) {
             return liveAtlas;
         }
@@ -1338,7 +1286,7 @@ public class MetalEntityRenderer {
         }
     }
 
-    private long getLiveBlockAtlasTexture(int glTextureId) {
+    private long getLiveBAtlasTex(int glTextureId) {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) {
@@ -1373,7 +1321,7 @@ public class MetalEntityRenderer {
 
     public void shutdown() {
         active = false;
-        cachedEntityPipeline = 0;
+        cachedEntPipe = 0;
         count = 0;
         pendingDrawCount = 0;
         for (int textureIndex = 0; textureIndex < TEXTURE_CACHE_SIZE; textureIndex++) {
@@ -1390,7 +1338,7 @@ public class MetalEntityRenderer {
             }
         }
         ResidencySetManager.shutdown();
-        residencySetsInitialized = false;
+        resSetsReady = false;
         device = 0;
         MetalLogger.info("entity wendewer shut down");
     }

@@ -18,7 +18,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.platform.FramerateLimitTracker.FramerateThrottleReason;
 import com.pebbles_boon.metalrender.performance.MetalRenderProfiler;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
@@ -35,10 +37,10 @@ public class MinecraftClientMixin {
     @Unique
     private boolean metalrender$forcingStartupBlocker;
 
-    @Redirect(method = "<init>", at = @At(value = "INVOKE",
+    @WrapOperation(method = "<init>", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/PreferredGraphicsApi;getBackendsToTry()[Lcom/mojang/renderpearl/api/device/GpuBackend;"))
-    private GpuBackend[] metalrender$installMetalBackend(PreferredGraphicsApi api) {
-        GpuBackend[] original = api.getBackendsToTry();
+    private GpuBackend[] metalrender$installMetalBackend(PreferredGraphicsApi api, Operation<GpuBackend[]> call) {
+        GpuBackend[] original = call.call(api);
         if ("gl".equals(System.getProperty("metalrender.backend", "metal"))) { //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
             return original;
         }
@@ -145,39 +147,41 @@ public class MinecraftClientMixin {
         }
     }
 
-    @Redirect(method = "renderFrame", at = @At(value = "INVOKE",
+    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE",
             target = "Lcom/mojang/renderpearl/api/device/GpuSurface;present()V"))
-    private void metalrender$timeFlip(com.mojang.renderpearl.api.device.GpuSurface surface) {
+    private void metalrender$timeFlip(com.mojang.renderpearl.api.device.GpuSurface surface, Operation<Void> call) {
         long t0 = System.nanoTime();
-        surface.present();
+        call.call(surface);
         MetalRenderProfiler.getInstance().recordSwap(t0, System.nanoTime());
     }
 
-    @Redirect(method = "renderFrame", at = @At(value = "INVOKE",
+    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
-    private void metalrender$timeLimiter(int fps) {
+    private void metalrender$timeLimiter(int fps, Operation<Void> call) {
         long t0 = System.nanoTime();
-        //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
-        net.minecraft.client.Minecraft mcInst = net.minecraft.client.Minecraft.getInstance();
+        Minecraft mcInst = Minecraft.getInstance();
+        com.pebbles_boon.metalrender.config.MetalRenderConfig cfg = MetalRenderClient.getConfig();
+        int limit = fps;
         if (mcInst != null && mcInst.options != null) {
-            com.pebbles_boon.metalrender.config.MetalRenderConfig cfg =
-                    com.pebbles_boon.metalrender.MetalRenderClient.getConfig();
             com.pebbles_boon.metalrender.config.MetalRenderConfig.enforceMenuDisplay(mcInst.options, cfg);
-            int configured = cfg != null && cfg.menuMaxFps > 0 ? cfg.menuMaxFps : mcInst.options.framerateLimit().get();
-            if (fps <= 60 || fps == 30) {
-                fps = configured;
+            FramerateThrottleReason reason = mcInst.getFramerateLimitTracker().getThrottleReason();
+            boolean idle = reason == FramerateThrottleReason.WINDOW_ICONIFIED
+                    || reason == FramerateThrottleReason.SHORT_AFK
+                    || reason == FramerateThrottleReason.LONG_AFK;
+            if (!idle && (limit <= 60 || limit == 30)) {
+                limit = cfg != null && cfg.menuMaxFps > 0 ? cfg.menuMaxFps : mcInst.options.framerateLimit().get();
+            }
+            int unfocusedCap = cfg != null ? cfg.unfocusedMaxFps : 0;
+            if (unfocusedCap > 0 && !mcInst.isWindowActive() && (limit <= 0 || limit > unfocusedCap)) {
+                limit = unfocusedCap;
             }
         }
-        if (fps <= 0 || fps >= 260) {
+        if (limit <= 0 || limit >= 260 || UNCAPPED) {
             MetalRenderProfiler.getInstance().recordLimiter(0);
             return;
         }
-        if (UNCAPPED) {
-            MetalRenderProfiler.getInstance().recordLimiter(0);
-            return;
-        }
-        if (PRECISE_LIMITER && fps > 0 && com.pebbles_boon.metalrender.nativebridge.NativeBridge.isLibLoaded()) {
-            long period = 1_000_000_000L / fps;
+        if (PRECISE_LIMITER && com.pebbles_boon.metalrender.nativebridge.NativeBridge.isLibLoaded()) {
+            long period = 1_000_000_000L / limit;
             long target = metalrender$lastLimitedFrame + period;
             long remaining = target - System.nanoTime();
             if (remaining > 200_000L) {
@@ -189,7 +193,7 @@ public class MinecraftClientMixin {
             long now = System.nanoTime();
             metalrender$lastLimitedFrame = now - target > period ? now : target;
         } else {
-            net.minecraft.client.FramerateLimiter.limitDisplayFPS(fps);
+            call.call(limit);
         }
         MetalRenderProfiler.getInstance().recordLimiter(System.nanoTime() - t0);
     }

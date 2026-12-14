@@ -1096,7 +1096,7 @@ public final class QuadTiers {
             int stateId = (int) meta;
             int local = (int) (meta >>> 32);
             int off = at * 8;
-            ext.putShort(off, (short) CustomChunkMesher.hostBlockId(stateId));
+            ext.putShort(off, (short) ChunkMesher.hostBlockId(stateId));
             ext.put(off + 2, (byte) ((local & 15) | (((local >> 4) & 15) << 4)));
             ext.put(off + 3, (byte) ((local >> 8) & 15));
         }

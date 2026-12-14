@@ -31,7 +31,7 @@ public class MetalWeatherRenderer {
     private final ByteBuffer staging;
     private final long[] vbufs = new long[3];
     private int vtxCount;
-    private long cachedWeatherPipeline;
+    private long cachedWeatherPipe;
     private long rainTexture;
     private int rainGlId = -1;
     private long snowTexture;
@@ -127,11 +127,11 @@ public class MetalWeatherRenderer {
             return;
         }
 
-        long pipeline = cachedWeatherPipeline;
+        long pipeline = cachedWeatherPipe;
         if (pipeline == 0) {
             pipeline = weatherPipelineHandle(renderer.getHandle());
             if (pipeline != 0) {
-                cachedWeatherPipeline = pipeline;
+                cachedWeatherPipe = pipeline;
             }
         }
         if (pipeline == 0) {
@@ -144,14 +144,14 @@ public class MetalWeatherRenderer {
         NativeBridge.nSetWaterFog(ctx, 0.0f);
 
         if (rainCount > 0) {
-            long tex = getOrCreatePrecipTexture(true);
+            long tex = getOrCreatePrecipTex(true);
             if (tex != 0) {
                 NativeBridge.nBindEntityTexture(ctx, tex);
                 NativeBridge.nDrawEntityBuffer(ctx, vb, rainCount, 0, 0x8);
             }
         }
         if (snowCount > 0) {
-            long tex = getOrCreatePrecipTexture(false);
+            long tex = getOrCreatePrecipTex(false);
             if (tex != 0) {
                 NativeBridge.nBindEntityTexture(ctx, tex);
                 NativeBridge.nDrawEntityBuffer(ctx, vb, snowCount, snowStart, 0x8);
@@ -366,7 +366,7 @@ public class MetalWeatherRenderer {
         return null;
     }
 
-    private long getOrCreatePrecipTexture(boolean rain) {
+    private long getOrCreatePrecipTex(boolean rain) {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.getTextureManager() == null) {
@@ -427,7 +427,7 @@ public class MetalWeatherRenderer {
 
     public void shutdown() {
         active = false;
-        cachedWeatherPipeline = 0;
+        cachedWeatherPipe = 0;
         if (rainTexture != 0) {
             NativeBridge.nDestroyTexture2D(rainTexture);
             rainTexture = 0;

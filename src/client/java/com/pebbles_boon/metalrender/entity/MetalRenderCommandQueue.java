@@ -45,7 +45,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
     }
 
     private VertexConsumer vertexConsumer;
-    private int requestedGlTextureId;
+    private int requestedGlTexId;
     private int defaultLight;
     private final java.util.ArrayList<DrawSegment> segments = new java.util.ArrayList<>();
 
@@ -56,13 +56,13 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
 
     public void reset(VertexConsumer vertexConsumer, int light) {
         this.vertexConsumer = vertexConsumer;
-        this.requestedGlTextureId = 0;
+        this.requestedGlTexId = 0;
         this.defaultLight = light;
         this.segments.clear();
     }
 
     public int getRequestedGlTextureId() {
-        return requestedGlTextureId;
+        return requestedGlTexId;
     }
 
     public java.util.List<DrawSegment> getSegments() {
@@ -74,7 +74,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         return this;
     }
 
-    private int currentVertexCount() {
+    private int currentVertCnt() {
         if (vertexConsumer instanceof MetalVertexConsumer mvc) {
             return mvc.getVertexCount();
         }
@@ -89,15 +89,15 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (model == null) {
             return;
         }
-        int start = currentVertexCount();
+        int start = currentVertCnt();
         invokeSetupAnim(model, state);
         VertexConsumer target = uvMapping != null ? uvMapping.wrap(vertexConsumer) : vertexConsumer;
-        invokeRenderToBuffer(model, matrices, target, light, overlay, color);
-        int end = currentVertexCount();
+        invokeRenderToBuf(model, matrices, target, light, overlay, color);
+        int end = currentVertCnt();
         if (start >= 0 && end > start) {
-            int glId = resolveSpriteOrLayerTexture(null, layer);
+            int glId = probablySpriteTex(null, layer);
             if (glId != 0) {
-                requestedGlTextureId = glId;
+                requestedGlTexId = glId;
             }
             DrawSegment seg = new DrawSegment();
             seg.startVertex = start;
@@ -113,15 +113,15 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             boolean visible, boolean noCull, int color,
             ModelFeatureRenderer.CrumblingOverlay crumbling, int extra) {
         if (part != null && (visible || noCull)) {
-            int start = currentVertexCount();
+            int start = currentVertCnt();
             VertexConsumer target = sprite != null ? sprite.wrap(vertexConsumer) : vertexConsumer;
             part.render(matrices, target, light, overlay, color);
             //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
-            int end = currentVertexCount();
+            int end = currentVertCnt();
             if (start >= 0 && end > start) {
-                int glId = resolveSpriteOrLayerTexture(sprite, layer);
+                int glId = probablySpriteTex(sprite, layer);
                 if (glId != 0) {
-                    requestedGlTextureId = glId;
+                    requestedGlTexId = glId;
                 }
                 DrawSegment seg = new DrawSegment();
                 seg.startVertex = start;
@@ -155,17 +155,18 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         return 0;
     }
 
-    private static int resolveSpriteOrLayerTexture(TextureAtlasSprite sprite, RenderType layer) {
+    private static int probablySpriteTex(TextureAtlasSprite sprite, RenderType layer) {
         if (sprite != null && sprite.atlasLocation() != null) {
             int glId = getTextureGlId(sprite.atlasLocation());
             if (glId != 0) {
                 return glId;
             }
         }
-        return resolveRenderTypeTexture(layer);
+        return resolveRenderTypeTex(layer);
     }
 
-    private static int resolveRenderTypeTexture(RenderType layer) {
+    // resolve render type tex
+    private static int resolveRenderTypeTex(RenderType layer) {
         if (layer == null) {
             return 0;
         }
@@ -232,7 +233,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 Object map2 = getTextures.invoke(setup);
                 if (map2 instanceof java.util.Map<?, ?> m2) {
                     for (Object sampler : m2.values()) {
-                        int glId = glIdFromTextureAndSampler(sampler);
+                        int glId = glIdFromTexAndSampler(sampler);
                         if (glId != 0) {
                             return glId;
                         }
@@ -245,7 +246,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         return 0;
     }
 
-    private static int glIdFromTextureAndSampler(Object textureAndSampler) {
+    private static int glIdFromTexAndSampler(Object textureAndSampler) {
         if (textureAndSampler == null) {
             return 0;
         }
@@ -342,6 +343,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             EntityRenderState.LeashState leashData) {
     }
 
+    // submit moving block
     @Override
     public void submitMovingBlock(PoseStack matrices,
             MovingBlockRenderState state, int light) {
@@ -395,7 +397,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
 
         light = defaultLight != 0 ? defaultLight : 0x00F000F0;
-        int start = currentVertexCount();
+        int start = currentVertCnt();
         for (BlockStateModelPart part : parts) {
             if (part == null) {
                 continue;
@@ -412,7 +414,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 }
                 for (BakedQuad quad : quads) {
                     if (quad != null) {
-                        emitMovingBlockQuad(metalVertexConsumer, matrices, quad, state, light);
+                        emitMovingBQuad(metalVertexConsumer, matrices, quad, state, light);
                     }
                 }
             }
@@ -427,13 +429,13 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             }
             for (BakedQuad quad : unculled) {
                 if (quad != null) {
-                    emitMovingBlockQuad(metalVertexConsumer, matrices, quad, state, light);
+                    emitMovingBQuad(metalVertexConsumer, matrices, quad, state, light);
                 }
             }
         }
-        int end = currentVertexCount();
+        int end = currentVertCnt();
         if (end > start) {
-            requestedGlTextureId = blockAtlasTextureId;
+            requestedGlTexId = blockAtlasTextureId;
         }
     }
 
@@ -451,7 +453,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (blockAtlasTextureId == 0) {
             return;
         }
-        int start = currentVertexCount();
+        int start = currentVertCnt();
         for (BlockStateModelPart part : parts) {
             if (part == null) {
                 continue;
@@ -468,7 +470,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 }
                 for (BakedQuad quad : quads) {
                     if (quad != null) {
-                        emitBlockModelQuad(metalVertexConsumer, matrices, quad, colors,
+                        emitBModelQuad(metalVertexConsumer, matrices, quad, colors,
                                 defaultLight != 0 ? defaultLight : 0x00F000F0);
                     }
                 }
@@ -484,15 +486,15 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             }
             for (BakedQuad quad : unculled) {
                 if (quad != null) {
-                    emitBlockModelQuad(metalVertexConsumer, matrices, quad, colors,
+                    emitBModelQuad(metalVertexConsumer, matrices, quad, colors,
                             defaultLight != 0 ? defaultLight : 0x00F000F0);
                 }
             }
         }
-        int end = currentVertexCount();
+        int end = currentVertCnt();
         if (end > start) {
-            if (requestedGlTextureId == 0) {
-                requestedGlTextureId = blockAtlasTextureId;
+            if (requestedGlTexId == 0) {
+                requestedGlTexId = blockAtlasTextureId;
             }
             DrawSegment seg = new DrawSegment();
             seg.startVertex = start;
@@ -582,7 +584,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             return;
         }
         List<BakedQuad> quads = itemQuads.all();
-        int start = currentVertexCount();
+        int start = currentVertCnt();
         int actualLight = light != 0 ? light : (defaultLight != 0 ? defaultLight : 0x00F000F0);
         for (BakedQuad quad : quads) {
             if (quad == null) {
@@ -627,19 +629,19 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 baseColor = (baseColor & 0xFF000000) | (r << 16) | (g << 8) | b;
             }
             int quadLight = emission > 0 ? 0x00F000F0 : actualLight;
-            emitBakedQuadVertices(metalVertexConsumer, matrices, quad, baseColor, quadLight);
+            emitBakedQuadVerts(metalVertexConsumer, matrices, quad, baseColor, quadLight);
         }
-        int end = currentVertexCount();
+        int end = currentVertCnt();
         if (end > start) {
-            int texId = resolveItemTexture(quads);
+            int texId = resolveItemTex(quads);
             if (texId == 0) {
                 texId = getBlockAtlasTextureId();
             }
             if (texId == 0) {
-                texId = getItemsAtlasTextureId();
+                texId = getItemsAtlasTexId();
             }
             if (texId != 0) {
-                requestedGlTextureId = texId;
+                requestedGlTexId = texId;
             }
             DrawSegment seg = new DrawSegment();
             seg.startVertex = start;
@@ -654,13 +656,13 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
     public void submitCustomGeometry(PoseStack matrices, RenderType layer,
             SubmitNodeCollector.CustomGeometryRenderer custom) {
         if (custom != null) {
-            int start = currentVertexCount();
+            int start = currentVertCnt();
             custom.render(matrices.last(), vertexConsumer);
-            int end = currentVertexCount();
+            int end = currentVertCnt();
             if (start >= 0 && end > start) {
-                int glId = resolveRenderTypeTexture(layer);
+                int glId = resolveRenderTypeTex(layer);
                 if (glId != 0) {
-                    requestedGlTextureId = glId;
+                    requestedGlTexId = glId;
                 }
                 DrawSegment seg = new DrawSegment();
                 seg.startVertex = start;
@@ -694,7 +696,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
     }
 
-    private void invokeRenderToBuffer(Model<?> model, PoseStack matrices, VertexConsumer vertexConsumer,
+    private void invokeRenderToBuf(Model<?> model, PoseStack matrices, VertexConsumer vertexConsumer,
             int light, int overlay, int color) {
         try {
             Method method = model.getClass().getMethod(
@@ -713,46 +715,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
     }
 
-    private boolean invokeNamedMethod(Object target, String[] methodNames,
-            Object... args) {
-        if (target == null) {
-            return false;
-        }
-        for (String methodName : methodNames) {
-            Method method = findCompatibleMethod(target.getClass(), methodName, args);
-            if (method == null) {
-                continue;
-            }
-            try {
-                method.setAccessible(true);
-                method.invoke(target, args);
-                return true;
-            } catch (ReflectiveOperationException ignored) {
-            }
-        }
-        return false;
-    }
-
-    private TextureAtlasSprite getMovingBlockSprite(MovingBlockRenderState state) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getModelManager() == null) {
-            return null;
-        }
-
-        BlockStateModelSet modelSet = mc.getModelManager().getBlockStateModelSet();
-        if (modelSet == null) {
-            return null;
-        }
-
-        try {
-            return modelSet.getParticleMaterial(state.blockState).sprite();
-        } catch (Exception ignored) {
-            BlockStateModel model = modelSet.get(state.blockState);
-            return model != null ? model.particleMaterial().sprite() : null;
-        }
-    }
-
-    private void emitMovingBlockQuad(MetalVertexConsumer mvc, PoseStack matrices,
+    private void emitMovingBQuad(MetalVertexConsumer mvc, PoseStack matrices,
             BakedQuad quad, MovingBlockRenderState state, int light) {
         int tintIndex;
         boolean shade;
@@ -768,7 +731,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
         int baseColor = 0xFFFFFFFF;
         if (tintIndex >= 0) {
-            baseColor = resolveBlockTint(state.blockState, state,
+            baseColor = resolveBTint(state.blockState, state,
                     state.blockPos != null ? state.blockPos : BlockPos.ZERO, tintIndex);
         }
         float shadeFactor = 1.0f;
@@ -784,10 +747,10 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (emission > 0) {
             light = 0x00F000F0;
         }
-        emitBakedQuadVertices(mvc, matrices, quad, baseColor, light);
+        emitBakedQuadVerts(mvc, matrices, quad, baseColor, light);
     }
 
-    private void emitBlockModelQuad(MetalVertexConsumer mvc, PoseStack matrices,
+    private void emitBModelQuad(MetalVertexConsumer mvc, PoseStack matrices,
             BakedQuad quad, int[] colors, int light) {
         int tintIndex;
         boolean shade;
@@ -822,7 +785,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (emission > 0) {
             light = 0x00F000F0;
         }
-        emitBakedQuadVertices(mvc, matrices, quad, baseColor, light);
+        emitBakedQuadVerts(mvc, matrices, quad, baseColor, light);
     }
 
     private static float diffuseShade(MovingBlockRenderState state, Direction dir) {
@@ -849,7 +812,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
     private static final float ENTITY_SHADER_LY = 1.0f;
     private static final float ENTITY_SHADER_LZ = 0.5f;
 
-    private void emitBakedQuadVertices(MetalVertexConsumer mvc, PoseStack matrices,
+    private void emitBakedQuadVerts(MetalVertexConsumer mvc, PoseStack matrices,
             BakedQuad quad, int color, int light) {
         float invLen = 1.0f / (float) Math.sqrt(
                 ENTITY_SHADER_LX * ENTITY_SHADER_LX + ENTITY_SHADER_LY * ENTITY_SHADER_LY
@@ -877,7 +840,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
     }
 
-    private static int resolveBlockTint(BlockState blockState,
+    private static int resolveBTint(BlockState blockState,
             net.minecraft.client.renderer.block.BlockAndTintGetter level,
             BlockPos pos, int tintIndex) {
         if (tintIndex < 0 || blockState == null) {
@@ -908,34 +871,6 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         }
     }
 
-    private void emitTexturedQuad(PoseStack matrices,
-            float x0, float y0, float z0,
-            float x1, float y1, float z1,
-            float x2, float y2, float z2,
-            float x3, float y3, float z3,
-            float nx, float ny, float nz,
-            float u0, float u1, float v0, float v1,
-            int color, int light) {
-        if (!(vertexConsumer instanceof MetalVertexConsumer metalVertexConsumer)) {
-            return;
-        }
-
-        Vector3f normal = new Vector3f(nx, ny, nz);
-        matrices.last().normal().transform(normal);
-        if (normal.lengthSquared() > 1.0e-6f) {
-            normal.normalize();
-        }
-
-        emitVertex(metalVertexConsumer, matrices, x0, y0, z0, u0, v1, color, light,
-                normal);
-        emitVertex(metalVertexConsumer, matrices, x1, y1, z1, u1, v1, color, light,
-                normal);
-        emitVertex(metalVertexConsumer, matrices, x2, y2, z2, u1, v0, color, light,
-                normal);
-        emitVertex(metalVertexConsumer, matrices, x3, y3, z3, u0, v0, color, light,
-                normal);
-    }
-
     private void emitVertex(MetalVertexConsumer metalVertexConsumer,
             PoseStack matrices, float x, float y, float z,
             float u, float v, int color, int light,
@@ -944,42 +879,6 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         matrices.last().pose().transformPosition(position);
         metalVertexConsumer.vertex(position.x, position.y, position.z, color, u, v,
                 0, light, normal.x, normal.y, normal.z);
-    }
-
-    private Object invokeNamedMethodValue(Object target, String[] methodNames,
-            Object... args) {
-        if (target == null) {
-            return null;
-        }
-        for (String methodName : methodNames) {
-            Method method = findCompatibleMethod(target.getClass(), methodName, args);
-            if (method == null) {
-                continue;
-            }
-            try {
-                method.setAccessible(true);
-                return method.invoke(target, args);
-            } catch (ReflectiveOperationException ignored) {
-            }
-        }
-        return null;
-    }
-
-    private Object getNamedFieldValue(Object target, String[] fieldNames) {
-        if (target == null) {
-            return null;
-        }
-        for (Class<?> current = target.getClass(); current != null; current = current.getSuperclass()) {
-            for (String fieldName : fieldNames) {
-                try {
-                    var field = current.getDeclaredField(fieldName);
-                    field.setAccessible(true);
-                    return field.get(target);
-                } catch (ReflectiveOperationException ignored) {
-                }
-            }
-        }
-        return null;
     }
 
     private Method findCompatibleMethod(Class<?> targetClass, String methodName,
@@ -1031,7 +930,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         return 0;
     }
 
-    private int getItemsAtlasTextureId() {
+    private int getItemsAtlasTexId() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getTextureManager() == null) {
             return 0;
@@ -1043,7 +942,7 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         return 0;
     }
 
-    private int resolveItemTexture(List<BakedQuad> quads) {
+    private int resolveItemTex(List<BakedQuad> quads) {
         if (quads != null) {
             for (BakedQuad quad : quads) {
                 if (quad == null) {
@@ -1065,6 +964,6 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
         if (blockId != 0) {
             return blockId;
         }
-        return getItemsAtlasTextureId();
+        return getItemsAtlasTexId();
     }
 }

@@ -302,6 +302,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     private int cx, cy, cw, ch;
     private int sx, sy, sw, sh;
 
+    // apply theme
     private static void applyTheme(UiTheme t) {
         if (t == null)
             t = UiTheme.LIQUID_GLASS;
@@ -389,7 +390,12 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         float luminance = 0.2126f * ARGB.srgbToLinearChannel(ARGB.red(color))
                 + 0.7152f * ARGB.srgbToLinearChannel(ARGB.green(color))
                 + 0.0722f * ARGB.srgbToLinearChannel(ARGB.blue(color));
-        return luminance > 0.179f ? 0xFF19232D : 0xFFF9FCFF;
+        int dark = 0xFF19232D;
+        int light = 0xFFF9FCFF;
+        if (luminance > 0.179f) {
+            return dark;
+        }
+        return light;
     }
 
     private int pendingRenderDist;
@@ -500,10 +506,13 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     private static final int HEX_APPLY_W = 54;
 
     private int contentH() {
+        int result = ch;
         if (selectedTab == 5) {
-            return Math.max(40, ch - HEX_AREA_H);
+            result = Math.max(40, ch - HEX_AREA_H);
+            return result;
+        } else {
+            return result;
         }
-        return ch;
     }
 
     private int hexTop() {
@@ -619,7 +628,10 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         int r = Math.round((a >> 16 & 0xFF) + ((b >> 16 & 0xFF) - (a >> 16 & 0xFF)) * t);
         int g = Math.round((a >> 8 & 0xFF) + ((b >> 8 & 0xFF) - (a >> 8 & 0xFF)) * t);
         int bl = Math.round((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
-        return r << 16 | g << 8 | bl;
+        int rgb = r << 16;
+        rgb |= g << 8;
+        rgb |= bl;
+        return rgb;
     }
 
     private static int softSolidRgb(int rgb) {
@@ -636,7 +648,8 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
 
     private String glassTintLabel() {
         String t = config.glassTint == null ? "NONE" : config.glassTint;
-        return t.isEmpty() ? "None" : t.charAt(0) + t.substring(1).toLowerCase(java.util.Locale.ROOT);
+        String tmp = t;
+        return tmp.length() == 0 ? "None" : t.charAt(0) + t.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
     private int glassTintRgb() {
@@ -757,6 +770,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         ctx.fill(px + 12, fy, px + pw - 12, fy + 1, div);
     }
 
+    // render sidebar
     private void renderSidebar(GuiGraphicsExtractor ctx, int mx, int my) {
         var font = getFont();
         int btnH = sidebarButtonHeight();
@@ -808,12 +822,10 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         ctx.fill(sx + sw + SIDEBAR_GAP / 2, sy, sx + sw + SIDEBAR_GAP / 2 + 1, sy + sh, sep);
     }
 
-    private void renderTabs(GuiGraphicsExtractor ctx, int mx, int my) {
-        renderSidebar(ctx, mx, my);
-    }
-
     private int sidebarButtonGap() {
-        return sh < 240 ? 4 : 6;
+        int gap = 6;
+        if (sh < 240) gap = 4;
+        return gap;
     }
 
     private int sidebarButtonHeight() {
@@ -900,7 +912,9 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     private int sliderWidthFor(Row r) {
         int maxByCard = r.layoutW - 14 - 60 - 16 - 70 - 16;
         int w = Math.min(SLIDER_W, maxByCard);
-        return Math.max(70, Math.min(SLIDER_W, w));
+        int result = Math.max(70, Math.min(SLIDER_W, w));
+        if (result > SLIDER_W) result = SLIDER_W;
+        return result;
     }
 
     private void renderRows(GuiGraphicsExtractor ctx, int mx, int my) {
@@ -1153,6 +1167,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         }
     }
 
+    // draw pill
     private void drawPill(GuiGraphicsExtractor ctx, int x, int y, boolean on, String key) {
         long now = System.nanoTime();
         ToggleMotion motion = toggleMotions.get(key);
@@ -1343,7 +1358,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
 
     @Override
     public void onClose() {
-        applyPendingVanillaSettings();
+        doVanillaStuff();
         settings.save(pendingRenderDist != initialRenderDist);
 
         Minecraft mc = Minecraft.getInstance();
@@ -1351,7 +1366,7 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
             mc.gui.setScreen(parent);
     }
 
-    private void applyPendingVanillaSettings() {
+    private void doVanillaStuff() {
         Options o = Minecraft.getInstance().options;
         o.renderDistance().set(pendingRenderDist);
         if (config.prioritizeFpsOverTps) {
@@ -1466,7 +1481,9 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
     }
 
     private boolean isFullWidth(Row r) {
-        return r.type == RT.SECTION || r.type == RT.THEME || r.type == RT.SLIDER;
+        if (r.type == RT.SECTION || r.type == RT.THEME)
+            return true;
+        return r.type == RT.SLIDER;
     }
 
     private void computeLayout() {
@@ -1764,17 +1781,6 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
                 opt.set(vals[next]);
             }
         }
-    }
-
-    private static void fr(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int col) {
-        ctx.fill(x, y, x + w, y + h, col);
-    }
-
-    private static void drawRectOutline(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int col) {
-        ctx.fill(x, y, x + w, y + 1, col);
-        ctx.fill(x, y + h - 1, x + w, y + h, col);
-        ctx.fill(x, y, x + 1, y + h, col);
-        ctx.fill(x + w - 1, y, x + w, y + h, col);
     }
 
     private static int cl(int v, int lo, int hi) {

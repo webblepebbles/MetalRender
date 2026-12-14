@@ -12,17 +12,17 @@ public class CullingOrcreator {
     private final long[] visibleClusterKeys = new long[MAX_REGIONS];
     private final LongOpenHashSet visibleClusterSet = new LongOpenHashSet();
     private volatile long lastUploadNs;
-    private volatile int visibleClusterCount;
+    private volatile int visibleClusterCnt;
     private volatile boolean active;
     private volatile boolean cpuFallbackEnabled;
-    private volatile int droppedClusterCount;
+    private volatile int droppedClusterCnt;
     private volatile long lastCapWarnMs;
     private volatile boolean capped;
 
     private int[] sectionVisits = new int[0];
     private byte[] sectionQueued = new byte[0];
     private byte[] sectionExpanded = new byte[0];
-    private byte[] sectionPendingExits = new byte[0];
+    private byte[] sectionPendExits = new byte[0];
     private long[] sectionQueue = new long[0];
     private long[] sectionReached = new long[0];
     private int sectionToken;
@@ -89,7 +89,7 @@ public class CullingOrcreator {
             sectionMasks = new long[size];
             sectionQueued = new byte[size];
             sectionExpanded = new byte[size];
-            sectionPendingExits = new byte[size];
+            sectionPendExits = new byte[size];
             sectionQueue = new long[size];
             sectionReached = new long[size];
             sectionToken = 0;
@@ -114,7 +114,7 @@ public class CullingOrcreator {
         long cameraKey = sectionKey(camSecX, camSecY, camSecZ);
         sectionVisits[startIndex] = stamp | 63;
         sectionExpanded[startIndex] = 0;
-        sectionPendingExits[startIndex] = 63;
+        sectionPendExits[startIndex] = 63;
         sectionQueued[startIndex] = 1;
         sectionQueue[0] = cameraKey;
         int reached = 0;
@@ -128,7 +128,7 @@ public class CullingOrcreator {
             int x = (int) (key >> 42), y = (int) (key << 22 >> 44), z = (int) (key << 42 >> 42);
             int index = ((x - x0) * h + y - minSecY) * w + z - z0;
             sectionQueued[index] = 0;
-            int freshExits = sectionPendingExits[index] & ~sectionExpanded[index]
+            int freshExits = sectionPendExits[index] & ~sectionExpanded[index]
                     & outwardExits(x, y, z, camSecX, camSecY, camSecZ);
             sectionExpanded[index] |= (byte) freshExits;
             for (int direction = 0; direction < 6; direction++) {
@@ -141,13 +141,13 @@ public class CullingOrcreator {
                 if (first) {
                     sectionVisits[nextIndex] = stamp;
                     sectionExpanded[nextIndex] = 0;
-                    sectionPendingExits[nextIndex] = 0;
+                    sectionPendExits[nextIndex] = 0;
                     sectionQueued[nextIndex] = 0;
                     if (!loadedOnly || sectionMasks[nextIndex] < 0) sectionReached[reached++] = sectionKey(nx, ny, nz);
                 } else if ((sectionVisits[nextIndex] & nextIncoming) != 0) continue;
                 sectionVisits[nextIndex] |= nextIncoming;
                 int nextExits = (int) (sectionMasks[nextIndex] >>> ((direction ^ 1) * 6)) & 63;
-                sectionPendingExits[nextIndex] |= (byte) nextExits;
+                sectionPendExits[nextIndex] |= (byte) nextExits;
                 if (sectionQueued[nextIndex] == 0 && (nextExits & ~sectionExpanded[nextIndex]
                         & outwardExits(nx, ny, nz, camSecX, camSecY, camSecZ)) != 0) {
                     sectionQueue[tail] = sectionKey(nx, ny, nz);
@@ -169,20 +169,20 @@ public class CullingOrcreator {
     }
 
     public boolean markCluster(int clusterX, int clusterZ) {
-        if (visibleClusterCount >= MAX_REGIONS) {
+        if (visibleClusterCnt >= MAX_REGIONS) {
             return false;
         }
         long key = clusterKey(clusterX, clusterZ);
         if (!visibleClusterSet.add(key)) {
             return false;
         }
-        visibleClusterKeys[visibleClusterCount++] = key;
+        visibleClusterKeys[visibleClusterCnt++] = key;
         return true;
     }
 
     public void resetMarks() {
         visibleClusterSet.clear();
-        visibleClusterCount = 0;
+        visibleClusterCnt = 0;
         capped = false;
     }
 
@@ -194,8 +194,8 @@ public class CullingOrcreator {
             if (capped) {
                 NativeBridge.nSetClusterCullingEnabled(false);
             } else {
-                NativeBridge.nUploadClusterVisibilityKeys(visibleClusterKeys, visibleClusterCount);
-                NativeBridge.nSetClusterCullingEnabled(visibleClusterCount > 0);
+                NativeBridge.nUploadClusterVisibilityKeys(visibleClusterKeys, visibleClusterCnt);
+                NativeBridge.nSetClusterCullingEnabled(visibleClusterCnt > 0);
             }
             lastUploadNs = System.nanoTime();
         } catch (UnsatisfiedLinkError e) {
@@ -222,7 +222,7 @@ public class CullingOrcreator {
             maxBlockY = t;
         }
         resetMarks();
-        droppedClusterCount = 0;
+        droppedClusterCnt = 0;
         int clusterRadius = Math.min(MAX_REGIONS / 2,
                 Math.max(1, (chunkRadius + CLUSTER_X - 1) / CLUSTER_X + 1));
         int cameraChunkX = (int) Math.floor(cameraX / 16.0f);
@@ -245,20 +245,20 @@ public class CullingOrcreator {
                     continue;
                 }
                 if (!markCluster(clusterX, clusterZ)) {
-                    droppedClusterCount++;
+                    droppedClusterCnt++;
                 }
             }
         }
-        if (droppedClusterCount > 0) {
+        if (droppedClusterCnt > 0) {
             capped = true;
             long nowMs = System.currentTimeMillis();
             if (nowMs - lastCapWarnMs > 5000L) {
                 lastCapWarnMs = nowMs;
                 MetalLogger.warn("cluster cull capped at %d regions, dropped %d (fail-visible)",
-                        MAX_REGIONS, droppedClusterCount);
+                        MAX_REGIONS, droppedClusterCnt);
             }
         }
-        return visibleClusterCount;
+        return visibleClusterCnt;
     }
 
     public void setActive(boolean v) {

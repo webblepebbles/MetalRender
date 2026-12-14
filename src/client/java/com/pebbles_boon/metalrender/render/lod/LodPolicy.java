@@ -47,13 +47,13 @@ public final class LodPolicy {
 
     private int scanIndex;
     private int pruneCounter;
-    private boolean visibilityGateEnabled = true;
-    private boolean viewImpactEnabled = true;
+    private boolean visibilityGateOn = true;
+    private boolean viewImpactOn = true;
     private boolean stickyEnabled = true;
 
     public void setEnabled(boolean visibilityGate, boolean viewImpact, boolean sticky) {
-        this.visibilityGateEnabled = visibilityGate;
-        this.viewImpactEnabled = viewImpact;
+        this.visibilityGateOn = visibilityGate;
+        this.viewImpactOn = viewImpact;
         this.stickyEnabled = sticky;
     }
 
@@ -137,13 +137,13 @@ public final class LodPolicy {
     }
 
     private Decision decideUpgrade(ChunkState state, boolean visible, float viewScore) {
-        if (visibilityGateEnabled && !visible) {
+        if (visibilityGateOn && !visible) {
             return Decision.KEEP;
         }
-        if (viewImpactEnabled && viewScore <= 0.0f) {
+        if (viewImpactOn && viewScore <= 0.0f) {
             return Decision.KEEP;
         }
-        if (visibilityGateEnabled && state.visibleStreak < UPGRADE_CREDENTIAL_SCANS) {
+        if (visibilityGateOn && state.visibleStreak < UPGRADE_CREDENTIAL_SCANS) {
             return Decision.KEEP;
         }
         return Decision.UPGRADE;
@@ -156,7 +156,7 @@ public final class LodPolicy {
             return Decision.DOWNGRADE;
         }
         if (stickyEnabled) {
-            boolean inView = viewImpactEnabled
+            boolean inView = viewImpactOn
                     ? (visible && viewScore >= IN_VIEW_SCORE)
                     : visible;
             //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!

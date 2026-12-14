@@ -42,10 +42,10 @@ public class StartupBlockerOverlay extends Overlay {
         }
         ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), 0xFF000000);
 
-        ensureRuntimeTextureLoaded(TEXT);
-        ensureRuntimeTextureLoaded(BOTTOM_TEXT);
-        ensureRuntimeTextureLoaded(FOOTNOTE);
-        ensureRuntimeTextureLoaded(IMAGE);
+        ensureRuntimeTexLoaded(TEXT);
+        ensureRuntimeTexLoaded(BOTTOM_TEXT);
+        ensureRuntimeTexLoaded(FOOTNOTE);
+        ensureRuntimeTexLoaded(IMAGE);
         //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         if (!TEXT.loaded || !BOTTOM_TEXT.loaded || !FOOTNOTE.loaded ||
                 !IMAGE.loaded) {
@@ -111,7 +111,7 @@ public class StartupBlockerOverlay extends Overlay {
                 FOOTNOTE.height, FOOTNOTE.width, FOOTNOTE.height);
     }
 
-    private static void ensureRuntimeTextureLoaded(RuntimeTexture textureState) {
+    private static void ensureRuntimeTexLoaded(RuntimeTexture textureState) {
         if (textureState.loaded) {
             return;
         }

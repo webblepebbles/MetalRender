@@ -20,13 +20,13 @@ import org.lwjgl.opengl.GL30;
 public class MetalTextureManager {
     private static final net.minecraft.resources.Identifier BLOCKS_ATLAS_ID = TextureAtlas.LOCATION_BLOCKS;
     private final long deviceHandle;
-    private long blockAtlasTexture;
+    private long blockAtlasTex;
     private long lightmapTexture;
     private boolean blockAtlasBorrowed;
     private boolean lightmapBorrowed;
     private boolean blockAtlasLoaded;
     private boolean lightmapLoaded;
-    private boolean usingFallbackBlockAtlas;
+    private boolean fallbackAtlas;
     private int blockAtlasWidth;
     private int blockAtlasHeight;
     private int blockAtlasMipLevels = 1;
@@ -34,9 +34,9 @@ public class MetalTextureManager {
     private int lightmapHeight;
     private byte[] atlasUploadData = null;
     private byte[] atlasReadbackScratch = null;
-    private byte[] lightmapUploadData = null;
-    private ByteBuffer atlasPixelBuffer = null;
-    private ByteBuffer lightmapPixelBuffer = null;
+    private byte[] lightmapUpData = null;
+    private ByteBuffer atlasPixelBuf = null;
+    private ByteBuffer lightmapPixelBuf = null;
     private static final boolean ATLAS_RECTS = MetalRenderConfig.getBool("metalrender.atlasRects", true);
     private static final boolean ATLAS_BATCH_UPLOAD = MetalRenderConfig.getBool("metalrender.atlasBatchUpload", true);
     private static final boolean ATLAS_TIME_HEARTBEAT = MetalRenderConfig.getBool("metalrender.atlasTimeHeartbeat", true);
@@ -62,11 +62,14 @@ public class MetalTextureManager {
     private static final double ATLAS_ADAPTIVE_COST_THRESHOLD_MS = 1.5;
     private static final double ATLAS_ADAPTIVE_DELAY_SCALE = 60.0;
     private static final long ATLAS_ADAPTIVE_MAX_DELAY_MS = 700L;
-    private long lastAtlasUploadMs = 0L;
+    private long lastAtlasUpMs = 0L;
     private boolean atlasBackoffActive;
     private long atlasExtraDelayMs;
     private static final int LIGHTMAP_MIN_UPLOAD_INTERVAL = 2;
-    private static final long LIGHTMAP_MIN_GAME_TIME_DELTA = 4L;
+    private static final int LIGHTMAP_MAX_RETRY_DELAY = 64;
+    private int lightmapRetryDelay = 1;
+    private int lightmapRetryCountdown = 0;
+    private int lightmapGeneration = 0;
     private int atlasFramesSinceUpload = 0;
     private int lightmapFramesSinceUpload = 0;
     private volatile double lastAtlasMs;
@@ -80,9 +83,6 @@ public class MetalTextureManager {
         return lastLightmapMs;
     }
 
-    private long lastLightmapObservedGameTime = Long.MIN_VALUE;
-    private long lastUploadedLightmapGameTime = Long.MIN_VALUE;
-
     public static void markAtlasDirty() {
         atlasDirty = true;
     }
@@ -91,6 +91,7 @@ public class MetalTextureManager {
         this.deviceHandle = deviceHandle;
     }
 
+    // load block atlas
     public void loadBlockAtlas() {
         try {
             Minecraft mc = Minecraft.getInstance();
@@ -100,7 +101,7 @@ public class MetalTextureManager {
             if (atlasTexture == null) {
                 MetalLogger.info("atlas not weady");
                 blockAtlasLoaded = true;
-                usingFallbackBlockAtlas = true;
+                fallbackAtlas = true;
                 return;
             }
             int glTexId = 0;
@@ -112,10 +113,10 @@ public class MetalTextureManager {
                         foundAtlas == null ? -1 : ((TextureAtlasAccessor) foundAtlas).metalrender$getSprites().size(),
                         gpuTex == null ? "null" : gpuTex.getClass().getName());
                 if (foundAtlas != null) {
-                    com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+                    com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                             .setAtlasSprites(((TextureAtlasAccessor) foundAtlas).metalrender$getSprites());
                 }
-                borrowBlockAtlas(gpuTex);
+                borrowBAtlas(gpuTex);
                 return;
             }
             if (GlTextureAccess.gl(gpuTex) instanceof GlTextureAccess.Gl glTex) {
@@ -124,7 +125,7 @@ public class MetalTextureManager {
             if (glTexId == 0) {
                 MetalLogger.info("atlas gl id 0");
                 blockAtlasLoaded = true;
-                usingFallbackBlockAtlas = true;
+                fallbackAtlas = true;
                 return;
             }
             int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
@@ -137,7 +138,7 @@ public class MetalTextureManager {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
                 MetalLogger.info("atlas bad dim %dx%d", width, height);
                 blockAtlasLoaded = true;
-                usingFallbackBlockAtlas = true;
+                fallbackAtlas = true;
                 return;
             }
             ByteBuffer pixels = BufferUtils.createByteBuffer(width * height * 4);
@@ -150,10 +151,10 @@ public class MetalTextureManager {
             long newTexture = NativeBridge.nCreateTexture2D(deviceHandle, width,
                     height, mipLevels, data);
             if (newTexture != 0) {
-                if (blockAtlasTexture != 0 && blockAtlasTexture != newTexture) {
-                    NativeBridge.nDestroyTexture2D(blockAtlasTexture);
+                if (blockAtlasTex != 0 && blockAtlasTex != newTexture) {
+                    NativeBridge.nDestroyTexture2D(blockAtlasTex);
                 }
-                blockAtlasTexture = newTexture;
+                blockAtlasTex = newTexture;
                 blockAtlasWidth = width;
                 blockAtlasHeight = height;
                 blockAtlasMipLevels = mipLevels;
@@ -173,39 +174,39 @@ public class MetalTextureManager {
                     animatedRects = rects.stream().mapToInt(Integer::intValue).toArray();
                     MetalLogger.info("atlas animated sprites: %d", animatedRects.length / 4);
                 }
-                releaseAtlasBuffers();
+                releaseAtlasBufs();
                 blockAtlasLoaded = true;
-                usingFallbackBlockAtlas = false;
+                fallbackAtlas = false;
                 MetalLogger.info("atlas weady: %dx%d h=%d mips=%d", width, height,
                         newTexture, mipLevels);
             } else {
                 MetalLogger.error("atlas tex create fail");
                 blockAtlasLoaded = true;
-                usingFallbackBlockAtlas = true;
+                fallbackAtlas = true;
             }
         } catch (Exception e) {
             MetalLogger.error("atlas load fail: %s", e.getMessage());
             blockAtlasLoaded = true;
-            usingFallbackBlockAtlas = true;
+            fallbackAtlas = true;
         }
     }
 
-    private void borrowBlockAtlas(Object gpuTex) {
+    private void borrowBAtlas(Object gpuTex) {
         blockAtlasLoaded = true;
         animatedRects = new int[0];
         if (!(gpuTex instanceof MetalTexture metalTex) || metalTex.handle() == 0) {
-            usingFallbackBlockAtlas = true;
+            fallbackAtlas = true;
             return;
         }
-        if (blockAtlasTexture != 0 && !blockAtlasBorrowed) {
-            NativeBridge.nDestroyTexture2D(blockAtlasTexture);
+        if (blockAtlasTex != 0 && !blockAtlasBorrowed) {
+            NativeBridge.nDestroyTexture2D(blockAtlasTex);
         }
-        blockAtlasTexture = metalTex.handle();
+        blockAtlasTex = metalTex.handle();
         blockAtlasBorrowed = true;
         blockAtlasWidth = metalTex.getWidth(0);
         blockAtlasHeight = metalTex.getHeight(0);
         blockAtlasMipLevels = metalTex.getMipLevels();
-        usingFallbackBlockAtlas = false;
+        fallbackAtlas = false;
         lastFullReadMs = System.currentTimeMillis();
         atlasDirty = false;
     }
@@ -215,12 +216,12 @@ public class MetalTextureManager {
             Minecraft mc = Minecraft.getInstance();
             TextureHandle atlasTexture = mc != null ? GlTextureAccess.handle(BLOCKS_ATLAS_ID) : null;
             if (atlasTexture != null && GlTextureAccess.gpuTexture(atlasTexture) instanceof MetalTexture metalTex
-                    && metalTex.handle() != blockAtlasTexture) {
-                borrowBlockAtlas(metalTex);
+                    && metalTex.handle() != blockAtlasTex) {
+                borrowBAtlas(metalTex);
             }
             return;
         }
-        if (blockAtlasTexture == 0 || usingFallbackBlockAtlas) return;
+        if (blockAtlasTex == 0 || fallbackAtlas) return;
         long t0 = System.nanoTime();
         try {
             atlasFramesSinceUpload++;
@@ -233,7 +234,7 @@ public class MetalTextureManager {
             } else {
                 if (atlasFramesSinceUpload < ATLAS_HEARTBEAT_FRAMES) return;
                 long minIntervalMs = atlasBackoffActive ? ATLAS_BACKOFF_INTERVAL_MS : ATLAS_MIN_UPLOAD_INTERVAL_MS;
-                if (now - lastAtlasUploadMs < minIntervalMs + atlasExtraDelayMs) return;
+                if (now - lastAtlasUpMs < minIntervalMs + atlasExtraDelayMs) return;
             }
             int mipLevels = currentMipmapLevels();
             if (mipLevels != blockAtlasMipLevels) {
@@ -260,28 +261,28 @@ public class MetalTextureManager {
                 if (ATLAS_RECTS && dirty && animatedRects.length > 0 && updateAnimatedRects(glTex.glId())) {
                     atlasDirty = false;
                     atlasFramesSinceUpload = 0;
-                    lastAtlasUploadMs = now;
+                    lastAtlasUpMs = now;
                     return;
                 }
                 int dataSize = width * height * 4;
-                if (atlasPixelBuffer == null || atlasPixelBuffer.capacity() < dataSize) {
-                    atlasPixelBuffer = BufferUtils.createByteBuffer(dataSize);
+                if (atlasPixelBuf == null || atlasPixelBuf.capacity() < dataSize) {
+                    atlasPixelBuf = BufferUtils.createByteBuffer(dataSize);
                 }
                 if (atlasReadbackScratch == null || atlasReadbackScratch.length < dataSize) {
                     atlasReadbackScratch = new byte[dataSize];
                 }
-                atlasPixelBuffer.clear();
+                atlasPixelBuf.clear();
                 long syncStartNs = System.nanoTime();
-                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, atlasPixelBuffer);
-                atlasPixelBuffer.get(atlasReadbackScratch, 0, dataSize);
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, atlasPixelBuf);
+                atlasPixelBuf.get(atlasReadbackScratch, 0, dataSize);
                 MetalRenderProfiler.getInstance().recordAtlasSplit(System.nanoTime() - syncStartNs, 0, 0);
                 uploadAtlasDiff(width, height, dataSize);
                 lastFullReadMs = now;
-                releaseAtlasBuffers();
+                releaseAtlasBufs();
                 trackAtlasSyncCost(syncStartNs);
                 atlasDirty = false;
                 atlasFramesSinceUpload = 0;
-                lastAtlasUploadMs = now;
+                lastAtlasUpMs = now;
             } finally {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
             }
@@ -295,9 +296,9 @@ public class MetalTextureManager {
         }
     }
 
-    private void releaseAtlasBuffers() {
+    private void releaseAtlasBufs() {
         if (ATLAS_RECTS && ATLAS_RELEASE_BUFFERS) {
-            atlasPixelBuffer = null;
+            atlasPixelBuf = null;
             atlasReadbackScratch = null;
             atlasUploadData = null;
         }
@@ -350,12 +351,12 @@ public class MetalTextureManager {
         rectBytes.position(0).limit((int) total);
         long uploadStartNs = System.nanoTime();
         if (ATLAS_BATCH_UPLOAD) {
-            NativeBridge.nUpdateTextureRects(blockAtlasTexture, animatedRects.length / 4, animatedRects, rectBytes);
+            NativeBridge.nUpdateTextureRects(blockAtlasTex, animatedRects.length / 4, animatedRects, rectBytes);
         } else {
             int offset = 0;
             for (int i = 0; i < animatedRects.length; i += 4) {
                 int length = animatedRects[i + 2] * animatedRects[i + 3] * 4;
-                NativeBridge.nUpdateTextureRects(blockAtlasTexture, 1,
+                NativeBridge.nUpdateTextureRects(blockAtlasTex, 1,
                         java.util.Arrays.copyOfRange(animatedRects, i, i + 4), rectBytes.slice(offset, length));
                 offset += length;
             }
@@ -364,12 +365,13 @@ public class MetalTextureManager {
         return true;
     }
 
+    // upload atlas diff
     private void uploadAtlasDiff(int width, int height, int dataSize) {
         byte[] fresh = atlasReadbackScratch;
         byte[] mirror = atlasUploadData;
         if (mirror == null || mirror.length != dataSize) {
             long uploadStartNs = System.nanoTime();
-            NativeBridge.nUpdateTexture2D(blockAtlasTexture, width, height, fresh);
+            NativeBridge.nUpdateTexture2D(blockAtlasTex, width, height, fresh);
             com.pebbles_boon.metalrender.performance.MetalRenderProfiler.getInstance()
                     .recordAtlasSplit(0, 0, System.nanoTime() - uploadStartNs);
             if (atlasUploadData == null || atlasUploadData.length < dataSize) {
@@ -441,7 +443,7 @@ public class MetalTextureManager {
             int y0 = span[0];
             int y1 = span[1];
             long uploadStartNs = System.nanoTime();
-            NativeBridge.nUpdateTexture2DRegion(blockAtlasTexture, width, 0, y0,
+            NativeBridge.nUpdateTexture2DRegion(blockAtlasTex, width, 0, y0,
                     width, y1 - y0, fresh);
             com.pebbles_boon.metalrender.performance.MetalRenderProfiler.getInstance()
                     .recordAtlasSplit(0, 0, System.nanoTime() - uploadStartNs);
@@ -469,29 +471,15 @@ public class MetalTextureManager {
     }
 
     public void updateLightmap() {
-        if (lightmapTexture == 0)
+        if (lightmapTexture == 0 || !lightmapDirty)
             return;
+        lightmapFramesSinceUpload++;
+        if (lightmapFramesSinceUpload < LIGHTMAP_MIN_UPLOAD_INTERVAL)
+            return;
+        lightmapFramesSinceUpload = 0;
         long t0 = System.nanoTime();
         try {
-            Minecraft mc = Minecraft.getInstance();
-            long gameTime = mc != null && mc.level != null ? mc.level.getGameTime()
-                    : Long.MIN_VALUE;
-            boolean forced = lightmapDirty;
-            lightmapDirty = false;
-            if (!forced && gameTime == lastLightmapObservedGameTime)
-                return;
-            lastLightmapObservedGameTime = gameTime;
-            if (!forced && lastUploadedLightmapGameTime != Long.MIN_VALUE &&
-                    gameTime != Long.MIN_VALUE &&
-                    gameTime - lastUploadedLightmapGameTime < LIGHTMAP_MIN_GAME_TIME_DELTA) {
-                return;
-            }
-            lightmapFramesSinceUpload++;
-            if (!forced && lightmapFramesSinceUpload < LIGHTMAP_MIN_UPLOAD_INTERVAL)
-                return;
-            lightmapFramesSinceUpload = 0;
-            uploadLightmap();
-            lastUploadedLightmapGameTime = gameTime;
+            tryUpLitmap();
         } finally {
             long lightNs = System.nanoTime() - t0;
             lastLightmapMs = lightNs / 1_000_000.0;
@@ -503,10 +491,25 @@ public class MetalTextureManager {
     }
 
     public void loadLightmap() {
+        if (lightmapLoaded)
+            return;
         lightmapFramesSinceUpload = 0;
-        lastLightmapObservedGameTime = Long.MIN_VALUE;
-        lastUploadedLightmapGameTime = Long.MIN_VALUE;
-        uploadLightmap();
+        tryUpLitmap();
+    }
+
+    private void tryUpLitmap() {
+        if (lightmapRetryCountdown > 0) {
+            lightmapRetryCountdown--;
+            return;
+        }
+        lightmapDirty = false;
+        if (uploadLightmap()) {
+            lightmapRetryDelay = 1;
+            return;
+        }
+        lightmapDirty = true;
+        lightmapRetryCountdown = lightmapRetryDelay;
+        lightmapRetryDelay = Math.min(lightmapRetryDelay * 2, LIGHTMAP_MAX_RETRY_DELAY);
     }
 
     public boolean isBlockAtlasLoaded() {
@@ -518,15 +521,27 @@ public class MetalTextureManager {
     }
 
     public boolean isUsingFallbackBlockAtlas() {
-        return usingFallbackBlockAtlas;
+        return fallbackAtlas;
     }
 
     public long getBlockAtlasTexture() {
-        return blockAtlasTexture;
+        return blockAtlasTex;
     }
 
     public long getLightmapTexture() {
         return lightmapTexture;
+    }
+
+    public int getLightmapGeneration() {
+        return lightmapGeneration;
+    }
+
+    private static boolean hasLight(byte[] data, int size) {
+        for (int i = 0; i < size; i += 4) {
+            if (data[i] != 0 || data[i + 1] != 0 || data[i + 2] != 0)
+                return true;
+        }
+        return false;
     }
 
     private int currentMipmapLevels() {
@@ -540,36 +555,41 @@ public class MetalTextureManager {
         return 1;
     }
 
-    private void uploadLightmap() {
+    private boolean uploadLightmap() {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || mc.gameRenderer == null) {
-                return;
+                return false;
             }
             var lightmapView = mc.gameRenderer.levelLightmap();
             if (lightmapView == null) {
-                return;
+                return false;
             }
             int glTexId = 0;
             var gpuTexture = lightmapView.texture();
             if (MetalRenderClient.isBackendMode()) {
                 if (gpuTexture instanceof MetalTexture metalTex && metalTex.handle() != 0) {
-                    if (lightmapTexture != 0 && !lightmapBorrowed) {
-                        NativeBridge.nDestroyTexture2D(lightmapTexture);
+                    long handle = metalTex.handle();
+                    if (handle != lightmapTexture) {
+                        if (lightmapTexture != 0 && !lightmapBorrowed) {
+                            NativeBridge.nDestroyTexture2D(lightmapTexture);
+                        }
+                        lightmapTexture = handle;
+                        lightmapGeneration++;
                     }
-                    lightmapTexture = metalTex.handle();
                     lightmapBorrowed = true;
                     lightmapWidth = metalTex.getWidth(0);
                     lightmapHeight = metalTex.getHeight(0);
                     lightmapLoaded = true;
+                    return true;
                 }
-                return;
+                return false;
             }
             if (GlTextureAccess.gl(gpuTexture) instanceof GlTextureAccess.Gl glTexture) {
                 glTexId = glTexture.glId();
             }
             if (glTexId == 0) {
-                return;
+                return false;
             }
             int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, glTexId);
@@ -579,42 +599,50 @@ public class MetalTextureManager {
                     GL11.GL_TEXTURE_HEIGHT);
             if (width <= 0 || height <= 0) {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
-                return;
+                return false;
             }
             int dataSize = width * height * 4;
-            if (lightmapPixelBuffer == null ||
-                    lightmapPixelBuffer.capacity() < dataSize) {
-                lightmapPixelBuffer = BufferUtils.createByteBuffer(dataSize);
+            if (lightmapPixelBuf == null ||
+                    lightmapPixelBuf.capacity() < dataSize) {
+                lightmapPixelBuf = BufferUtils.createByteBuffer(dataSize);
             }
-            lightmapPixelBuffer.clear();
+            lightmapPixelBuf.clear();
             GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA,
-                    GL11.GL_UNSIGNED_BYTE, lightmapPixelBuffer);
+                    GL11.GL_UNSIGNED_BYTE, lightmapPixelBuf);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
-            if (lightmapUploadData == null || lightmapUploadData.length < dataSize) {
-                lightmapUploadData = new byte[dataSize];
+            if (lightmapUpData == null || lightmapUpData.length < dataSize) {
+                lightmapUpData = new byte[dataSize];
             }
-            lightmapPixelBuffer.get(lightmapUploadData, 0, dataSize);
+            lightmapPixelBuf.get(lightmapUpData, 0, dataSize);
+            boolean lit = hasLight(lightmapUpData, dataSize);
             if (lightmapTexture == 0 || width != lightmapWidth ||
                     height != lightmapHeight) {
                 long newTexture = NativeBridge.nCreateTexture2D(
-                        deviceHandle, width, height, 1, lightmapUploadData);
+                        deviceHandle, width, height, 1, lightmapUpData);
                 if (newTexture == 0) {
-                    return;
+                    return false;
                 }
                 if (lightmapTexture != 0 && lightmapTexture != newTexture) {
                     NativeBridge.nDestroyTexture2D(lightmapTexture);
                 }
                 lightmapTexture = newTexture;
+                lightmapGeneration++;
                 lightmapWidth = width;
                 lightmapHeight = height;
                 MetalLogger.info("lightmap weady: %dx%d h=%d", width, height, newTexture);
             } else {
                 NativeBridge.nUpdateTexture2D(lightmapTexture, width, height,
-                        lightmapUploadData);
+                        lightmapUpData);
+            }
+            if (!lit) {
+                MetalLogger.info("lightmap blank, retrying in %d frames", lightmapRetryDelay);
+                return false;
             }
             lightmapLoaded = true;
+            return true;
         } catch (Exception e) {
             MetalLogger.error("lightmap load fail: %s", e.getMessage());
+            return false;
         }
     }
 
@@ -627,33 +655,36 @@ public class MetalTextureManager {
         animatedRects = new int[0];
         blockAtlasSource = null;
         lastFullReadMs = 0;
-        if (blockAtlasTexture != 0 && !blockAtlasBorrowed) {
-            NativeBridge.nDestroyTexture2D(blockAtlasTexture);
+        if (blockAtlasTex != 0 && !blockAtlasBorrowed) {
+            NativeBridge.nDestroyTexture2D(blockAtlasTex);
         }
-        blockAtlasTexture = 0;
+        blockAtlasTex = 0;
         blockAtlasBorrowed = false;
         if (lightmapTexture != 0 && !lightmapBorrowed) {
             NativeBridge.nDestroyTexture2D(lightmapTexture);
         }
         lightmapTexture = 0;
+        lightmapGeneration++;
         lightmapBorrowed = false;
         blockAtlasLoaded = false;
         lightmapLoaded = false;
-        usingFallbackBlockAtlas = false;
+        fallbackAtlas = false;
         blockAtlasWidth = 0;
         blockAtlasHeight = 0;
         blockAtlasMipLevels = 1;
         lightmapWidth = 0;
         lightmapHeight = 0;
-        lastLightmapObservedGameTime = Long.MIN_VALUE;
-        lastUploadedLightmapGameTime = Long.MIN_VALUE;
+        lightmapDirty = true;
+        lightmapRetryDelay = 1;
+        lightmapRetryCountdown = 0;
+        lightmapFramesSinceUpload = 0;
         atlasUploadData = null;
         atlasReadbackScratch = null;
-        lightmapUploadData = null;
-        atlasPixelBuffer = null;
-        lightmapPixelBuffer = null;
+        lightmapUpData = null;
+        atlasPixelBuf = null;
+        lightmapPixelBuf = null;
         atlasFramesSinceUpload = 0;
-        lastAtlasUploadMs = 0L;
+        lastAtlasUpMs = 0L;
         atlasBackoffActive = false;
         atlasExtraDelayMs = 0L;
         atlasDirty = true;

@@ -1,5 +1,7 @@
 package com.pebbles_boon.metalrender.mixins;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -12,7 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "net.minecraft.client.renderer.LevelRenderer", remap = false)
@@ -42,7 +43,7 @@ public class WorldRendererTerrainMixin {
         return true;
     }
 
-    @Redirect(method = "executeSolid", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/"
+    @WrapOperation(method = "executeSolid", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/"
             + "ChunkSectionsToRender;renderGroup(Lnet/minecraft/"
             + "client/renderer/chunk/ChunkSectionLayerGroup;Lcom/"
             + "mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
@@ -50,48 +51,44 @@ public class WorldRendererTerrainMixin {
     private void metalrender$skipOpaqueTerrainGroup(ChunkSectionsToRender sections,
             //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe) {
-        //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe,
+            Operation<Void> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
                 MetalRenderClient.getWorldRenderer().renderTerrainOpaque(pass);
             }
             return;
         }
-        sections.renderGroup(group, pass, sampler, view, fog, metalrender$flag, wireframe);
+        call.call(sections, group, pass, sampler, view, fog, metalrender$flag, wireframe);
     }
 
-    @Redirect(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/"
+    @WrapOperation(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/"
             + "ChunkSectionsToRender;renderGroup(Lnet/minecraft/"
             + "client/renderer/chunk/ChunkSectionLayerGroup;Lcom/"
             + "mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
             + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V", ordinal = 0), require = 0)
     private void metalrender$skipTranslucentTerrainGroup(ChunkSectionsToRender sections,
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe) {
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe,
+            Operation<Void> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
                 MetalRenderClient.getWorldRenderer().renderTerrainTranslucent(pass);
             }
             return;
         }
-        sections.renderGroup(group, pass, sampler, view, fog, metalrender$flag, wireframe);
+        call.call(sections, group, pass, sampler, view, fog, metalrender$flag, wireframe);
     }
 
-    @Redirect(method = {"prepareChunkRenders", "prepareChunkRendersIndirect"}, at = @At(value = "INVOKE",
+    @WrapOperation(method = {"prepareChunkRenders", "prepareChunkRendersIndirect"}, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/LevelRenderer;extractSectionDrawGroups(ZLjava/util/List;Ljava/util/Map;)I"),
             require = 0)
     private int metalrender$skipSectionDrawGroups(net.minecraft.client.renderer.LevelRenderer self, boolean flag,
-            java.util.List infos, java.util.Map groups) {
+            java.util.List infos, java.util.Map groups, Operation<Integer> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             return 0;
         }
-        return extractSectionDrawGroups(flag, infos, groups);
-    }
-
-    @org.spongepowered.asm.mixin.Shadow
-    private int extractSectionDrawGroups(boolean flag, java.util.List infos, java.util.Map groups) {
-        throw new AssertionError();
+        return call.call(self, flag, infos, groups);
     }
 
     @Inject(method = "lambda$addMainPass$0", at = @At("HEAD"), cancellable = true, require = 0)

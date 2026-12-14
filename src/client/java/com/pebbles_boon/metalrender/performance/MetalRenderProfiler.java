@@ -29,7 +29,7 @@ public final class MetalRenderProfiler {
     private volatile String scene = "";
     private long lastPassReportMs;
 
-    private static long hizCulledSections() {
+    private static long hizCulledSecs() {
         try {
             return com.pebbles_boon.metalrender.nativebridge.NativeBridge.isLibLoaded()
                     ? com.pebbles_boon.metalrender.nativebridge.NativeBridge.nGetArenaHizCulled() : 0;
@@ -48,10 +48,10 @@ public final class MetalRenderProfiler {
     private long previousCullFailsafe;
     private final SubMs atlasReadbackTimer = new SubMs();
     private final SubMs atlasDiffTimer = new SubMs();
-    private final SubMs atlasUploadTimer = new SubMs();
+    private final SubMs atlasUpTimer = new SubMs();
     private final SubMs vanillaCompileTimer = new SubMs();
 
-    private volatile int caveSectionsVisible;
+    private volatile int caveSecsVis;
     private volatile double caveWalkMs;
     private volatile long caveWalkCount;
     private volatile long caveWalkReuseCount;
@@ -62,7 +62,7 @@ public final class MetalRenderProfiler {
     }
 
     public void setCaveVisibility(int count, double millis) {
-        caveSectionsVisible = count;
+        caveSecsVis = count;
         caveWalkMs = millis;
     }
 
@@ -83,7 +83,7 @@ public final class MetalRenderProfiler {
     private volatile boolean csvEnabled;
     private volatile Thread csvWorker;
     private volatile Path csvFile;
-    private volatile boolean csvShutdownHookRegistered;
+    private volatile boolean csvHooked;
     private final AtomicLong meshTimeAccNs = new AtomicLong(0);
     private final AtomicLong uploadTimeAccNs = new AtomicLong(0);
     private final AtomicLong cullTimeAccNs = new AtomicLong(0);
@@ -106,6 +106,13 @@ public final class MetalRenderProfiler {
     private final SubMs drawPrepTimer = new SubMs();
     private final SubMs atlasTimer = new SubMs();
     private final AtomicLong particleNsAcc = new AtomicLong();
+    private final AtomicLong particleMedicNs = new AtomicLong();
+    private volatile java.util.function.Consumer<double[]> frameListener;
+
+    public void setFrameListener(java.util.function.Consumer<double[]> listener) {
+        particleMedicNs.set(0);
+        frameListener = listener;
+    }
     private final AtomicInteger particlesDrawnMax = new AtomicInteger();
     private final AtomicLong particlesCulledAcc = new AtomicLong();
     private final SubMs lightmapTimer = new SubMs();
@@ -161,11 +168,13 @@ public final class MetalRenderProfiler {
     }
 
     public double getLatestGpuMs() {
-        return latestGpuMs;
+        double value = latestGpuMs;
+        return value;
     }
 
     public double getLastMeshMs() {
-        return lastMeshMs;
+        double ms = lastMeshMs;
+        return ms;
     }
 
     public double getLastUploadMs() {
@@ -193,8 +202,8 @@ public final class MetalRenderProfiler {
             csvEnabled = true;
             ensureCsvWorker();
             logRunInfo();
-            if (!csvShutdownHookRegistered) {
-                csvShutdownHookRegistered = true;
+            if (!csvHooked) {
+                csvHooked = true;
                 Runtime.getRuntime().addShutdownHook(new Thread(
                         INSTANCE::shutdownCsvWorker, "MetalRender-CsvShutdown"));
             }
@@ -209,7 +218,8 @@ public final class MetalRenderProfiler {
     }
 
     public boolean isVisible() {
-        return visible;
+        if (visible) return true;
+        return false;
     }
 
     public void startFrame() {
@@ -255,6 +265,7 @@ public final class MetalRenderProfiler {
 
     public void recordParticles(int drawn, int culled, long ns) {
         particleNsAcc.addAndGet(ns);
+        particleMedicNs.addAndGet(ns);
         particlesCulledAcc.addAndGet(culled);
         particlesDrawnMax.accumulateAndGet(drawn, Math::max);
     }
@@ -295,6 +306,7 @@ public final class MetalRenderProfiler {
             chunksDrawnAcc.addAndGet(count);
     }
 
+    // end frame
     public synchronized void endFrame() {
         frameEndNs = System.nanoTime();
         totalFrames++;
@@ -320,7 +332,7 @@ public final class MetalRenderProfiler {
         double javaRenderMs = javaRenderTimer.drainMs();
         atlasReadbackMs = atlasReadbackTimer.drainMs();
         atlasDiffMs = atlasDiffTimer.drainMs();
-        atlasUploadMs = atlasUploadTimer.drainMs();
+        atlasUploadMs = atlasUpTimer.drainMs();
         vanillaCompileMs = vanillaCompileTimer.drainMs();
         double gpuMs = 0.0;
         try {
@@ -331,6 +343,31 @@ public final class MetalRenderProfiler {
         lastMeshMs = meshMs;
         lastUploadMs = uploadMs;
         lastGpuMs = gpuMs;
+
+        java.util.function.Consumer<double[]> listener = frameListener;
+        if (listener != null) {
+            float[] pass = nativeFloats(5, out -> NativeBridge.nGetPassGpuMs(out));
+            double[] sample = new double[18];
+            sample[0] = frameMs;
+            sample[1] = cpuMs;
+            sample[2] = gpuMs;
+            sample[3] = meshMs;
+            sample[4] = uploadMs;
+            sample[5] = cullMs;
+            sample[6] = scanMs;
+            sample[7] = lodMs;
+            sample[8] = drawPrepMs;
+            sample[9] = atlasMs;
+            sample[10] = lightmapMs;
+            sample[11] = javaRenderMs;
+            sample[12] = particleMedicNs.getAndSet(0) / 1_000_000.0;
+            for (int i = 0; i < 5; i++)
+                sample[13 + i] = pass[i];
+            try {
+                listener.accept(sample);
+            } catch (Throwable ignored) {
+            }
+        }
 
         int meshesBuilt = meshesBuiltAcc.getAndSet(0);
         int uploadsDone = uploadsDoneAcc.getAndSet(0);
@@ -401,7 +438,7 @@ public final class MetalRenderProfiler {
             int meshesBuilt, int chunksDrawn, MetalWorldRenderer wr,
             double gpuMs) {
         ensureCsvWorker();
-        CustomChunkMesherAccess access = CustomChunkMesherAccess.of(wr);
+        ChunkMesherAccess access = ChunkMesherAccess.of(wr);
         double blitWait = 0, blitBind = 0, blitCopy = 0, blitQuad = 0, blitGlGpu = 0;
         try {
             var blitter = wr.getBlitter();
@@ -436,20 +473,20 @@ public final class MetalRenderProfiler {
         int compressAttempts = 0, compressSuccess = 0;
         String compressRejects = "";
         try {
-            compressAttempts = com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+            compressAttempts = com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                     .getCompressAttempts();
-            compressSuccess = com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+            compressSuccess = com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                     .getCompressSuccess();
-            compressRejects = formatCounts(com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+            compressRejects = formatCounts(com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                     .getCompressRejectCounts());
         } catch (Throwable ignored) {
         }
         int rebuildCount = 0;
         String rebuildReasons = "";
         try {
-            rebuildCount = com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+            rebuildCount = com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                     .getRebuildCount();
-            rebuildReasons = formatCounts(com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher
+            rebuildReasons = formatCounts(com.pebbles_boon.metalrender.render.chunk.ChunkMesher
                     .getRebuildReasonCounts());
         } catch (Throwable ignored) {
         }
@@ -497,7 +534,7 @@ public final class MetalRenderProfiler {
         totalTierA += tierA;
         totalTierB += tierB;
         totalTierC += tierC;
-        if (com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher.quadCensus() && (++censusRows % 10) == 0) {
+        if (com.pebbles_boon.metalrender.render.chunk.ChunkMesher.quadCensus() && (++censusRows % 10) == 0) {
             long total = Math.max(1, totalTierA + totalTierB + totalTierC);
             MetalLogger.info("CENSUS tierA=%.2f%% tierB=%.2f%% tierC=%.2f%% quads=%d reasons=%s",
                     100.0 * totalTierA / total, 100.0 * totalTierB / total, 100.0 * totalTierC / total, total,
@@ -538,8 +575,8 @@ public final class MetalRenderProfiler {
                 .append(',').append(fmt(atlasReadbackMs)).append(',').append(fmt(atlasDiffMs)).append(',').append(fmt(atlasUploadMs))
                 .append(',').append(access.meshCount).append(',').append(beyondCircle).append(',').append(failsafeDelta)
                 .append(',').append(fmt(vanillaCompileMs)).append(',')
-                .append(com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher.getCompressVerifyBad())
-                .append(',').append(Math.min(caveSectionsVisible, access.meshCount)).append(',').append(fmt(caveWalkMs))
+                .append(com.pebbles_boon.metalrender.render.chunk.ChunkMesher.getCompressVerifyBad())
+                .append(',').append(Math.min(caveSecsVis, access.meshCount)).append(',').append(fmt(caveWalkMs))
                 .append(',').append(caveWalkCount).append(',').append(caveWalkReuseCount)
                 .append(',').append(backend[0]).append(',').append(fmt(presentsPerSec)).append(',')
                 .append(skippedDelta)
@@ -553,7 +590,7 @@ public final class MetalRenderProfiler {
                 .append(',').append(particlesDrawnMax.getAndSet(0))
                 .append(',').append(particlesCulledAcc.getAndSet(0))
                 .append(',').append(fmt(particleNsAcc.getAndSet(0) / 1_000_000.0))
-                .append(',').append(hizCulledSections())
+                .append(',').append(hizCulledSecs())
                 .append(',').append('"').append(scene).append('"')
                 .append(',').append(faceCull[1]).append(',').append(faceCull[2])
                 .append(',').append(fmt(arena[10] / 1000.0))
@@ -622,7 +659,7 @@ public final class MetalRenderProfiler {
     public void recordAtlasSplit(long readbackNs, long diffNs, long uploadNs) {
         atlasReadbackTimer.add(readbackNs);
         atlasDiffTimer.add(diffNs);
-        atlasUploadTimer.add(uploadNs);
+        atlasUpTimer.add(uploadNs);
     }
 
     public void recordVanillaCompile(long ns) {
@@ -772,9 +809,11 @@ public final class MetalRenderProfiler {
     }
 
     private static String fmt(double ms) {
-        return String.format(Locale.ROOT, "%.3f", ms);
+        String formatted = String.format(Locale.ROOT, "%.3f", ms);
+        return formatted;
     }
 
+    // ensure csv worker
     private void ensureCsvWorker() {
         if (!csvEnabled || csvWorkerStarted)
             return;
@@ -860,16 +899,16 @@ public final class MetalRenderProfiler {
         }
     }
 
-    private static final class CustomChunkMesherAccess {
+    private static final class ChunkMesherAccess {
         int meshCount, pendingCount, vertexCount, builderActive, builderQueued, drawnQuads;
         long residentQuadBytes;
         double builderBusyPct, builderImmBusyPct, builderBgBusyPct, quadsPerColumn;
         double scanMs, lodMs, drawPrepMs, atlasMs, lightmapMs, javaRenderMs;
 
-        static CustomChunkMesherAccess of(MetalWorldRenderer wr) {
-            CustomChunkMesherAccess a = new CustomChunkMesherAccess();
+        static ChunkMesherAccess of(MetalWorldRenderer wr) {
+            ChunkMesherAccess a = new ChunkMesherAccess();
             try {
-                com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher m = wr.getChunkMesher();
+                com.pebbles_boon.metalrender.render.chunk.ChunkMesher m = wr.getChunkMesher();
                 a.meshCount = m.getMeshCount();
                 a.pendingCount = m.getPendingCount();
                 a.vertexCount = m.getTotalVertexCount();
@@ -927,8 +966,8 @@ public final class MetalRenderProfiler {
                 "[gpu] encoders=%d arena_cull=%.2fms arena_live_quads=%d arena_drawn_quads=%d arena_live=%.0fMB "
                         + "hiz_culled_sections=%d face_cull_removed=%d/%d swap=%.2fms limiter=%.2fms rd=%d tiers=%s",
                 backend[0], arena[10] / 1000.0, arena[5], arena[9], arena[0] / 1048576.0,
-                hizCulledSections(), faceCull[2], faceCull[1], swapMs, limiterMs, rd,
-                com.pebbles_boon.metalrender.render.chunk.CustomChunkMesher.tiersActive()));
+                hizCulledSecs(), faceCull[2], faceCull[1], swapMs, limiterMs, rd,
+                com.pebbles_boon.metalrender.render.chunk.ChunkMesher.tiersActive()));
         long[] hiz = new long[12];
         try {
             if (NativeBridge.nArenaHizDiag(hiz) < 12) {
@@ -944,7 +983,11 @@ public final class MetalRenderProfiler {
     }
 
     private static double pct(double part, double total) {
-        return total > 0.0 ? (part / total) * 100.0 : 0.0;
+        double result = 0.0;
+        if (total > 0.0) {
+            result = (part / total) * 100.0;
+        }
+        return result;
     }
 
     private ProfileSnapshot buildSnapshot(double currentFrameMs, double currentCpuMs, double currentRenderMs,
