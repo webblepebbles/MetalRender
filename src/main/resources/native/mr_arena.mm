@@ -1,3 +1,8 @@
+extern "C" JNIEXPORT jint JNICALL
+Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nDrawAllVisibleChunks(
+    JNIEnv *, jclass, jlong frameContext, jlong indexBuffer);
+static void mr_process_deferred_deletions();
+
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_pebbles_1boon_metalrender_nativebridge_NativeBridge_nSetFeatureFlags(

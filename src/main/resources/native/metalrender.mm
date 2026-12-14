@@ -6,6 +6,7 @@
 #ifdef METALRENDER_HAS_METALFX
 #import <MetalFX/MetalFX.h>
 #endif
+#include <jni.h>
 #include "far_terrain.h"
 #import <OpenGL/CGLIOSurface.h>
 #import <OpenGL/OpenGL.h>

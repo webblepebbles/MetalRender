@@ -3,6 +3,7 @@
 #import <CoreVideo/CoreVideo.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#include <jni.h>
 #include <algorithm>
 #include <atomic>
 #include <mach/mach_time.h>

@@ -1,4 +1,5 @@
 #import "mr_m4.h"
+#include <jni.h>
 #include <Metal/Metal.h>
 #include <algorithm>
 #include <cmath>

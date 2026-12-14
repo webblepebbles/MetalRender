@@ -1,3 +1,4 @@
+#include <jni.h>
 #include "far_terrain.h"
 #import "mr_m4.h"
 #import <Foundation/Foundation.h>
