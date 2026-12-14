@@ -1,0 +1,7 @@
+# vendored and generated, never format
+src/main/resources/native/third_party/
+build/
+bin/
+run/
+node_modules/
+*.dylib

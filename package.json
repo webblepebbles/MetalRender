@@ -1,0 +1,16 @@
+{
+  "name": "metalrender-format",
+  "private": true,
+  "description": "formatting tools only, the mod itself builds with gradle",
+  "scripts": {
+    "format:java": "prettier --write \"src/client/java/**/*.java\" \"src/main/java/**/*.java\"",
+    "check:java": "prettier --check \"src/client/java/**/*.java\" \"src/main/java/**/*.java\"",
+    "format:native": "clang-format -i src/main/resources/native/*.mm src/main/resources/native/*.h src/main/resources/native/*.cpp src/main/resources/native/shaders/*.metal src/main/resources/native/shaders/*.h",
+    "check:native": "clang-format --dry-run --Werror src/main/resources/native/*.mm src/main/resources/native/*.h src/main/resources/native/*.cpp src/main/resources/native/shaders/*.metal src/main/resources/native/shaders/*.h",
+    "format": "npm run format:java && npm run format:native"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "prettier-plugin-java": "^2.6.4"
+  }
+}
