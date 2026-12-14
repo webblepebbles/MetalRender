@@ -1,5 +1,5 @@
-#include <metal_stdlib>
 #include "families_layout.h"
+#include <metal_stdlib>
 using namespace metal;
 
 constant bool HAS_BLEND [[function_constant(MR_FC_HAS_BLEND)]];
@@ -7,8 +7,10 @@ constant float ALPHA_CUTOUT [[function_constant(MR_FC_ALPHA_CUTOUT)]];
 constant bool NO_OVERLAY [[function_constant(MR_FC_NO_OVERLAY)]];
 constant bool EMISSIVE [[function_constant(MR_FC_EMISSIVE)]];
 constant bool PER_FACE_LIGHTING [[function_constant(MR_FC_PER_FACE_LIGHTING)]];
-constant bool NO_CARDINAL_LIGHTING [[function_constant(MR_FC_NO_CARDINAL_LIGHTING)]];
-constant bool APPLY_TEXTURE_MATRIX [[function_constant(MR_FC_APPLY_TEXTURE_MATRIX)]];
+constant bool NO_CARDINAL_LIGHTING
+    [[function_constant(MR_FC_NO_CARDINAL_LIGHTING)]];
+constant bool APPLY_TEXTURE_MATRIX
+    [[function_constant(MR_FC_APPLY_TEXTURE_MATRIX)]];
 constant bool DISSOLVE [[function_constant(MR_FC_DISSOLVE)]];
 constant int PORTAL_LAYERS [[function_constant(MR_FC_PORTAL_LAYERS)]];
 constant int VS_VARIANT [[function_constant(MR_FC_VS_VARIANT)]];
@@ -21,45 +23,54 @@ constant bool HAS_UV2 [[function_constant(MR_FC_HAS_UV2)]];
 constant bool HAS_NORMAL [[function_constant(MR_FC_HAS_NORMAL)]];
 constant bool HAS_LINE_WIDTH [[function_constant(MR_FC_HAS_LINE_WIDTH)]];
 constant bool HAS_PROJECTION [[function_constant(MR_FC_HAS_PROJECTION)]];
-constant bool HAS_DYNAMIC_TRANSFORMS [[function_constant(MR_FC_HAS_DYNAMIC_TRANSFORMS)]];
+constant bool HAS_DYNAMIC_TRANSFORMS
+    [[function_constant(MR_FC_HAS_DYNAMIC_TRANSFORMS)]];
 constant bool GLINT [[function_constant(MR_FC_GLINT)]];
 constant bool GLINT_SPECIAL [[function_constant(MR_FC_GLINT_SPECIAL)]];
 constant bool HAS_UV3 [[function_constant(MR_FC_HAS_UV3)]];
 
-constant bool GUI_TEX2D = FS_VARIANT == MR_FS_POSITION_TEX_COLOR || FS_VARIANT == MR_FS_GLASS;
+constant bool GUI_TEX2D =
+    FS_VARIANT == MR_FS_POSITION_TEX_COLOR || FS_VARIANT == MR_FS_GLASS;
 constant bool GUI_CUBE = FS_VARIANT == MR_FS_PANORAMA;
 constant bool GUI_SAMPLER0 = GUI_TEX2D || GUI_CUBE;
 
-constant bool TEXT_VS_LIGHTMAP = VS_VARIANT == MR_VS_TEXT || VS_VARIANT == MR_VS_TEXT_BACKGROUND ||
+constant bool TEXT_VS_LIGHTMAP = VS_VARIANT == MR_VS_TEXT ||
+                                 VS_VARIANT == MR_VS_TEXT_BACKGROUND ||
                                  VS_VARIANT == MR_VS_TEXT_INTENSITY;
-constant bool TEXT_FS_FOG = FS_VARIANT == MR_FS_TEXT || FS_VARIANT == MR_FS_TEXT_BACKGROUND ||
+constant bool TEXT_FS_FOG = FS_VARIANT == MR_FS_TEXT ||
+                            FS_VARIANT == MR_FS_TEXT_BACKGROUND ||
                             FS_VARIANT == MR_FS_TEXT_INTENSITY;
-constant bool TEXT_FS_TEX0 = FS_VARIANT == MR_FS_TEXT || FS_VARIANT == MR_FS_TEXT_INTENSITY ||
+constant bool TEXT_FS_TEX0 = FS_VARIANT == MR_FS_TEXT ||
+                             FS_VARIANT == MR_FS_TEXT_INTENSITY ||
                              FS_VARIANT == MR_FS_TEXT_SEE_THROUGH ||
                              FS_VARIANT == MR_FS_TEXT_INTENSITY_SEE_THROUGH;
 
 constant bool SKY_FS_FOG = FS_VARIANT == MR_FS_SKY;
-constant bool SKY_FS_TEX0 = FS_VARIANT == MR_FS_POSITION_TEX || FS_VARIANT == MR_FS_POSITION_TEX_COLOR;
+constant bool SKY_FS_TEX0 =
+    FS_VARIANT == MR_FS_POSITION_TEX || FS_VARIANT == MR_FS_POSITION_TEX_COLOR;
 
 constant bool LINES_VS_GLOBALS = VS_VARIANT == MR_VS_LINES;
 constant bool LINES_VS_POINT = VS_VARIANT == MR_VS_DEBUG_POINT;
 constant bool LINES_FS_FOG = FS_VARIANT == MR_FS_LINES;
 
 constant bool POST_VS_ROTSCALE = VS_VARIANT == MR_VS_ROTSCALE;
-constant bool POST_FS_IN = FS_VARIANT != MR_FS_LIGHTMAP && FS_VARIANT != MR_FS_TRANSPARENCY;
+constant bool POST_FS_IN =
+    FS_VARIANT != MR_FS_LIGHTMAP && FS_VARIANT != MR_FS_TRANSPARENCY;
 constant bool POST_FS_BLUR_SAMPLER = FS_VARIANT == MR_FS_SPIDERCLIP;
-constant bool POST_FS_SAMPLER_INFO = FS_VARIANT == MR_FS_BOX_BLUR || FS_VARIANT == MR_FS_BITS ||
-                                     FS_VARIANT == MR_FS_ENTITY_SOBEL ||
-                                     FS_VARIANT == MR_FS_ENTITY_OUTLINE_BOX_BLUR ||
-                                     FS_VARIANT == MR_FS_INVERT;
-constant bool POST_FS_CONFIG = FS_VARIANT == MR_FS_POST_BLIT || FS_VARIANT == MR_FS_BOX_BLUR ||
-                               FS_VARIANT == MR_FS_COLOR_CONVOLVE || FS_VARIANT == MR_FS_BITS ||
-                               FS_VARIANT == MR_FS_INVERT || FS_VARIANT == MR_FS_SPIDERCLIP;
+constant bool POST_FS_SAMPLER_INFO =
+    FS_VARIANT == MR_FS_BOX_BLUR || FS_VARIANT == MR_FS_BITS ||
+    FS_VARIANT == MR_FS_ENTITY_SOBEL ||
+    FS_VARIANT == MR_FS_ENTITY_OUTLINE_BOX_BLUR || FS_VARIANT == MR_FS_INVERT;
+constant bool POST_FS_CONFIG =
+    FS_VARIANT == MR_FS_POST_BLIT || FS_VARIANT == MR_FS_BOX_BLUR ||
+    FS_VARIANT == MR_FS_COLOR_CONVOLVE || FS_VARIANT == MR_FS_BITS ||
+    FS_VARIANT == MR_FS_INVERT || FS_VARIANT == MR_FS_SPIDERCLIP;
 constant bool POST_FS_GLOBALS = FS_VARIANT == MR_FS_BOX_BLUR;
 constant bool POST_FS_LIGHTMAP = FS_VARIANT == MR_FS_LIGHTMAP;
 constant bool POST_FS_TRANSPARENCY = FS_VARIANT == MR_FS_TRANSPARENCY;
 
-constant bool SPRITE_FS_INTERPOLATE = FS_VARIANT == MR_FS_ANIMATE_SPRITE_INTERPOLATE;
+constant bool SPRITE_FS_INTERPOLATE =
+    FS_VARIANT == MR_FS_ANIMATE_SPRITE_INTERPOLATE;
 
 struct VIn {
   float3 position [[attribute(0), function_constant(HAS_POSITION)]];
@@ -92,25 +103,32 @@ struct POut {
 };
 
 static inline float4x4 mr_mat4(const constant float *m) {
-  return float4x4(float4(m[0], m[1], m[2], m[3]), float4(m[4], m[5], m[6], m[7]),
-                  float4(m[8], m[9], m[10], m[11]), float4(m[12], m[13], m[14], m[15]));
+  return float4x4(
+      float4(m[0], m[1], m[2], m[3]), float4(m[4], m[5], m[6], m[7]),
+      float4(m[8], m[9], m[10], m[11]), float4(m[12], m[13], m[14], m[15]));
 }
 
-static inline float4 mr_vec4(const constant float *v) { return float4(v[0], v[1], v[2], v[3]); }
+static inline float4 mr_vec4(const constant float *v) {
+  return float4(v[0], v[1], v[2], v[3]);
+}
 
 static inline float4 mr_clip(float4 p) {
   p.y = -p.y;
   return p;
 }
 
-static inline float4 mr_transform(constant MRProjection &proj, constant MRDynamicTransforms &dt,
-                                   float3 position) {
-  return mr_clip(mr_mat4(proj.ProjMat) * mr_mat4(dt.ModelViewMat) * float4(position, 1.0));
+static inline float4 mr_transform(constant MRProjection &proj,
+                                  constant MRDynamicTransforms &dt,
+                                  float3 position) {
+  return mr_clip(mr_mat4(proj.ProjMat) * mr_mat4(dt.ModelViewMat) *
+                 float4(position, 1.0));
 }
 
 static inline float mr_fog_spherical(float3 p) { return length(p); }
 
-static inline float mr_fog_cylindrical(float3 p) { return max(length(p.xz), abs(p.y)); }
+static inline float mr_fog_cylindrical(float3 p) {
+  return max(length(p.xz), abs(p.y));
+}
 
 static inline float mr_linear_fog(float d, float start, float end) {
   if (d <= start) {
@@ -122,19 +140,25 @@ static inline float mr_linear_fog(float d, float start, float end) {
   return (d - start) / (end - start);
 }
 
-static inline float4 mr_apply_fog(float4 c, float sph, float cyl, float envStart, float envEnd,
-                                  float rdStart, float rdEnd, float4 fogColor) {
-  float f = max(mr_linear_fog(sph, envStart, envEnd), mr_linear_fog(cyl, rdStart, rdEnd));
+static inline float4 mr_apply_fog(float4 c, float sph, float cyl,
+                                  float envStart, float envEnd, float rdStart,
+                                  float rdEnd, float4 fogColor) {
+  float f = max(mr_linear_fog(sph, envStart, envEnd),
+                mr_linear_fog(cyl, rdStart, rdEnd));
   return float4(mix(c.rgb, fogColor.rgb, f * fogColor.a), c.a);
 }
 
-static inline float4 mr_fog(constant MRFog &fog, float4 c, float sph, float cyl) {
-  return mr_apply_fog(c, sph, cyl, fog.FogEnvironmentalStart, fog.FogEnvironmentalEnd,
-                      fog.FogRenderDistanceStart, fog.FogRenderDistanceEnd, mr_vec4(fog.FogColor));
+static inline float4 mr_fog(constant MRFog &fog, float4 c, float sph,
+                            float cyl) {
+  return mr_apply_fog(c, sph, cyl, fog.FogEnvironmentalStart,
+                      fog.FogEnvironmentalEnd, fog.FogRenderDistanceStart,
+                      fog.FogRenderDistanceEnd, mr_vec4(fog.FogColor));
 }
 
-static inline float4 mr_lightmap(texture2d<float> lightmap, sampler s, short2 uv) {
-  float2 coord = clamp(float2(uv) / 256.0 + 0.5 / 16.0, float2(0.5 / 16.0), float2(15.5 / 16.0));
+static inline float4 mr_lightmap(texture2d<float> lightmap, sampler s,
+                                 short2 uv) {
+  float2 coord = clamp(float2(uv) / 256.0 + 0.5 / 16.0, float2(0.5 / 16.0),
+                       float2(15.5 / 16.0));
   return lightmap.sample(s, coord, level(0));
 }
 
@@ -176,8 +200,10 @@ static inline float2 mr_uv0(VIn in) {
 }
 
 vertex VOut gui_vertex(VIn in [[stage_in]],
-                       constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                       constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]]) {
+                       constant MRProjection &proj
+                       [[buffer(MR_SLOT_PROJECTION)]],
+                       constant MRDynamicTransforms &dt
+                       [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]]) {
   VOut o = mr_vout();
   float3 p = mr_position(in);
   o.position = mr_transform(proj, dt, p);
@@ -192,11 +218,13 @@ vertex VOut gui_vertex(VIn in [[stage_in]],
   return o;
 }
 
-fragment float4 gui_fragment(VOut in [[stage_in]],
-                             constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                             texture2d<float> tex0 [[texture(0), function_constant(GUI_TEX2D)]],
-                             texturecube<float> cube0 [[texture(MR_TEX_CUBE), function_constant(GUI_CUBE)]],
-                             sampler s0 [[sampler(0), function_constant(GUI_SAMPLER0)]]) {
+fragment float4 gui_fragment(
+    VOut in [[stage_in]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    texture2d<float> tex0 [[texture(0), function_constant(GUI_TEX2D)]],
+    texturecube<float> cube0
+    [[texture(MR_TEX_CUBE), function_constant(GUI_CUBE)]],
+    sampler s0 [[sampler(0), function_constant(GUI_SAMPLER0)]]) {
   if (GUI_CUBE) {
     return cube0.sample(s0, in.dir);
   }
@@ -206,7 +234,8 @@ fragment float4 gui_fragment(VOut in [[stage_in]],
     uint packedB = uint(round(in.color.b * 255.0));
     bool pane = (packedA & 128u) != 0u;
     float scale = max(1.0, float(packedA & 15u));
-    float paneAlpha = float((((packedA >> 4) & 7u) << 3) | (packedB >> 5)) / 63.0;
+    float paneAlpha =
+        float((((packedA >> 4) & 7u) << 3) | (packedB >> 5)) / 63.0;
     float2 size = max(float2(1.0), round(in.color.rg * 255.0) * scale);
     float radius = min(float(packedB & 31u), min(size.x, size.y) * 0.5);
     float2 local = (in.uv0 - 0.5) * size;
@@ -214,8 +243,10 @@ fragment float4 gui_fragment(VOut in [[stage_in]],
     float distance = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float aa = max(fwidth(distance), 0.15);
     float coverage = 1.0 - smoothstep(-aa, aa, distance);
-    if (coverage <= 0.0) discard_fragment();
-    float2 normal = q.x > q.y ? float2(sign(local.x), 0.0) : float2(0.0, sign(local.y));
+    if (coverage <= 0.0)
+      discard_fragment();
+    float2 normal =
+        q.x > q.y ? float2(sign(local.x), 0.0) : float2(0.0, sign(local.y));
     if (length(max(q, 0.0)) > 0.001)
       normal = normalize(max(q, 0.0)) * sign(local);
     float rim = exp(-abs(distance + 0.65) * 2.5);
@@ -239,8 +270,8 @@ fragment float4 gui_fragment(VOut in [[stage_in]],
     lens = mix(lens, float3(0.07, 0.10, 0.14), shade * 3.0);
     float bodyA = paneAlpha * coverage;
     if (bodyA > 0.0) {
-      float3 bodyCol = mix(scene, float3(0.10, 0.13, 0.17), 0.10)
-          + rim * (0.12 + 0.25 * max(light, 0.0)) + bend * 0.04;
+      float3 bodyCol = mix(scene, float3(0.10, 0.13, 0.17), 0.10) +
+                       rim * (0.12 + 0.25 * max(light, 0.0)) + bend * 0.04;
       lens = mix(bodyCol, lens, alpha / (alpha + bodyA + 1e-4));
       alpha = alpha + bodyA * (1.0 - alpha);
     }
@@ -256,10 +287,14 @@ fragment float4 gui_fragment(VOut in [[stage_in]],
 }
 
 vertex VOut text_vertex(VIn in [[stage_in]],
-                        constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                        constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                        texture2d<float> lightmap [[texture(2), function_constant(TEXT_VS_LIGHTMAP)]],
-                        sampler lightmapSampler [[sampler(2), function_constant(TEXT_VS_LIGHTMAP)]]) {
+                        constant MRProjection &proj
+                        [[buffer(MR_SLOT_PROJECTION)]],
+                        constant MRDynamicTransforms &dt
+                        [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+                        texture2d<float> lightmap
+                        [[texture(2), function_constant(TEXT_VS_LIGHTMAP)]],
+                        sampler lightmapSampler
+                        [[sampler(2), function_constant(TEXT_VS_LIGHTMAP)]]) {
   VOut o = mr_vout();
   float3 p = mr_position(in);
   o.position = mr_transform(proj, dt, p);
@@ -275,16 +310,18 @@ vertex VOut text_vertex(VIn in [[stage_in]],
   return o;
 }
 
-fragment float4 text_fragment(VOut in [[stage_in]],
-                              constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                              constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(TEXT_FS_FOG)]],
-                              texture2d<float> tex0 [[texture(0), function_constant(TEXT_FS_TEX0)]],
-                              sampler s0 [[sampler(0), function_constant(TEXT_FS_TEX0)]]) {
+fragment float4 text_fragment(
+    VOut in [[stage_in]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(TEXT_FS_FOG)]],
+    texture2d<float> tex0 [[texture(0), function_constant(TEXT_FS_TEX0)]],
+    sampler s0 [[sampler(0), function_constant(TEXT_FS_TEX0)]]) {
   float4 modulator = mr_vec4(dt.ColorModulator);
   float4 texel = float4(1.0);
   if (TEXT_FS_TEX0) {
     texel = tex0.sample(s0, in.uv0);
-    if (FS_VARIANT == MR_FS_TEXT_INTENSITY || FS_VARIANT == MR_FS_TEXT_INTENSITY_SEE_THROUGH) {
+    if (FS_VARIANT == MR_FS_TEXT_INTENSITY ||
+        FS_VARIANT == MR_FS_TEXT_INTENSITY_SEE_THROUGH) {
       texel = texel.rrrr;
     }
   }
@@ -303,31 +340,37 @@ fragment float4 text_fragment(VOut in [[stage_in]],
 }
 
 vertex VOut sky_vertex(VIn in [[stage_in]],
-                       constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                       constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]]) {
+                       constant MRProjection &proj
+                       [[buffer(MR_SLOT_PROJECTION)]],
+                       constant MRDynamicTransforms &dt
+                       [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]]) {
   VOut o = mr_vout();
   float3 p = mr_position(in);
   o.position = mr_transform(proj, dt, p);
   o.sphericalDistance = mr_fog_spherical(p);
   o.cylindricalDistance = mr_fog_cylindrical(p);
-  if (VS_VARIANT == MR_VS_POSITION_TEX || VS_VARIANT == MR_VS_POSITION_TEX_COLOR) {
+  if (VS_VARIANT == MR_VS_POSITION_TEX ||
+      VS_VARIANT == MR_VS_POSITION_TEX_COLOR) {
     o.uv0 = mr_uv0(in);
   }
-  if (VS_VARIANT == MR_VS_POSITION_TEX_COLOR || VS_VARIANT == MR_VS_POSITION_COLOR) {
+  if (VS_VARIANT == MR_VS_POSITION_TEX_COLOR ||
+      VS_VARIANT == MR_VS_POSITION_COLOR) {
     o.color = mr_color(in);
   }
   return o;
 }
 
-fragment float4 sky_fragment(VOut in [[stage_in]],
-                             constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                             constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(SKY_FS_FOG)]],
-                             texture2d<float> tex0 [[texture(0), function_constant(SKY_FS_TEX0)]],
-                             sampler s0 [[sampler(0), function_constant(SKY_FS_TEX0)]]) {
+fragment float4 sky_fragment(
+    VOut in [[stage_in]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(SKY_FS_FOG)]],
+    texture2d<float> tex0 [[texture(0), function_constant(SKY_FS_TEX0)]],
+    sampler s0 [[sampler(0), function_constant(SKY_FS_TEX0)]]) {
   float4 modulator = mr_vec4(dt.ColorModulator);
   if (SKY_FS_FOG) {
-    return mr_apply_fog(modulator, in.sphericalDistance, in.cylindricalDistance, 0.0, fog.FogSkyEnd,
-                        fog.FogSkyEnd, fog.FogSkyEnd, mr_vec4(fog.FogColor));
+    return mr_apply_fog(modulator, in.sphericalDistance, in.cylindricalDistance,
+                        0.0, fog.FogSkyEnd, fog.FogSkyEnd, fog.FogSkyEnd,
+                        mr_vec4(fog.FogColor));
   }
   if (FS_VARIANT == MR_FS_STARS) {
     return modulator;
@@ -340,16 +383,18 @@ fragment float4 sky_fragment(VOut in [[stage_in]],
     }
   }
   if (color.a == 0.0) {
-    //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+    // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
     discard_fragment();
   }
   return color * modulator;
 }
 
-vertex POut lines_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
-                         constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                         constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                         constant MRGlobals &globals [[buffer(MR_SLOT_GLOBALS), function_constant(LINES_VS_GLOBALS)]]) {
+vertex POut lines_vertex(
+    VIn in [[stage_in]], uint vid [[vertex_id]],
+    constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    constant MRGlobals &globals
+    [[buffer(MR_SLOT_GLOBALS), function_constant(LINES_VS_GLOBALS)]]) {
   POut o;
   float3 p = mr_position(in);
   o.color = mr_color(in);
@@ -362,8 +407,9 @@ vertex POut lines_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
   float4x4 modelView = mr_mat4(dt.ModelViewMat);
   if (LINES_VS_GLOBALS) {
     const float shrink = 1.0 - (1.0 / 256.0);
-    float4x4 viewScale = float4x4(float4(shrink, 0.0, 0.0, 0.0), float4(0.0, shrink, 0.0, 0.0),
-                                  float4(0.0, 0.0, shrink, 0.0), float4(0.0, 0.0, 0.0, 1.0));
+    float4x4 viewScale =
+        float4x4(float4(shrink, 0.0, 0.0, 0.0), float4(0.0, shrink, 0.0, 0.0),
+                 float4(0.0, 0.0, shrink, 0.0), float4(0.0, 0.0, 0.0, 1.0));
     float3 normal = float3(0.0);
     if (HAS_NORMAL) {
       normal = in.normal;
@@ -398,11 +444,15 @@ vertex POut lines_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
 }
 
 fragment float4 lines_fragment(POut in [[stage_in]],
-                               constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                               constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(LINES_FS_FOG)]]) {
+                               constant MRDynamicTransforms &dt
+                               [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+                               constant MRFog &fog
+                               [[buffer(MR_SLOT_FOG),
+                                 function_constant(LINES_FS_FOG)]]) {
   float4 modulator = mr_vec4(dt.ColorModulator);
   if (LINES_FS_FOG) {
-    return mr_fog(fog, in.color * modulator, in.sphericalDistance, in.cylindricalDistance);
+    return mr_fog(fog, in.color * modulator, in.sphericalDistance,
+                  in.cylindricalDistance);
   }
   float4 color = in.color;
   if (color.a == 0.0) {
@@ -411,8 +461,9 @@ fragment float4 lines_fragment(POut in [[stage_in]],
   return color * modulator;
 }
 
-vertex VOut post_vertex(uint vid [[vertex_id]],
-                        constant MRRotScaleConfig &rot [[buffer(MR_SLOT_ROTSCALE_CONFIG), function_constant(POST_VS_ROTSCALE)]]) {
+vertex VOut post_vertex(uint vid [[vertex_id]], constant MRRotScaleConfig &rot
+                        [[buffer(MR_SLOT_ROTSCALE_CONFIG),
+                          function_constant(POST_VS_ROTSCALE)]]) {
   VOut o = mr_vout();
   float2 uv = float2(float((vid << 1) & 2), float(vid & 2));
   o.position = mr_clip(float4(uv * 2.0 - 1.0, 0.0, 1.0));
@@ -422,12 +473,15 @@ vertex VOut post_vertex(uint vid [[vertex_id]],
     float c = cos(radians);
     float s = sin(radians);
     float2 rotated = float2(uv.x * c - uv.y * s, uv.y * c + uv.x * s);
-    o.uv1 = rotated * float2(rot.InScale[0], rot.InScale[1]) + float2(rot.InOffset[0], rot.InOffset[1]);
+    o.uv1 = rotated * float2(rot.InScale[0], rot.InScale[1]) +
+            float2(rot.InOffset[0], rot.InOffset[1]);
   }
   return o;
 }
 
-static inline float mr_lm_brightness(float level) { return level / (4.0 - 3.0 * level); }
+static inline float mr_lm_brightness(float level) {
+  return level / (4.0 - 3.0 * level);
+}
 
 static inline float3 mr_lm_not_gamma(float3 color) {
   float maxComponent = max(max(color.x, color.y), color.z);
@@ -436,9 +490,12 @@ static inline float3 mr_lm_not_gamma(float3 color) {
   return color * (maxScaled / maxComponent);
 }
 
-static inline float3 mr_vec3(const constant float *v) { return float3(v[0], v[1], v[2]); }
+static inline float3 mr_vec3(const constant float *v) {
+  return float3(v[0], v[1], v[2]);
+}
 
-static float4 mr_lightmap_color(constant MRLightmapInfo &info, float2 texCoord) {
+static float4 mr_lightmap_color(constant MRLightmapInfo &info,
+                                float2 texCoord) {
   float blockLevel = floor(texCoord.x * 16.0) / 15.0;
   float skyLevel = floor(texCoord.y * 16.0) / 15.0;
   float blockBrightness = mr_lm_brightness(blockLevel) * info.BlockFactor;
@@ -447,17 +504,19 @@ static float4 mr_lightmap_color(constant MRLightmapInfo &info, float2 texCoord) 
   float3 color = max(mr_vec3(info.AmbientColor), nightVision);
   color += mr_vec3(info.SkyLightColor) * skyBrightness;
   float parabolic = (2.0 * blockLevel - 1.0) * (2.0 * blockLevel - 1.0);
-  float3 blockLight = mix(mr_vec3(info.BlockLightTint), float3(1.0), 0.9 * parabolic);
+  float3 blockLight =
+      mix(mr_vec3(info.BlockLightTint), float3(1.0), 0.9 * parabolic);
   color += blockLight * blockBrightness;
-  color = mix(color, color * float3(0.7, 0.6, 0.6), info.BossOverlayWorldDarkeningFactor);
+  color = mix(color, color * float3(0.7, 0.6, 0.6),
+              info.BossOverlayWorldDarkeningFactor);
   color = color - float3(info.DarknessScale);
   color = clamp(color, 0.0, 1.0);
   color = mix(color, mr_lm_not_gamma(color), info.BrightnessFactor);
   return float4(color, 1.0);
 }
 
-static float4 mr_transparency(array<texture2d<float>, 12> layers, array<sampler, 12> samplers,
-                              float2 uv) {
+static float4 mr_transparency(array<texture2d<float>, 12> layers,
+                              array<sampler, 12> samplers, float2 uv) {
   float4 colors[6];
   float depths[6];
   colors[0] = float4(layers[0].sample(samplers[0], uv).rgb, 1.0);
@@ -490,17 +549,25 @@ static float4 mr_transparency(array<texture2d<float>, 12> layers, array<sampler,
   return float4(accum, 1.0);
 }
 
-fragment float4 post_fragment(VOut in [[stage_in]],
-                              texture2d<float> inTex [[texture(0), function_constant(POST_FS_IN)]],
-                              sampler inSampler [[sampler(0), function_constant(POST_FS_IN)]],
-                              texture2d<float> blurTex [[texture(1), function_constant(POST_FS_BLUR_SAMPLER)]],
-                              sampler blurSampler [[sampler(1), function_constant(POST_FS_BLUR_SAMPLER)]],
-                              array<texture2d<float>, 12> layers [[texture(0), function_constant(POST_FS_TRANSPARENCY)]],
-                              array<sampler, 12> layerSamplers [[sampler(0), function_constant(POST_FS_TRANSPARENCY)]],
-                              constant MRSamplerInfo &samplerInfo [[buffer(MR_SLOT_SAMPLER_INFO), function_constant(POST_FS_SAMPLER_INFO)]],
-                              constant float *config [[buffer(MR_SLOT_POST_CONFIG), function_constant(POST_FS_CONFIG)]],
-                              constant MRGlobals &globals [[buffer(MR_SLOT_GLOBALS), function_constant(POST_FS_GLOBALS)]],
-                              constant MRLightmapInfo &lightmapInfo [[buffer(MR_SLOT_LIGHTMAP_INFO), function_constant(POST_FS_LIGHTMAP)]]) {
+fragment float4 post_fragment(
+    VOut in [[stage_in]],
+    texture2d<float> inTex [[texture(0), function_constant(POST_FS_IN)]],
+    sampler inSampler [[sampler(0), function_constant(POST_FS_IN)]],
+    texture2d<float> blurTex
+    [[texture(1), function_constant(POST_FS_BLUR_SAMPLER)]],
+    sampler blurSampler [[sampler(1), function_constant(POST_FS_BLUR_SAMPLER)]],
+    array<texture2d<float>, 12> layers
+    [[texture(0), function_constant(POST_FS_TRANSPARENCY)]],
+    array<sampler, 12> layerSamplers
+    [[sampler(0), function_constant(POST_FS_TRANSPARENCY)]],
+    constant MRSamplerInfo &samplerInfo
+    [[buffer(MR_SLOT_SAMPLER_INFO), function_constant(POST_FS_SAMPLER_INFO)]],
+    constant float *config
+    [[buffer(MR_SLOT_POST_CONFIG), function_constant(POST_FS_CONFIG)]],
+    constant MRGlobals &globals
+    [[buffer(MR_SLOT_GLOBALS), function_constant(POST_FS_GLOBALS)]],
+    constant MRLightmapInfo &lightmapInfo
+    [[buffer(MR_SLOT_LIGHTMAP_INFO), function_constant(POST_FS_LIGHTMAP)]]) {
   float2 uv = in.uv0;
   if (FS_VARIANT == MR_FS_GLASS_BLUR) {
     float2 step = 1.0 / float2(inTex.get_width(), inTex.get_height());
@@ -531,7 +598,8 @@ fragment float4 post_fragment(VOut in [[stage_in]],
   if (FS_VARIANT == MR_FS_COLOR_CONVOLVE) {
     constant MRColorConfig &cc = *(constant MRColorConfig *)config;
     float4 texel = inTex.sample(inSampler, uv);
-    float3 outColor = float3(dot(texel.rgb, mr_vec3(cc.RedMatrix)), dot(texel.rgb, mr_vec3(cc.GreenMatrix)),
+    float3 outColor = float3(dot(texel.rgb, mr_vec3(cc.RedMatrix)),
+                             dot(texel.rgb, mr_vec3(cc.GreenMatrix)),
                              dot(texel.rgb, mr_vec3(cc.BlueMatrix)));
     float luma = dot(outColor, float3(0.3, 0.59, 0.11));
     outColor = (outColor - luma) * 1.8 + luma;
@@ -545,14 +613,26 @@ fragment float4 post_fragment(VOut in [[stage_in]],
     float4 scaledTexel = inTex.sample(inSampler, scaled);
     float4 blurTexel = blurTex.sample(blurSampler, uv);
     float4 outTexel = scaledTexel;
-    if (scaled.x < scissor.x) outTexel = blurTexel;
-    if (scaled.y < scissor.y) outTexel = blurTexel;
-    if (scaled.x > scissor.z) outTexel = blurTexel;
-    if (scaled.y > scissor.w) outTexel = blurTexel;
-    if (scaled.x < vignette.x) outTexel = mix(blurTexel, outTexel, (scissor.x - scaled.x) / (scissor.x - vignette.x));
-    if (scaled.y < vignette.y) outTexel = mix(blurTexel, outTexel, (scissor.y - scaled.y) / (scissor.y - vignette.y));
-    if (scaled.x > vignette.z) outTexel = mix(blurTexel, outTexel, (scissor.z - scaled.x) / (scissor.z - vignette.z));
-    if (scaled.y > vignette.w) outTexel = mix(blurTexel, outTexel, (scissor.w - scaled.y) / (scissor.w - vignette.w));
+    if (scaled.x < scissor.x)
+      outTexel = blurTexel;
+    if (scaled.y < scissor.y)
+      outTexel = blurTexel;
+    if (scaled.x > scissor.z)
+      outTexel = blurTexel;
+    if (scaled.y > scissor.w)
+      outTexel = blurTexel;
+    if (scaled.x < vignette.x)
+      outTexel = mix(blurTexel, outTexel,
+                     (scissor.x - scaled.x) / (scissor.x - vignette.x));
+    if (scaled.y < vignette.y)
+      outTexel = mix(blurTexel, outTexel,
+                     (scissor.y - scaled.y) / (scissor.y - vignette.y));
+    if (scaled.x > vignette.z)
+      outTexel = mix(blurTexel, outTexel,
+                     (scissor.z - scaled.x) / (scissor.z - vignette.z));
+    if (scaled.y > vignette.w)
+      outTexel = mix(blurTexel, outTexel,
+                     (scissor.w - scaled.y) / (scissor.w - vignette.w));
     return float4(outTexel.rgb, 1.0);
   }
   if (POST_FS_SAMPLER_INFO) {
@@ -561,7 +641,8 @@ fragment float4 post_fragment(VOut in [[stage_in]],
     if (FS_VARIANT == MR_FS_BOX_BLUR) {
       constant MRBlurConfig &blur = *(constant MRBlurConfig *)config;
       float2 step = oneTexel * float2(blur.BlurDir[0], blur.BlurDir[1]);
-      float radius = blur.Radius >= 0.5 ? round(blur.Radius) : float(globals.MenuBlurRadius);
+      float radius = blur.Radius >= 0.5 ? round(blur.Radius)
+                                        : float(globals.MenuBlurRadius);
       float4 blurred = float4(0.0);
       for (float a = -radius + 0.5; a <= radius; a += 2.0) {
         blurred += inTex.sample(inSampler, uv + step * a);
@@ -585,7 +666,9 @@ fragment float4 post_fragment(VOut in [[stage_in]],
       float2 mosaicInSize = inSize / bits.MosaicSize;
       float2 fractPix = fract(uv * mosaicInSize) / mosaicInSize;
       float4 baseTexel = inTex.sample(inSampler, uv - fractPix);
-      float3 fractTexel = baseTexel.rgb - fract(baseTexel.rgb * bits.Resolution) / bits.Resolution;
+      float3 fractTexel =
+          baseTexel.rgb -
+          fract(baseTexel.rgb * bits.Resolution) / bits.Resolution;
       float luma = dot(fractTexel, float3(0.3, 0.59, 0.11));
       float3 chroma = (fractTexel - luma) * 1.5;
       return float4(luma + chroma, 1.0);
@@ -596,11 +679,11 @@ fragment float4 post_fragment(VOut in [[stage_in]],
       float4 right = inTex.sample(inSampler, uv + float2(oneTexel.x, 0.0));
       float4 up = inTex.sample(inSampler, uv - float2(0.0, oneTexel.y));
       float4 down = inTex.sample(inSampler, uv + float2(0.0, oneTexel.y));
-      float total = clamp(abs(center.a - left.a) + abs(center.a - right.a) + abs(center.a - up.a) +
-                              abs(center.a - down.a),
+      float total = clamp(abs(center.a - left.a) + abs(center.a - right.a) +
+                              abs(center.a - up.a) + abs(center.a - down.a),
                           0.0, 1.0);
-      float3 outColor = center.rgb * center.a + left.rgb * left.a + right.rgb * right.a +
-                        up.rgb * up.a + down.rgb * down.a;
+      float3 outColor = center.rgb * center.a + left.rgb * left.a +
+                        right.rgb * right.a + up.rgb * up.a + down.rgb * down.a;
       return float4(outColor * 0.2, total);
     }
     if (FS_VARIANT == MR_FS_INVERT) {
@@ -614,57 +697,78 @@ fragment float4 post_fragment(VOut in [[stage_in]],
 }
 
 vertex VOut sprite_vertex(uint vid [[vertex_id]],
-                          constant MRSpriteAnimationInfo &info [[buffer(MR_SLOT_SPRITE_ANIMATION_INFO)]]) {
-  const float2 positions[6] = {float2(0.0, 0.0), float2(1.0, 0.0), float2(0.0, 1.0),
-                               float2(0.0, 1.0), float2(1.0, 0.0), float2(1.0, 1.0)};
+                          constant MRSpriteAnimationInfo &info
+                          [[buffer(MR_SLOT_SPRITE_ANIMATION_INFO)]]) {
+  const float2 positions[6] = {float2(0.0, 0.0), float2(1.0, 0.0),
+                               float2(0.0, 1.0), float2(0.0, 1.0),
+                               float2(1.0, 0.0), float2(1.0, 1.0)};
   VOut o = mr_vout();
   uint index = vid & 7u;
   float2 corner = positions[min(index, 5u)];
   float2 padding = float2(info.UPadding, info.VPadding);
-  o.position = mr_clip(mr_mat4(info.ProjectionMatrix) * mr_mat4(info.SpriteMatrix) * float4(corner, 0.0, 1.0));
+  o.position = mr_clip(mr_mat4(info.ProjectionMatrix) *
+                       mr_mat4(info.SpriteMatrix) * float4(corner, 0.0, 1.0));
   o.uv0 = corner + padding * (corner * 2.0 - 1.0);
   o.progress = float(vid >> 3) / 1000.0;
   return o;
 }
 
-fragment float4 sprite_fragment(VOut in [[stage_in]],
-                                constant MRSpriteAnimationInfo &info [[buffer(MR_SLOT_SPRITE_ANIMATION_INFO)]],
-                                texture2d<float> current [[texture(0)]],
-                                sampler currentSampler [[sampler(0)]],
-                                texture2d<float> next [[texture(1), function_constant(SPRITE_FS_INTERPOLATE)]],
-                                sampler nextSampler [[sampler(1), function_constant(SPRITE_FS_INTERPOLATE)]]) {
+fragment float4
+sprite_fragment(VOut in [[stage_in]],
+                constant MRSpriteAnimationInfo &info
+                [[buffer(MR_SLOT_SPRITE_ANIMATION_INFO)]],
+                texture2d<float> current [[texture(0)]],
+                sampler currentSampler [[sampler(0)]],
+                texture2d<float> next
+                [[texture(1), function_constant(SPRITE_FS_INTERPOLATE)]],
+                sampler nextSampler
+                [[sampler(1), function_constant(SPRITE_FS_INTERPOLATE)]]) {
   float lod = float(info.MipMapLevel);
   float4 color = current.sample(currentSampler, in.uv0, level(lod));
   if (SPRITE_FS_INTERPOLATE) {
-    color = mix(color, next.sample(nextSampler, in.uv0, level(lod)), in.progress);
+    color =
+        mix(color, next.sample(nextSampler, in.uv0, level(lod)), in.progress);
   }
   return color;
 }
 
 constant bool HAS_ALPHA_CUTOUT = is_function_constant_defined(ALPHA_CUTOUT);
-constant int PORTAL_LAYER_COUNT = is_function_constant_defined(PORTAL_LAYERS) ? PORTAL_LAYERS : 15;
+constant int PORTAL_LAYER_COUNT =
+    is_function_constant_defined(PORTAL_LAYERS) ? PORTAL_LAYERS : 15;
 
 constant bool TERRAIN_SECTION = VS_VARIANT == MR_VS_TERRAIN;
 constant bool TERRAIN_DT = VS_VARIANT != MR_VS_TERRAIN;
-constant bool TERRAIN_VS_LIGHTMAP = VS_VARIANT == MR_VS_TERRAIN || VS_VARIANT == MR_VS_BLOCK;
+constant bool TERRAIN_VS_LIGHTMAP =
+    VS_VARIANT == MR_VS_TERRAIN || VS_VARIANT == MR_VS_BLOCK;
 
-constant bool ENTITY_VS_LIGHTING = (VS_VARIANT == MR_VS_ENTITY && !NO_CARDINAL_LIGHTING) || VS_VARIANT == MR_VS_ITEM;
-constant bool ENTITY_VS_LIGHTMAP = (VS_VARIANT == MR_VS_ENTITY && !EMISSIVE) || VS_VARIANT == MR_VS_ITEM ||
+constant bool ENTITY_VS_LIGHTING =
+    (VS_VARIANT == MR_VS_ENTITY && !NO_CARDINAL_LIGHTING) ||
+    VS_VARIANT == MR_VS_ITEM;
+constant bool ENTITY_VS_LIGHTMAP = (VS_VARIANT == MR_VS_ENTITY && !EMISSIVE) ||
+                                   VS_VARIANT == MR_VS_ITEM ||
                                    VS_VARIANT == MR_VS_LEASH;
-constant bool ENTITY_VS_OVERLAY = (VS_VARIANT == MR_VS_ENTITY && !NO_OVERLAY) || VS_VARIANT == MR_VS_ITEM;
-constant bool ENTITY_FS_FOG = FS_VARIANT == MR_FS_ENTITY || FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_GLINT ||
-                              FS_VARIANT == MR_FS_POSITION || FS_VARIANT == MR_FS_BEACON_BEAM ||
-                              FS_VARIANT == MR_FS_END_PORTAL || FS_VARIANT == MR_FS_ENTITY_SHADOW ||
-                              FS_VARIANT == MR_FS_LEASH || FS_VARIANT == MR_FS_LIGHTNING;
-constant bool ENTITY_FS_DT = FS_VARIANT != MR_FS_LEASH && FS_VARIANT != MR_FS_END_PORTAL;
-constant bool ENTITY_FS_TEX0 = FS_VARIANT == MR_FS_ENTITY || FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_GLINT ||
-                               FS_VARIANT == MR_FS_BEACON_BEAM || FS_VARIANT == MR_FS_END_PORTAL ||
-                               FS_VARIANT == MR_FS_ENTITY_SHADOW || FS_VARIANT == MR_FS_OUTLINE;
+constant bool ENTITY_VS_OVERLAY =
+    (VS_VARIANT == MR_VS_ENTITY && !NO_OVERLAY) || VS_VARIANT == MR_VS_ITEM;
+constant bool ENTITY_FS_FOG =
+    FS_VARIANT == MR_FS_ENTITY || FS_VARIANT == MR_FS_ITEM ||
+    FS_VARIANT == MR_FS_GLINT || FS_VARIANT == MR_FS_POSITION ||
+    FS_VARIANT == MR_FS_BEACON_BEAM || FS_VARIANT == MR_FS_END_PORTAL ||
+    FS_VARIANT == MR_FS_ENTITY_SHADOW || FS_VARIANT == MR_FS_LEASH ||
+    FS_VARIANT == MR_FS_LIGHTNING;
+constant bool ENTITY_FS_DT =
+    FS_VARIANT != MR_FS_LEASH && FS_VARIANT != MR_FS_END_PORTAL;
+constant bool ENTITY_FS_TEX0 =
+    FS_VARIANT == MR_FS_ENTITY || FS_VARIANT == MR_FS_ITEM ||
+    FS_VARIANT == MR_FS_GLINT || FS_VARIANT == MR_FS_BEACON_BEAM ||
+    FS_VARIANT == MR_FS_END_PORTAL || FS_VARIANT == MR_FS_ENTITY_SHADOW ||
+    FS_VARIANT == MR_FS_OUTLINE;
 constant bool ENTITY_FS_PORTAL = FS_VARIANT == MR_FS_END_PORTAL;
 constant bool ENTITY_FS_DISSOLVE = FS_VARIANT == MR_FS_ENTITY && DISSOLVE;
-constant bool ENTITY_FS_GLOBALS = FS_VARIANT == MR_FS_GLINT || FS_VARIANT == MR_FS_END_PORTAL ||
-                                  (GLINT && (FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_ENTITY));
-constant bool ENTITY_FS_GLINT = GLINT && (FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_ENTITY);
+constant bool ENTITY_FS_GLOBALS =
+    FS_VARIANT == MR_FS_GLINT || FS_VARIANT == MR_FS_END_PORTAL ||
+    (GLINT && (FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_ENTITY));
+constant bool ENTITY_FS_GLINT =
+    GLINT && (FS_VARIANT == MR_FS_ITEM || FS_VARIANT == MR_FS_ENTITY);
 constant bool ENTITY_FS_PROJECTION = FS_VARIANT == MR_FS_BEACON_BEAM;
 
 constant bool WORLD_VS_CLOUDS = VS_VARIANT == MR_VS_CLOUDS;
@@ -703,7 +807,8 @@ static inline WOut mr_wout() {
 }
 
 static inline float2 mr_compute_light(constant MRLighting &l, float3 normal) {
-  return float2(dot(mr_vec3(l.Light0_Direction), normal), dot(mr_vec3(l.Light1_Direction), normal));
+  return float2(dot(mr_vec3(l.Light0_Direction), normal),
+                dot(mr_vec3(l.Light1_Direction), normal));
 }
 
 static inline float4 mr_mix_light_separate(float2 light, float4 color) {
@@ -713,8 +818,9 @@ static inline float4 mr_mix_light_separate(float2 light, float4 color) {
 }
 
 static inline float mr_total_fog(constant MRFog &fog, float sph, float cyl) {
-  return max(mr_linear_fog(sph, fog.FogEnvironmentalStart, fog.FogEnvironmentalEnd),
-             mr_linear_fog(cyl, fog.FogRenderDistanceStart, fog.FogRenderDistanceEnd));
+  return max(
+      mr_linear_fog(sph, fog.FogEnvironmentalStart, fog.FogEnvironmentalEnd),
+      mr_linear_fog(cyl, fog.FogRenderDistanceStart, fog.FogRenderDistanceEnd));
 }
 
 static inline float3 mr_normal(VIn in) {
@@ -725,7 +831,8 @@ static inline float3 mr_normal(VIn in) {
   return n;
 }
 
-static inline float4 mr_sample_nearest(texture2d<float> tex, sampler s, float2 uv, float2 pixelSize, float2 du,
+static inline float4 mr_sample_nearest(texture2d<float> tex, sampler s,
+                                       float2 uv, float2 pixelSize, float2 du,
                                        float2 dv, float2 texelScreenSize) {
   float2 uvTexel = uv / pixelSize;
   float2 center = round(uvTexel) - 0.5;
@@ -735,11 +842,13 @@ static inline float4 mr_sample_nearest(texture2d<float> tex, sampler s, float2 u
   return tex.sample(s, (center + offset) * pixelSize, gradient2d(du, dv));
 }
 
-static inline float4 mr_sample_terrain(texture2d<float> tex, sampler s, float2 uv, float2 pixelSize, bool rgss) {
+static inline float4 mr_sample_terrain(texture2d<float> tex, sampler s,
+                                       float2 uv, float2 pixelSize, bool rgss) {
   float2 du = dfdx(uv);
   float2 dv = dfdy(uv);
   float2 texelScreenSize = sqrt(du * du + dv * dv);
-  float4 nearest = mr_sample_nearest(tex, s, uv, pixelSize, du, dv, texelScreenSize);
+  float4 nearest =
+      mr_sample_nearest(tex, s, uv, pixelSize, du, dv, texelScreenSize);
   if (!rgss) {
     return nearest;
   }
@@ -752,8 +861,8 @@ static inline float4 mr_sample_terrain(texture2d<float> tex, sampler s, float2 u
   float mipExact = max(0.0, log2(effective / minPixelSize));
   float mipLow = floor(mipExact);
   float mipBlend = fract(mipExact);
-  const float2 offsets[4] = {float2(0.125, 0.375), float2(-0.125, -0.375), float2(0.375, -0.125),
-                             float2(-0.375, 0.125)};
+  const float2 offsets[4] = {float2(0.125, 0.375), float2(-0.125, -0.375),
+                             float2(0.375, -0.125), float2(-0.375, 0.125)};
   float4 low = float4(0.0);
   float4 high = float4(0.0);
   for (int i = 0; i < 4; i++) {
@@ -765,20 +874,29 @@ static inline float4 mr_sample_terrain(texture2d<float> tex, sampler s, float2 u
   return mix(nearest, rgssColor, blend);
 }
 
-vertex VOut terrain_vertex(VIn in [[stage_in]],
-                           constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                           constant MRChunkSection &section [[buffer(MR_SLOT_CHUNK_SECTION), function_constant(TERRAIN_SECTION)]],
-                           constant MRTerrainUniform &terrain [[buffer(MR_SLOT_TERRAIN_UNIFORM), function_constant(TERRAIN_SECTION)]],
-                           constant MRGlobals &globals [[buffer(MR_SLOT_GLOBALS), function_constant(TERRAIN_SECTION)]],
-                           constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(TERRAIN_DT)]],
-                           texture2d<float> lightmap [[texture(2), function_constant(TERRAIN_VS_LIGHTMAP)]],
-                           sampler lightmapSampler [[sampler(2), function_constant(TERRAIN_VS_LIGHTMAP)]]) {
+vertex VOut terrain_vertex(
+    VIn in [[stage_in]],
+    constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
+    constant MRChunkSection &section
+    [[buffer(MR_SLOT_CHUNK_SECTION), function_constant(TERRAIN_SECTION)]],
+    constant MRTerrainUniform &terrain
+    [[buffer(MR_SLOT_TERRAIN_UNIFORM), function_constant(TERRAIN_SECTION)]],
+    constant MRGlobals &globals
+    [[buffer(MR_SLOT_GLOBALS), function_constant(TERRAIN_SECTION)]],
+    constant MRDynamicTransforms &dt
+    [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(TERRAIN_DT)]],
+    texture2d<float> lightmap
+    [[texture(2), function_constant(TERRAIN_VS_LIGHTMAP)]],
+    sampler lightmapSampler
+    [[sampler(2), function_constant(TERRAIN_VS_LIGHTMAP)]]) {
   VOut o = mr_vout();
   float3 p = mr_position(in);
   float4x4 modelView;
   if (TERRAIN_SECTION) {
-    int3 chunk = int3(section.ChunkPosition[0], section.ChunkPosition[1], section.ChunkPosition[2]);
-    int3 camera = int3(globals.CameraBlockPos[0], globals.CameraBlockPos[1], globals.CameraBlockPos[2]);
+    int3 chunk = int3(section.ChunkPosition[0], section.ChunkPosition[1],
+                      section.ChunkPosition[2]);
+    int3 camera = int3(globals.CameraBlockPos[0], globals.CameraBlockPos[1],
+                       globals.CameraBlockPos[2]);
     p = p + float3(chunk - camera) + mr_vec3(globals.CameraOffset);
     modelView = mr_mat4(terrain.ModelViewMat);
   } else {
@@ -800,18 +918,26 @@ vertex VOut terrain_vertex(VIn in [[stage_in]],
   return o;
 }
 
-fragment float4 terrain_fragment(VOut in [[stage_in]],
-                                 constant MRFog &fog [[buffer(MR_SLOT_FOG)]],
-                                 constant MRChunkSection &section [[buffer(MR_SLOT_CHUNK_SECTION), function_constant(TERRAIN_SECTION)]],
-                                 constant MRTerrainUniform &terrain [[buffer(MR_SLOT_TERRAIN_UNIFORM), function_constant(TERRAIN_SECTION)]],
-                                 constant MRGlobals &globals [[buffer(MR_SLOT_GLOBALS), function_constant(TERRAIN_SECTION)]],
-                                 constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(TERRAIN_DT)]],
-                                 texture2d<float> tex0 [[texture(0)]], sampler s0 [[sampler(0)]]) {
+fragment float4 terrain_fragment(
+    VOut in [[stage_in]], constant MRFog &fog [[buffer(MR_SLOT_FOG)]],
+    constant MRChunkSection &section
+    [[buffer(MR_SLOT_CHUNK_SECTION), function_constant(TERRAIN_SECTION)]],
+    constant MRTerrainUniform &terrain
+    [[buffer(MR_SLOT_TERRAIN_UNIFORM), function_constant(TERRAIN_SECTION)]],
+    constant MRGlobals &globals
+    [[buffer(MR_SLOT_GLOBALS), function_constant(TERRAIN_SECTION)]],
+    constant MRDynamicTransforms &dt
+    [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(TERRAIN_DT)]],
+    texture2d<float> tex0 [[texture(0)]], sampler s0 [[sampler(0)]]) {
   float4 color;
   if (TERRAIN_SECTION) {
-    float2 pixelSize = 1.0 / float2(terrain.TextureSize[0], terrain.TextureSize[1]);
-    color = mr_sample_terrain(tex0, s0, in.uv0, pixelSize, globals.UseRgss == 1) * in.color;
-    color = mix(mr_vec4(fog.FogColor) * float4(1.0, 1.0, 1.0, color.a), color, section.ChunkVisibility);
+    float2 pixelSize =
+        1.0 / float2(terrain.TextureSize[0], terrain.TextureSize[1]);
+    color =
+        mr_sample_terrain(tex0, s0, in.uv0, pixelSize, globals.UseRgss == 1) *
+        in.color;
+    color = mix(mr_vec4(fog.FogColor) * float4(1.0, 1.0, 1.0, color.a), color,
+                section.ChunkVisibility);
   } else if (FS_VARIANT == MR_FS_CRUMBLING) {
     color = tex0.sample(s0, in.uv0) * in.color;
     if (color.a < 0.1) {
@@ -829,13 +955,18 @@ fragment float4 terrain_fragment(VOut in [[stage_in]],
   return mr_fog(fog, color, in.sphericalDistance, in.cylindricalDistance);
 }
 
-vertex WOut entity_vertex(VIn in [[stage_in]],
-                          constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                          constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                          constant MRLighting &lighting [[buffer(MR_SLOT_LIGHTING), function_constant(ENTITY_VS_LIGHTING)]],
-                          texture2d<float> overlayTex [[texture(1), function_constant(ENTITY_VS_OVERLAY)]],
-                          texture2d<float> lightmap [[texture(2), function_constant(ENTITY_VS_LIGHTMAP)]],
-                          sampler lightmapSampler [[sampler(2), function_constant(ENTITY_VS_LIGHTMAP)]]) {
+vertex WOut entity_vertex(
+    VIn in [[stage_in]],
+    constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    constant MRLighting &lighting
+    [[buffer(MR_SLOT_LIGHTING), function_constant(ENTITY_VS_LIGHTING)]],
+    texture2d<float> overlayTex
+    [[texture(1), function_constant(ENTITY_VS_OVERLAY)]],
+    texture2d<float> lightmap
+    [[texture(2), function_constant(ENTITY_VS_LIGHTMAP)]],
+    sampler lightmapSampler
+    [[sampler(2), function_constant(ENTITY_VS_LIGHTMAP)]]) {
   WOut o = mr_wout();
   float3 p = mr_position(in);
   float4 viewPosition = mr_mat4(dt.ModelViewMat) * float4(p, 1.0);
@@ -874,7 +1005,8 @@ vertex WOut entity_vertex(VIn in [[stage_in]],
       o.uv0 = (mr_mat4(dt.TextureMat) * float4(o.uv0, 0.0, 1.0)).xy;
     }
   } else if (VS_VARIANT == MR_VS_ITEM) {
-    o.color = mr_mix_light_separate(mr_compute_light(lighting, mr_normal(in)), color);
+    o.color =
+        mr_mix_light_separate(mr_compute_light(lighting, mr_normal(in)), color);
     if (ENTITY_VS_LIGHTMAP) {
       if (HAS_UV2) {
         o.lightColor = mr_lightmap(lightmap, lightmapSampler, in.uv2);
@@ -889,7 +1021,8 @@ vertex WOut entity_vertex(VIn in [[stage_in]],
     o.uv0 = (mr_mat4(dt.TextureMat) * float4(o.uv0, 0.0, 1.0)).xy;
   } else if (VS_VARIANT == MR_VS_END_PORTAL) {
     float4 projection = glPosition * 0.5;
-    projection.xy = float2(projection.x + projection.w, projection.y + projection.w);
+    projection.xy =
+        float2(projection.x + projection.w, projection.y + projection.w);
     projection.zw = glPosition.zw;
     o.texProj = projection;
   } else if (VS_VARIANT == MR_VS_LEASH) {
@@ -905,40 +1038,52 @@ vertex WOut entity_vertex(VIn in [[stage_in]],
   }
   if (GLINT && (VS_VARIANT == MR_VS_ITEM || VS_VARIANT == MR_VS_ENTITY)) {
     float2 uv = mr_uv0(in);
-    if (VS_VARIANT == MR_VS_ITEM && GLINT_SPECIAL && HAS_UV3) uv = in.uv3;
+    if (VS_VARIANT == MR_VS_ITEM && GLINT_SPECIAL && HAS_UV3)
+      uv = in.uv3;
     o.uvGlint = (mr_mat4(dt.TextureMat) * float4(uv, 0.0, 1.0)).xy;
   }
   return o;
 }
 
 static float4x4 mr_portal_layer(float layer, float gameTime) {
-  float4x4 scaleTranslate = float4x4(float4(0.5, 0.0, 0.0, 0.25), float4(0.0, 0.5, 0.0, 0.25),
-                                     float4(0.0, 0.0, 1.0, 0.0), float4(0.0, 0.0, 0.0, 1.0));
-  float4x4 translate = float4x4(float4(1.0, 0.0, 0.0, 17.0 / layer),
-                                float4(0.0, 1.0, 0.0, (2.0 + layer / 1.5) * (gameTime * 1.5)),
-                                float4(0.0, 0.0, 1.0, 0.0), float4(0.0, 0.0, 0.0, 1.0));
+  float4x4 scaleTranslate =
+      float4x4(float4(0.5, 0.0, 0.0, 0.25), float4(0.0, 0.5, 0.0, 0.25),
+               float4(0.0, 0.0, 1.0, 0.0), float4(0.0, 0.0, 0.0, 1.0));
+  float4x4 translate =
+      float4x4(float4(1.0, 0.0, 0.0, 17.0 / layer),
+               float4(0.0, 1.0, 0.0, (2.0 + layer / 1.5) * (gameTime * 1.5)),
+               float4(0.0, 0.0, 1.0, 0.0), float4(0.0, 0.0, 0.0, 1.0));
   float r = (layer * layer * 4321.0 + layer * 9.0) * 2.0 * (M_PI_F / 180.0);
   float2x2 rotate = float2x2(float2(cos(r), -sin(r)), float2(sin(r), cos(r)));
   float2x2 scale = float2x2((4.5 - layer / 4.0) * 2.0);
   float2x2 sr = scale * rotate;
-  float4x4 sr4 = float4x4(float4(sr[0], 0.0, 0.0), float4(sr[1], 0.0, 0.0), float4(0.0, 0.0, 1.0, 0.0),
-                          float4(0.0, 0.0, 0.0, 1.0));
+  float4x4 sr4 =
+      float4x4(float4(sr[0], 0.0, 0.0), float4(sr[1], 0.0, 0.0),
+               float4(0.0, 0.0, 1.0, 0.0), float4(0.0, 0.0, 0.0, 1.0));
   return sr4 * translate * scaleTranslate;
 }
 
-fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_facing]],
-                                constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(ENTITY_FS_DT)]],
-                                constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(ENTITY_FS_FOG)]],
-                                constant MRGlobals &globals [[buffer(MR_SLOT_GLOBALS), function_constant(ENTITY_FS_GLOBALS)]],
-                                constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION), function_constant(ENTITY_FS_PROJECTION)]],
-                                texture2d<float> tex0 [[texture(0), function_constant(ENTITY_FS_TEX0)]],
-                                sampler s0 [[sampler(0), function_constant(ENTITY_FS_TEX0)]],
-                                texture2d<float> tex1 [[texture(1), function_constant(ENTITY_FS_PORTAL)]],
-                                sampler s1 [[sampler(1), function_constant(ENTITY_FS_PORTAL)]],
-                                texture2d<float> dissolve [[texture(3), function_constant(ENTITY_FS_DISSOLVE)]],
-                                sampler dissolveSampler [[sampler(3), function_constant(ENTITY_FS_DISSOLVE)]],
-                                texture2d<float> glintTex [[texture(4), function_constant(ENTITY_FS_GLINT)]],
-                                sampler glintSampler [[sampler(4), function_constant(ENTITY_FS_GLINT)]]) {
+fragment float4 entity_fragment(
+    WOut in [[stage_in]], bool frontFacing [[front_facing]],
+    constant MRDynamicTransforms &dt
+    [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(ENTITY_FS_DT)]],
+    constant MRFog &fog
+    [[buffer(MR_SLOT_FOG), function_constant(ENTITY_FS_FOG)]],
+    constant MRGlobals &globals
+    [[buffer(MR_SLOT_GLOBALS), function_constant(ENTITY_FS_GLOBALS)]],
+    constant MRProjection &proj
+    [[buffer(MR_SLOT_PROJECTION), function_constant(ENTITY_FS_PROJECTION)]],
+    texture2d<float> tex0 [[texture(0), function_constant(ENTITY_FS_TEX0)]],
+    sampler s0 [[sampler(0), function_constant(ENTITY_FS_TEX0)]],
+    texture2d<float> tex1 [[texture(1), function_constant(ENTITY_FS_PORTAL)]],
+    sampler s1 [[sampler(1), function_constant(ENTITY_FS_PORTAL)]],
+    texture2d<float> dissolve
+    [[texture(3), function_constant(ENTITY_FS_DISSOLVE)]],
+    sampler dissolveSampler
+    [[sampler(3), function_constant(ENTITY_FS_DISSOLVE)]],
+    texture2d<float> glintTex
+    [[texture(4), function_constant(ENTITY_FS_GLINT)]],
+    sampler glintSampler [[sampler(4), function_constant(ENTITY_FS_GLINT)]]) {
   float sph = in.sphericalDistance;
   float cyl = in.cylindricalDistance;
   if (FS_VARIANT == MR_FS_ENTITY) {
@@ -959,7 +1104,8 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
       face.a = 1.0;
     }
     color *= face * mr_vec4(dt.ColorModulator);
-    if (ENTITY_FS_GLINT) color.a = max(color.a, globals.GlintAlpha);
+    if (ENTITY_FS_GLINT)
+      color.a = max(color.a, globals.GlintAlpha);
     if (!NO_OVERLAY) {
       color.rgb = mix(in.overlay.rgb, color.rgb, in.overlay.a);
     }
@@ -967,7 +1113,8 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
       color *= in.lightColor;
     }
     if (ENTITY_FS_GLINT) {
-      float3 glint = globals.GlintAlpha * glintTex.sample(glintSampler, in.uvGlint).rgb;
+      float3 glint =
+          globals.GlintAlpha * glintTex.sample(glintSampler, in.uvGlint).rgb;
       color.rgb += glint * glint;
     }
     return mr_fog(fog, color, sph, cyl);
@@ -980,11 +1127,13 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
       }
     }
     color *= in.color * mr_vec4(dt.ColorModulator);
-    if (ENTITY_FS_GLINT) color.a = max(color.a, globals.GlintAlpha);
+    if (ENTITY_FS_GLINT)
+      color.a = max(color.a, globals.GlintAlpha);
     color.rgb = mix(in.overlay.rgb, color.rgb, in.overlay.a);
     color *= in.lightColor;
     if (ENTITY_FS_GLINT) {
-      float3 glint = globals.GlintAlpha * glintTex.sample(glintSampler, in.uvGlint).rgb;
+      float3 glint =
+          globals.GlintAlpha * glintTex.sample(glintSampler, in.uvGlint).rgb;
       color.rgb += glint * glint;
     }
     return mr_fog(fog, color, sph, cyl);
@@ -1001,21 +1150,30 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
     return mr_fog(fog, mr_vec4(dt.ColorModulator), sph, cyl);
   }
   if (FS_VARIANT == MR_FS_BEACON_BEAM) {
-    float4 color = tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
+    float4 color =
+        tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
     float4x4 projMat = mr_mat4(proj.ProjMat);
-    float distance = -projMat[3].z / ((in.position.z) * -2.0 + 1.0 - projMat[2].z);
+    float distance =
+        -projMat[3].z / ((in.position.z) * -2.0 + 1.0 - projMat[2].z);
     return mr_fog(fog, color, distance, distance);
   }
   if (FS_VARIANT == MR_FS_END_PORTAL) {
-    const float3 colors[16] = {
-        float3(0.022087, 0.098399, 0.110818), float3(0.011892, 0.095924, 0.089485),
-        float3(0.027636, 0.101689, 0.100326), float3(0.046564, 0.109883, 0.114838),
-        float3(0.064901, 0.117696, 0.097189), float3(0.063761, 0.086895, 0.123646),
-        float3(0.084817, 0.111994, 0.166380), float3(0.097489, 0.154120, 0.091064),
-        float3(0.106152, 0.131144, 0.195191), float3(0.097721, 0.110188, 0.187229),
-        float3(0.133516, 0.138278, 0.148582), float3(0.070006, 0.243332, 0.235792),
-        float3(0.196766, 0.142899, 0.214696), float3(0.047281, 0.315338, 0.321970),
-        float3(0.204675, 0.390010, 0.302066), float3(0.080955, 0.314821, 0.661491)};
+    const float3 colors[16] = {float3(0.022087, 0.098399, 0.110818),
+                               float3(0.011892, 0.095924, 0.089485),
+                               float3(0.027636, 0.101689, 0.100326),
+                               float3(0.046564, 0.109883, 0.114838),
+                               float3(0.064901, 0.117696, 0.097189),
+                               float3(0.063761, 0.086895, 0.123646),
+                               float3(0.084817, 0.111994, 0.166380),
+                               float3(0.097489, 0.154120, 0.091064),
+                               float3(0.106152, 0.131144, 0.195191),
+                               float3(0.097721, 0.110188, 0.187229),
+                               float3(0.133516, 0.138278, 0.148582),
+                               float3(0.070006, 0.243332, 0.235792),
+                               float3(0.196766, 0.142899, 0.214696),
+                               float3(0.047281, 0.315338, 0.321970),
+                               float3(0.204675, 0.390010, 0.302066),
+                               float3(0.080955, 0.314821, 0.661491)};
     float4 tp = in.texProj;
     float3 color = tex0.sample(s0, tp.xy / tp.w).rgb * colors[0];
     for (int i = 0; i < PORTAL_LAYER_COUNT && i < 16; i++) {
@@ -1025,14 +1183,16 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
     return mr_fog(fog, float4(color, 1.0), sph, cyl);
   }
   if (FS_VARIANT == MR_FS_ENTITY_SHADOW) {
-    float4 color = tex0.sample(s0, clamp(in.uv0, 0.0, 1.0)) * in.color * mr_vec4(dt.ColorModulator);
+    float4 color = tex0.sample(s0, clamp(in.uv0, 0.0, 1.0)) * in.color *
+                   mr_vec4(dt.ColorModulator);
     return mr_fog(fog, color, sph, cyl);
   }
   if (FS_VARIANT == MR_FS_LEASH) {
     return mr_fog(fog, in.flatColor, sph, cyl);
   }
   if (FS_VARIANT == MR_FS_LIGHTNING) {
-    return in.color * mr_vec4(dt.ColorModulator) * (1.0 - mr_total_fog(fog, sph, cyl));
+    return in.color * mr_vec4(dt.ColorModulator) *
+           (1.0 - mr_total_fog(fog, sph, cyl));
   }
   if (FS_VARIANT == MR_FS_OUTLINE) {
     float4 texel = tex0.sample(s0, in.uv0);
@@ -1046,9 +1206,12 @@ fragment float4 entity_fragment(WOut in [[stage_in]], bool frontFacing [[front_f
 }
 
 vertex VOut particle_vertex(VIn in [[stage_in]],
-                            constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                            constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                            texture2d<float> lightmap [[texture(2)]], sampler lightmapSampler [[sampler(2)]]) {
+                            constant MRProjection &proj
+                            [[buffer(MR_SLOT_PROJECTION)]],
+                            constant MRDynamicTransforms &dt
+                            [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+                            texture2d<float> lightmap [[texture(2)]],
+                            sampler lightmapSampler [[sampler(2)]]) {
   VOut o = mr_vout();
   float3 p = mr_position(in);
   o.position = mr_transform(proj, dt, p);
@@ -1063,33 +1226,44 @@ vertex VOut particle_vertex(VIn in [[stage_in]],
 }
 
 fragment float4 particle_fragment(VOut in [[stage_in]],
-                                  constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+                                  constant MRDynamicTransforms &dt
+                                  [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
                                   constant MRFog &fog [[buffer(MR_SLOT_FOG)]],
-                                  texture2d<float> tex0 [[texture(0)]], sampler s0 [[sampler(0)]]) {
-  float4 color = tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
+                                  texture2d<float> tex0 [[texture(0)]],
+                                  sampler s0 [[sampler(0)]]) {
+  float4 color =
+      tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
   if (color.a < 0.1) {
     discard_fragment();
   }
   return mr_fog(fog, color, in.sphericalDistance, in.cylindricalDistance);
 }
 
-vertex VOut world_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
-                         constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
-                         constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
-                         constant MRCloudInfo &cloud [[buffer(MR_SLOT_CLOUD_INFO), function_constant(WORLD_VS_CLOUDS)]],
-                         constant char *faces [[buffer(MR_SLOT_CLOUD_FACES), function_constant(WORLD_VS_CLOUDS)]],
-                         texture2d<float> lightmap [[texture(2), function_constant(WORLD_VS_LIGHTMAP)]],
-                         sampler lightmapSampler [[sampler(2), function_constant(WORLD_VS_LIGHTMAP)]]) {
+vertex VOut world_vertex(
+    VIn in [[stage_in]], uint vid [[vertex_id]],
+    constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION)]],
+    constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS)]],
+    constant MRCloudInfo &cloud
+    [[buffer(MR_SLOT_CLOUD_INFO), function_constant(WORLD_VS_CLOUDS)]],
+    constant char *faces
+    [[buffer(MR_SLOT_CLOUD_FACES), function_constant(WORLD_VS_CLOUDS)]],
+    texture2d<float> lightmap
+    [[texture(2), function_constant(WORLD_VS_LIGHTMAP)]],
+    sampler lightmapSampler
+    [[sampler(2), function_constant(WORLD_VS_LIGHTMAP)]]) {
   VOut o = mr_vout();
   if (WORLD_VS_CLOUDS) {
     const float3 vertices[24] = {
-        float3(1, 0, 0), float3(1, 0, 1), float3(0, 0, 1), float3(0, 0, 0), float3(0, 1, 0), float3(0, 1, 1),
-        float3(1, 1, 1), float3(1, 1, 0), float3(0, 0, 0), float3(0, 1, 0), float3(1, 1, 0), float3(1, 0, 0),
-        float3(1, 0, 1), float3(1, 1, 1), float3(0, 1, 1), float3(0, 0, 1), float3(0, 0, 1), float3(0, 1, 1),
-        float3(0, 1, 0), float3(0, 0, 0), float3(1, 0, 0), float3(1, 1, 0), float3(1, 1, 1), float3(1, 0, 1)};
-    const float4 faceColors[6] = {float4(0.7, 0.7, 0.7, 1.0), float4(1.0, 1.0, 1.0, 1.0),
-                                  float4(0.8, 0.8, 0.8, 1.0), float4(0.8, 0.8, 0.8, 1.0),
-                                  float4(0.9, 0.9, 0.9, 1.0), float4(0.9, 0.9, 0.9, 1.0)};
+        float3(1, 0, 0), float3(1, 0, 1), float3(0, 0, 1), float3(0, 0, 0),
+        float3(0, 1, 0), float3(0, 1, 1), float3(1, 1, 1), float3(1, 1, 0),
+        float3(0, 0, 0), float3(0, 1, 0), float3(1, 1, 0), float3(1, 0, 0),
+        float3(1, 0, 1), float3(1, 1, 1), float3(0, 1, 1), float3(0, 0, 1),
+        float3(0, 0, 1), float3(0, 1, 1), float3(0, 1, 0), float3(0, 0, 0),
+        float3(1, 0, 0), float3(1, 1, 0), float3(1, 1, 1), float3(1, 0, 1)};
+    const float4 faceColors[6] = {
+        float4(0.7, 0.7, 0.7, 1.0), float4(1.0, 1.0, 1.0, 1.0),
+        float4(0.8, 0.8, 0.8, 1.0), float4(0.8, 0.8, 0.8, 1.0),
+        float4(0.9, 0.9, 0.9, 1.0), float4(0.9, 0.9, 0.9, 1.0)};
     int id = int(vid);
     int quadVertex = id % 4;
     int index = (id / 4) * 3;
@@ -1101,12 +1275,16 @@ vertex VOut world_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
     bool topColor = (flags & (1 << 5)) != 0;
     cellX = (cellX << 1) | ((flags & (1 << 7)) >> 7);
     cellZ = (cellZ << 1) | ((flags & (1 << 6)) >> 6);
-    float3 faceVertex = vertices[min((direction * 4) + (inside ? 3 - quadVertex : quadVertex), 23)];
+    float3 faceVertex = vertices[min(
+        (direction * 4) + (inside ? 3 - quadVertex : quadVertex), 23)];
     float3 cellSize = mr_vec3(cloud.CellSize);
-    float3 pos = faceVertex * cellSize + float3(float(cellX), 0.0, float(cellZ)) * cellSize + mr_vec3(cloud.CloudOffset);
+    float3 pos = faceVertex * cellSize +
+                 float3(float(cellX), 0.0, float(cellZ)) * cellSize +
+                 mr_vec3(cloud.CloudOffset);
     o.position = mr_transform(proj, dt, pos);
     o.sphericalDistance = mr_fog_spherical(pos);
-    o.color = (topColor ? faceColors[1] : faceColors[min(direction, 5)]) * mr_vec4(cloud.CloudColor);
+    o.color = (topColor ? faceColors[1] : faceColors[min(direction, 5)]) *
+              mr_vec4(cloud.CloudColor);
     return o;
   }
   float3 p = mr_position(in);
@@ -1129,11 +1307,14 @@ vertex VOut world_vertex(VIn in [[stage_in]], uint vid [[vertex_id]],
   return o;
 }
 
-fragment float4 world_fragment(VOut in [[stage_in]],
-                               constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(WORLD_FS_TEX0)]],
-                               constant MRFog &fog [[buffer(MR_SLOT_FOG), function_constant(WORLD_FS_FOG)]],
-                               texture2d<float> tex0 [[texture(0), function_constant(WORLD_FS_TEX0)]],
-                               sampler s0 [[sampler(0), function_constant(WORLD_FS_TEX0)]]) {
+fragment float4 world_fragment(
+    VOut in [[stage_in]],
+    constant MRDynamicTransforms &dt
+    [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(WORLD_FS_TEX0)]],
+    constant MRFog &fog
+    [[buffer(MR_SLOT_FOG), function_constant(WORLD_FS_FOG)]],
+    texture2d<float> tex0 [[texture(0), function_constant(WORLD_FS_TEX0)]],
+    sampler s0 [[sampler(0), function_constant(WORLD_FS_TEX0)]]) {
   if (FS_VARIANT == MR_FS_CLOUDS) {
     float4 color = in.color;
     color.a *= 1.0 - mr_linear_fog(in.sphericalDistance, 0.0, fog.FogCloudsEnd);
@@ -1146,7 +1327,8 @@ fragment float4 world_fragment(VOut in [[stage_in]],
     }
     return color * mr_vec4(dt.ColorModulator);
   }
-  float4 color = tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
+  float4 color =
+      tex0.sample(s0, in.uv0) * in.color * mr_vec4(dt.ColorModulator);
   if (color.a < 0.1) {
     discard_fragment();
   }
@@ -1154,8 +1336,12 @@ fragment float4 world_fragment(VOut in [[stage_in]],
 }
 
 vertex VOut fallback_vertex(VIn in [[stage_in]],
-                            constant MRProjection &proj [[buffer(MR_SLOT_PROJECTION), function_constant(HAS_PROJECTION)]],
-                            constant MRDynamicTransforms &dt [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS), function_constant(HAS_DYNAMIC_TRANSFORMS)]]) {
+                            constant MRProjection &proj
+                            [[buffer(MR_SLOT_PROJECTION),
+                              function_constant(HAS_PROJECTION)]],
+                            constant MRDynamicTransforms &dt
+                            [[buffer(MR_SLOT_DYNAMIC_TRANSFORMS),
+                              function_constant(HAS_DYNAMIC_TRANSFORMS)]]) {
   VOut o = mr_vout();
   float4 p = float4(mr_position(in), 1.0);
   if (HAS_DYNAMIC_TRANSFORMS) {
@@ -1175,7 +1361,9 @@ vertex VOut fallback_vertex_empty(uint vid [[vertex_id]]) {
   return o;
 }
 
-fragment float4 fallback_fragment(VOut in [[stage_in]]) { return float4(1.0, 0.0, 1.0, 1.0); }
+fragment float4 fallback_fragment(VOut in [[stage_in]]) {
+  return float4(1.0, 0.0, 1.0, 1.0);
+}
 
 struct PresentOut {
   float4 position [[position]];
@@ -1190,8 +1378,10 @@ vertex PresentOut mr_present_vertex(uint vid [[vertex_id]]) {
   return o;
 }
 
-fragment float4 mr_present_fragment(PresentOut in [[stage_in]], texture2d<float> source [[texture(0)]]) {
-  constexpr sampler nearestSampler(coord::normalized, filter::nearest, address::clamp_to_edge);
+fragment float4 mr_present_fragment(PresentOut in [[stage_in]],
+                                    texture2d<float> source [[texture(0)]]) {
+  constexpr sampler nearestSampler(coord::normalized, filter::nearest,
+                                   address::clamp_to_edge);
   float4 c = source.sample(nearestSampler, float2(in.uv.x, 1.0 - in.uv.y));
   return float4(c.rgb, 1.0);
 }
@@ -1205,13 +1395,16 @@ struct ClearOut {
   float4 position [[position]];
 };
 
-vertex ClearOut mr_clear_vertex(uint vid [[vertex_id]], constant ClearParams &params [[buffer(0)]]) {
+vertex ClearOut mr_clear_vertex(uint vid [[vertex_id]],
+                                constant ClearParams &params [[buffer(0)]]) {
   ClearOut o;
   float2 uv = float2(float((vid << 1) & 2), float(vid & 2));
   o.position = float4(uv * 2.0 - 1.0, params.depth, 1.0);
   return o;
 }
 
-fragment float4 mr_clear_fragment(ClearOut in [[stage_in]], constant ClearParams &params [[buffer(0)]]) {
-  return float4(params.color[0], params.color[1], params.color[2], params.color[3]);
+fragment float4 mr_clear_fragment(ClearOut in [[stage_in]],
+                                  constant ClearParams &params [[buffer(0)]]) {
+  return float4(params.color[0], params.color[1], params.color[2],
+                params.color[3]);
 }
