@@ -32,11 +32,13 @@ public final class MetalRenderProfiler {
     private static long hizCulledSecs() {
         try {
             return com.pebbles_boon.metalrender.nativebridge.NativeBridge.isLibLoaded()
-                    ? com.pebbles_boon.metalrender.nativebridge.NativeBridge.nGetArenaHizCulled() : 0;
+                    ? com.pebbles_boon.metalrender.nativebridge.NativeBridge.nGetArenaHizCulled()
+                    : 0;
         } catch (UnsatisfiedLinkError e) {
             return 0;
         }
     }
+
     private final java.util.LinkedHashMap<String, ArrayList<double[]>> sceneRows = new java.util.LinkedHashMap<>();
     private long lastRssNs;
     private double cachedRssMb;
@@ -113,6 +115,7 @@ public final class MetalRenderProfiler {
         particleMedicNs.set(0);
         frameListener = listener;
     }
+
     private final AtomicInteger particlesDrawnMax = new AtomicInteger();
     private final AtomicLong particlesCulledAcc = new AtomicLong();
     private final SubMs lightmapTimer = new SubMs();
@@ -218,7 +221,8 @@ public final class MetalRenderProfiler {
     }
 
     public boolean isVisible() {
-        if (visible) return true;
+        if (visible)
+            return true;
         return false;
     }
 
@@ -312,7 +316,8 @@ public final class MetalRenderProfiler {
         totalFrames++;
 
         double frameMs = (frameEndNs - frameStartNs) / 1_000_000.0;
-        if (frameRingCount < frameRing.length) frameRing[frameRingCount++] = frameMs;
+        if (frameRingCount < frameRing.length)
+            frameRing[frameRingCount++] = frameMs;
         double renderMs = renderEndNs > renderStartNs ? (renderEndNs - renderStartNs) / 1_000_000.0 : 0.0;
         double cpuMs = Math.max(0.0, frameMs - renderMs);
 
@@ -506,7 +511,8 @@ public final class MetalRenderProfiler {
             int distance = mc.options.renderDistance().get() + 2;
             for (var mesh : wr.getChunkMesher().getAllMeshes()) {
                 if (!net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                        center.x(), center.z(), distance, mesh.chunkX, mesh.chunkZ)) beyondCircle++;
+                        center.x(), center.z(), distance, mesh.chunkX, mesh.chunkZ))
+                    beyondCircle++;
             }
         }
         long failsafe = Integer.toUnsignedLong((int) nativeDouble(() -> NativeBridge.nGetCullFailsafeFrames()));
@@ -515,7 +521,8 @@ public final class MetalRenderProfiler {
         if (tsMs - lastPassReportMs >= 5000) {
             lastPassReportMs = tsMs;
             String report = com.pebbles_boon.metalrender.backend.metal.MetalBackendStats.passReport();
-            if (report != null && !report.startsWith("frames=0")) MetalLogger.info("GPU passes (per frame): %s", report);
+            if (report != null && !report.startsWith("frames=0"))
+                MetalLogger.info("GPU passes (per frame): %s", report);
         }
         long[] backend = nativeLongs(3, out -> com.pebbles_boon.metalrender.backend.metal.MetalBackendStats.read(out));
         long nowNs = System.nanoTime();
@@ -569,10 +576,13 @@ public final class MetalRenderProfiler {
                 .append(',')
                 .append(fmt(gpuMs));
         sb.append(',').append((int) pct[0]);
-        for (int i = 1; i < pct.length; i++) sb.append(',').append(fmt(pct[i]));
+        for (int i = 1; i < pct.length; i++)
+            sb.append(',').append(fmt(pct[i]));
         sb.append(',').append(fmt(cpuPct)).append(',').append(fmt(rss))
-                .append(',').append(fmt(swapMs)).append(',').append(fmt(swapToSwapMs)).append(',').append(fmt(limiterMs))
-                .append(',').append(fmt(atlasReadbackMs)).append(',').append(fmt(atlasDiffMs)).append(',').append(fmt(atlasUploadMs))
+                .append(',').append(fmt(swapMs)).append(',').append(fmt(swapToSwapMs)).append(',')
+                .append(fmt(limiterMs))
+                .append(',').append(fmt(atlasReadbackMs)).append(',').append(fmt(atlasDiffMs)).append(',')
+                .append(fmt(atlasUploadMs))
                 .append(',').append(access.meshCount).append(',').append(beyondCircle).append(',').append(failsafeDelta)
                 .append(',').append(fmt(vanillaCompileMs)).append(',')
                 .append(com.pebbles_boon.metalrender.render.chunk.ChunkMesher.getCompressVerifyBad())
@@ -597,13 +607,17 @@ public final class MetalRenderProfiler {
                 .append(',').append(quadStats[4]).append(',').append(quadStats[5]).append(',').append(quadStats[6])
                 .append('\n');
         csvQueue.offer(sb.toString());
-        if (chunksDrawn > 0) addSceneRow(pct, gpuMs, atlasOut, nativeDrawPrep, meshMs, uploadMs,
-                swapMs, swapToSwapMs, limiterMs, cpuPct, rss, access.meshCount, beyondCircle, failsafeDelta, vanillaCompileMs);
+        if (chunksDrawn > 0)
+            addSceneRow(pct, gpuMs, atlasOut, nativeDrawPrep, meshMs, uploadMs,
+                    swapMs, swapToSwapMs, limiterMs, cpuPct, rss, access.meshCount, beyondCircle, failsafeDelta,
+                    vanillaCompileMs);
     }
 
     public synchronized void setScene(String name) {
-        if (name.equals(scene)) return;
-        if (!scene.isEmpty()) logSceneSummary(scene);
+        if (name.equals(scene))
+            return;
+        if (!scene.isEmpty())
+            logSceneSummary(scene);
         scene = name;
         frameRingCount = 0;
         lastCsvEmitMs = System.currentTimeMillis();
@@ -614,9 +628,10 @@ public final class MetalRenderProfiler {
         frameRingCount = 0;
         java.util.Arrays.sort(sorted);
         int n = sorted.length;
-        if (n == 0) return new double[5];
-        return new double[] {n, sorted[(int) (0.50 * (n - 1))], sorted[(int) (0.95 * (n - 1))],
-                sorted[(int) (0.99 * (n - 1))], sorted[n - 1]};
+        if (n == 0)
+            return new double[5];
+        return new double[] { n, sorted[(int) (0.50 * (n - 1))], sorted[(int) (0.95 * (n - 1))],
+                sorted[(int) (0.99 * (n - 1))], sorted[n - 1] };
     }
 
     private static double processCpuPct() {
@@ -629,14 +644,16 @@ public final class MetalRenderProfiler {
 
     private double rssMb() {
         long now = System.nanoTime();
-        if (lastRssNs != 0 && now - lastRssNs < 5_000_000_000L) return cachedRssMb;
+        if (lastRssNs != 0 && now - lastRssNs < 5_000_000_000L)
+            return cachedRssMb;
         lastRssNs = now;
         try {
             Process process = new ProcessBuilder("ps", "-o", "rss=", "-p",
                     String.valueOf(ProcessHandle.current().pid())).start();
             try (var reader = process.inputReader()) {
                 String line = reader.readLine();
-                if (line != null) cachedRssMb = Double.parseDouble(line.trim()) / 1024.0;
+                if (line != null)
+                    cachedRssMb = Double.parseDouble(line.trim()) / 1024.0;
             }
             process.waitFor();
         } catch (IOException | NumberFormatException ignored) {
@@ -673,7 +690,8 @@ public final class MetalRenderProfiler {
                 Process process = new ProcessBuilder("sysctl", "-n", "machdep.cpu.brand_string").start();
                 try (var reader = process.inputReader()) {
                     String line = reader.readLine();
-                    if (line != null) cpuBrand = line.trim();
+                    if (line != null)
+                        cpuBrand = line.trim();
                 }
                 process.waitFor();
             } catch (IOException ignored) {
@@ -685,43 +703,51 @@ public final class MetalRenderProfiler {
         var config = MetalRenderClient.getConfig();
         String mode = config != null && !config.enableMetalRendering ? "vanilla" : "metalrender";
         MetalLogger.info("RUNINFO mode=%s cpu=%s os=%s mc=%s renderDistance=%s vsync=%s fpsLimit=%s window=%s",
-                mode, cpuBrand, System.getProperty("os.version"), net.minecraft.SharedConstants.getCurrentVersion().name(),
+                mode, cpuBrand, System.getProperty("os.version"),
+                net.minecraft.SharedConstants.getCurrentVersion().name(),
                 mc == null || mc.options == null ? "unknown" : mc.options.renderDistance().get(),
                 mc == null || mc.options == null ? "unknown" : mc.options.enableVsync().get(),
                 mc == null || mc.options == null ? "unknown" : mc.options.framerateLimit().get(),
-                mc == null || mc.getWindow() == null ? "unknown" : mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight());
+                mc == null || mc.getWindow() == null ? "unknown"
+                        : mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight());
     }
 
     private void addSceneRow(double[] pct, double gpu, double atlas, double nativeDrawPrep,
             double mesh, double upload, double swap, double swapToSwap, double limiter, double cpu, double rss,
             double sections, double beyond, double failsafe, double vanillaCompile) {
-        if (scene.isEmpty() || scene.equals("done") || pct[0] == 0) return;
+        if (scene.isEmpty() || scene.equals("done") || pct[0] == 0)
+            return;
         sceneRows.computeIfAbsent(scene, k -> new ArrayList<>()).add(new double[] {
                 pct[1], pct[2], pct[3], pct[4], gpu, atlas, nativeDrawPrep, mesh, upload,
-                swap, swapToSwap, limiter, cpu, rss, sections, beyond, failsafe, vanillaCompile});
+                swap, swapToSwap, limiter, cpu, rss, sections, beyond, failsafe, vanillaCompile });
     }
 
     private void logSceneSummary(String name) {
         var rows = sceneRows.remove(name);
-        if (rows == null || rows.isEmpty()) return;
+        if (rows == null || rows.isEmpty())
+            return;
         double[] values = new double[18];
         for (int column = 0; column < values.length; column++) {
             double[] sorted = new double[rows.size()];
-            for (int row = 0; row < rows.size(); row++) sorted[row] = rows.get(row)[column];
+            for (int row = 0; row < rows.size(); row++)
+                sorted[row] = rows.get(row)[column];
             java.util.Arrays.sort(sorted);
             values[column] = (sorted[(sorted.length - 1) / 2] + sorted[sorted.length / 2]) / 2.0;
-            if (column == 3 || column == 13 || column == 14 || column == 15) values[column] = sorted[sorted.length - 1];
+            if (column == 3 || column == 13 || column == 14 || column == 15)
+                values[column] = sorted[sorted.length - 1];
             if (column == 12 || column == 16) {
                 double sum = 0;
-                for (double v : sorted) sum += v;
+                for (double v : sorted)
+                    sum += v;
                 values[column] = column == 12 ? sum / sorted.length : sum;
             }
         }
-        String[] names = {"frame_p50", "frame_p95", "frame_p99", "frame_max", "gpu", "atlas", "native_draw_prep",
+        String[] names = { "frame_p50", "frame_p95", "frame_p99", "frame_max", "gpu", "atlas", "native_draw_prep",
                 "mesh", "upload", "swap", "swap_to_swap", "limiter", "cpu_pct", "rss_max", "sections_loaded",
-                "sections_beyond_circle", "cull_failsafe_frames", "vanilla_compile"};
+                "sections_beyond_circle", "cull_failsafe_frames", "vanilla_compile" };
         StringBuilder line = new StringBuilder("SUMMARY scene=").append(name).append(" rows=").append(rows.size());
-        for (int i = 0; i < names.length; i++) line.append(' ').append(names[i]).append('=').append(fmt(values[i]));
+        for (int i = 0; i < names.length; i++)
+            line.append(' ').append(names[i]).append('=').append(fmt(values[i]));
         line.append(" fps_typical=").append(fmt(values[0] > 0 ? 1000.0 / values[0] : 0));
         MetalLogger.info(line.toString());
     }
@@ -732,7 +758,8 @@ public final class MetalRenderProfiler {
         double rss = rssMb();
         StringBuilder line = new StringBuilder(1024);
         for (String column : CSV_HEADER.split(",")) {
-            if (!line.isEmpty()) line.append(',');
+            if (!line.isEmpty())
+                line.append(',');
             line.append(switch (column) {
                 case "epoch_ms" -> Long.toString(tsMs);
                 case "frame_ms" -> fmt(frameMs);
@@ -745,7 +772,8 @@ public final class MetalRenderProfiler {
                 case "rss_mb" -> fmt(rss);
                 case "scene" -> "\"" + scene + "\"";
                 case "rebuild_reasons", "compress_rejects" -> "\"\"";
-                case "pass_terrain_ms", "pass_translucent_ms", "pass_gui_ms", "pass_present_ms", "pass_other_ms" -> "-1";
+                case "pass_terrain_ms", "pass_translucent_ms", "pass_gui_ms", "pass_present_ms", "pass_other_ms" ->
+                    "-1";
                 default -> "0";
             });
         }
@@ -1061,7 +1089,8 @@ public final class MetalRenderProfiler {
         s.breakdownTotalMs = Math.max(s.currentFrameMs, tracked);
 
         return s;
-    //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+        // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile
+        // of tokens!
     }
 
     public ProfileSnapshot getSnapshot() {

@@ -50,12 +50,9 @@ public class EntityRenderMixin {
     private final Matrix4f metalrender$reusableModelMatrix = new Matrix4f();
 
     @Unique
-    private static final it.unimi.dsi.fastutil.objects.ObjectArrayList<?> metalrender$noSections =
-            new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
+    private static final it.unimi.dsi.fastutil.objects.ObjectArrayList<?> metalrender$noSections = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
 
-    @org.spongepowered.asm.mixin.injection.Redirect(method = "extract", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;visibleSections()Lit/unimi/dsi/fastutil/objects/ObjectArrayList;"),
-            require = 0)
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;visibleSections()Lit/unimi/dsi/fastutil/objects/ObjectArrayList;"), require = 0)
     private it.unimi.dsi.fastutil.objects.ObjectArrayList metalrender$skipSectionUpdates(
             net.minecraft.client.renderer.LevelRenderer levelRenderer) {
         MetalWorldRenderer wr = MetalRenderClient.getWorldRenderer();
@@ -71,7 +68,7 @@ public class EntityRenderMixin {
             DeltaTracker deltaTracker,
             LevelRenderState levelRenderState,
             CallbackInfo ci) {
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+        // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         if (!MetalRenderClient.isEnabled()) {
             return;
         }
@@ -164,8 +161,9 @@ public class EntityRenderMixin {
                     if (blockEntity.getBlockPos().distToCenterSqr(cameraPos) > metalrender$hardCullDistSq) {
                         continue;
                     }
-                    BlockEntityRenderState state = Minecraft.getInstance().getBlockEntityRenderDispatcher().tryExtractRenderState(
-                            blockEntity, tickDelta, null, false);
+                    BlockEntityRenderState state = Minecraft.getInstance().getBlockEntityRenderDispatcher()
+                            .tryExtractRenderState(
+                                    blockEntity, tickDelta, null, false);
                     if (state != null) {
                         levelRenderState.blockEntityRenderStates.add(state);
                     }

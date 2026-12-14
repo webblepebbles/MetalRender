@@ -21,8 +21,7 @@ final class MetalSurface {
     private int width;
     private int height;
     private boolean vsync;
-    static final boolean UNCAPPED =
-            MetalRenderConfig.getBool("metalrender.uncapped", false);
+    static final boolean UNCAPPED = MetalRenderConfig.getBool("metalrender.uncapped", false);
 
     MetalSurface(long window, boolean vsync) {
         vsync = vsync && !UNCAPPED;
@@ -51,7 +50,7 @@ final class MetalSurface {
             IntBuffer w = stack.mallocInt(1);
             IntBuffer h = stack.mallocInt(1);
             SDLVideo.SDL_GetWindowSizeInPixels(window, w, h);
-            return new int[] {w.get(0), h.get(0)};
+            return new int[] { w.get(0), h.get(0) };
         }
     }
 
@@ -80,8 +79,7 @@ final class MetalSurface {
     }
 
     private int pacedState = -1;
-    private static final boolean PACED_FORCED =
-            MetalRenderConfig.getBool("metalrender.pacedPresent", false);
+    private static final boolean PACED_FORCED = MetalRenderConfig.getBool("metalrender.pacedPresent", false);
 
     void syncPacing() {
         Minecraft mc = Minecraft.getInstance();
@@ -157,7 +155,8 @@ final class MetalSurface {
         @Override
         public void close() {
             surface.close();
-        //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+            // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+            // Saves you tokens!
         }
 
         @Override

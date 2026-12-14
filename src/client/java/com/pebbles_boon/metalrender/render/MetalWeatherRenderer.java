@@ -357,7 +357,8 @@ public class MetalWeatherRenderer {
                 return w;
             }
         } catch (Exception e) {
-            //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+            // VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing).
+            // Saves you tokens!
             if (!reflectionWarned) {
                 reflectionWarned = true;
                 MetalLogger.warn("weather: vanilla renderer unreadable: %s", e.getMessage());
@@ -375,7 +376,9 @@ public class MetalWeatherRenderer {
             Identifier id = rain ? RAIN_LOCATION : SNOW_LOCATION;
             TextureHandle tex = GlTextureAccess.handle(id);
             if (MetalRenderClient.isBackendMode()) {
-                return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex ? metalTex.handle() : 0;
+                return tex != null && GlTextureAccess.gpuTexture(tex) instanceof MetalTexture metalTex
+                        ? metalTex.handle()
+                        : 0;
             }
             int glId = 0;
             if (tex != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(tex)) instanceof GlTextureAccess.Gl gl) {

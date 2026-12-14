@@ -59,11 +59,13 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         try {
             MetalNative.ensureLoaded();
         } catch (Throwable t) {
-            throw new BackendCreationException("MetalRender native library unavailable: " + t.getMessage(), BackendCreationException.Reason.OTHER);
+            throw new BackendCreationException("MetalRender native library unavailable: " + t.getMessage(),
+                    BackendCreationException.Reason.OTHER);
         }
         long[] handles = MetalNative.nDeviceCreate();
         if (handles == null || handles[0] == 0 || handles[1] == 0) {
-            throw new BackendCreationException("Metal device creation failed: " + MetalNative.nLastError(), BackendCreationException.Reason.OTHER);
+            throw new BackendCreationException("Metal device creation failed: " + MetalNative.nLastError(),
+                    BackendCreationException.Reason.OTHER);
         }
         this.device = handles[0];
         this.queue = handles[1];
@@ -73,12 +75,14 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
         this.library = loadLibrary(device);
         if (library == 0) {
             releaseCore(0, 0);
-            throw new BackendCreationException("Metal shader library failed: " + libraryError, BackendCreationException.Reason.OTHER);
+            throw new BackendCreationException("Metal shader library failed: " + libraryError,
+                    BackendCreationException.Reason.OTHER);
         }
         this.ctx = MetalNative.nCtxCreate(device, queue, library);
         if (ctx == 0) {
             releaseCore(library, 0);
-            throw new BackendCreationException("Metal command context failed: " + MetalNative.nLastError(), BackendCreationException.Reason.OTHER);
+            throw new BackendCreationException("Metal command context failed: " + MetalNative.nLastError(),
+                    BackendCreationException.Reason.OTHER);
         }
         this.encoder = new MetalCommandEncoderBackend(this, ctx);
         this.bindings = new MetalRenderPassBackend.Bindings(MetalNative.nUniformBlockSizes());
@@ -135,6 +139,7 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     public int maxTextureSlots() {
         return MetalNative.MAX_TEXTURE_SLOTS;
     }
+
     public boolean beginMrtPass(String label, long[] colorTextures, int[] loadActions,
             float[] clearColors, long depthTexture, int depthLoad, float clearDepth,
             int[] storeActions) {
@@ -232,7 +237,8 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     }
 
     long libraryHandle() {
-        //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+        // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+        // Saves you tokens!
         return library;
     }
 
@@ -274,7 +280,8 @@ public final class MetalDeviceBackend implements GpuDeviceBackend {
     @Override
     public BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo info) {
         FamilyTable.logCoverage();
-        MetalCompiledPipeline.SpirvTranslation.ShaderBytes snapshot = MetalCompiledPipeline.SpirvTranslation.snapshot(info);
+        MetalCompiledPipeline.SpirvTranslation.ShaderBytes snapshot = MetalCompiledPipeline.SpirvTranslation
+                .snapshot(info);
         return () -> {
             MetalCompiledPipeline pipeline = new MetalCompiledPipeline(this, info, FamilyTable.findOrSynthesize(info),
                     snapshot);

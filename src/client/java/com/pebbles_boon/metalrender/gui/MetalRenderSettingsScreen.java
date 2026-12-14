@@ -824,7 +824,8 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
 
     private int sidebarButtonGap() {
         int gap = 6;
-        if (sh < 240) gap = 4;
+        if (sh < 240)
+            gap = 4;
         return gap;
     }
 
@@ -913,7 +914,8 @@ public class MetalRenderSettingsScreen extends Screen implements MetalRenderSett
         int maxByCard = r.layoutW - 14 - 60 - 16 - 70 - 16;
         int w = Math.min(SLIDER_W, maxByCard);
         int result = Math.max(70, Math.min(SLIDER_W, w));
-        if (result > SLIDER_W) result = SLIDER_W;
+        if (result > SLIDER_W)
+            result = SLIDER_W;
         return result;
     }
 

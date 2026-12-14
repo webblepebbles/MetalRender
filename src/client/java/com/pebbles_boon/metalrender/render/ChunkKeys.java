@@ -1,7 +1,8 @@
 package com.pebbles_boon.metalrender.render;
 
 final class ChunkKeys {
-    private ChunkKeys() {}
+    private ChunkKeys() {
+    }
 
     static long packChunkKey(int cx, int cy, int cz) {
         return ((long) (cx & 0x3FFFFF) << 42) | ((long) (cy & 0xFFFFF) << 22) |

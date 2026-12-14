@@ -229,6 +229,7 @@ public final class FarTerrainManager {
             FarShaderNative.nFarExternalDrawEx(encoder, width, height, opaque, cutout);
         }
     }
+
     public void drawWaterEx(long encoder, int width, int height, long water) {
         if (isRunning()) {
             FarShaderNative.nFarExternalWaterDrawEx(encoder, width, height, water);
@@ -236,7 +237,8 @@ public final class FarTerrainManager {
     }
 
     public void drawShadow(com.pebbles_boon.metalrender.api.ShadowContext ctx, long encoder) {
-        com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi.getShaderHost();
+        com.pebbles_boon.metalrender.api.ShaderHost host = com.pebbles_boon.metalrender.api.MetalRenderApi
+                .getShaderHost();
         if (host == null || ctx == null || !isRunning() || !host.wantsShadowPass()) {
             return;
         }
@@ -819,7 +821,8 @@ public final class FarTerrainManager {
                 + viewZ * lastViewZ < (zoomedView ? Math.max(0.85f, viewCos + (1.0f - viewCos) * 0.6f) : 0.85f);
         boolean selectDue = Double.isNaN(lastSelX) || rd != lastSelRd || zoomed
                 || ((dx * dx + dz * dz > 32 * 32 || turned || retarget || ((int) Math.floor(camX) >> 4) != lastSelChunkX
-                        || ((int) Math.floor(camZ) >> 4) != lastSelChunkZ) && System.nanoTime() - lastSelectNs >= 80_000_000L)
+                        || ((int) Math.floor(camZ) >> 4) != lastSelChunkZ)
+                        && System.nanoTime() - lastSelectNs >= 80_000_000L)
                 || frame % 600 == 0;
         if (selectDue) {
             lastSelectNs = System.nanoTime();
@@ -906,7 +909,8 @@ public final class FarTerrainManager {
             p.setMaximumPoolSize(boostThreads);
             p.setCorePoolSize(boostThreads);
             poolBoosted = true;
-        } else if (!loading && poolBoosted && inflight.size() < baseThreads && System.currentTimeMillis() >= zoomHoldUntil) {
+        } else if (!loading && poolBoosted && inflight.size() < baseThreads
+                && System.currentTimeMillis() >= zoomHoldUntil) {
             p.setCorePoolSize(baseThreads);
             p.setMaximumPoolSize(baseThreads);
             poolBoosted = false;
@@ -914,7 +918,7 @@ public final class FarTerrainManager {
     }
 
     private void liveAdd(long k) {
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+        // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         if (!live.add(k)) {
             return;
         }
@@ -1041,7 +1045,8 @@ public final class FarTerrainManager {
         if (lost.isEmpty() && blank == 0) {
             return;
         }
-        MetalLogger.info("far desync: java live %d, native drawable %d, native blank %d, lost %d, fading %d", live.size(),
+        MetalLogger.info("far desync: java live %d, native drawable %d, native blank %d, lost %d, fading %d",
+                live.size(),
                 nativeLive.size(), blank, lost.size(), fading);
         for (long k : lost) {
             liveRemove(k);
@@ -1160,7 +1165,8 @@ public final class FarTerrainManager {
         double mx = FarKeys.originX(key) + sz * 0.5 - cx;
         double mz = FarKeys.originZ(key) + sz * 0.5 - cz;
         double ml = Math.sqrt(mx * mx + mz * mz);
-        if (zoomedView && (inTarget(key) || (FarKeys.level(key) < FarKeys.MAX_LEVEL && inTarget(FarKeys.parent(key))))) {
+        if (zoomedView
+                && (inTarget(key) || (FarKeys.level(key) < FarKeys.MAX_LEVEL && inTarget(FarKeys.parent(key))))) {
             return 0.0f;
         }
         if (zoomedView && FarKeys.level(key) <= 1 && inSpot(key, cx, cz)) {

@@ -23,94 +23,97 @@ public final class MetalRenderCommands {
     public static void register() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(
-                literal("metalrender")
-                    .then(literal("help").executes(ctx -> {
-                        sendHelp(ctx.getSource());
-                        return 1;
-                    }))
-                    .then(literal("status").executes(ctx -> {
-                        sendStatus(ctx.getSource());
-                        return 1;
-                    }))
-                    .then(literal("mark").then(RequiredArgumentBuilder
-                            .<FabricClientCommandSource, String>argument("name", StringArgumentType.word())
-                            .executes(ctx -> {
-                                String name = StringArgumentType.getString(ctx, "name");
-                                MetalRenderProfiler.getInstance().setScene(name);
-                                msg(ctx.getSource(), "scene = " + name);
-                                return 1;
-                            })))
-                    .then(literal("cache")
-                            .then(literal("clear").executes(ctx -> {
-                                cacheClear(ctx.getSource());
-                                return 1;
-                            })))
-                    .then(literal("reload").executes(ctx -> {
-                        reloadWorld(ctx.getSource());
-                        return 1;
-                    }))
-                    .then(literal("restart").executes(ctx -> {
-                        restart(ctx.getSource());
-                        return 1;
-                    }))
-                    .then(literal("adaptive")
-                            .then(literal("on").executes(ctx -> {
-                                MetalRenderConfig.setAdaptiveResolutionEnabled(true);
-                                msg(ctx.getSource(),
-                                        "§aAdaptive resolution enabled (auto-scales render resolution to keep GPU time in budget)");
+                    literal("metalrender")
+                            .then(literal("help").executes(ctx -> {
+                                sendHelp(ctx.getSource());
                                 return 1;
                             }))
-                            .then(literal("off").executes(ctx -> {
-                                MetalRenderConfig.setAdaptiveResolutionEnabled(false);
-                                MetalRenderConfig.setResolutionScale(1.0f);
-                                msg(ctx.getSource(), "§cAdaptive resolution disabled, scale reset to 1.0x");
-                                return 1;
-                            })))
-                    .then(literal("vanilla")
-                            .then(literal("menu").executes(ctx -> toggleVanillaMenu(ctx.getSource()))))
-                    .then(literal("config")
-                            .then(literal("open").executes(ctx -> {
-                                openConfigScreen(ctx.getSource());
+                            .then(literal("status").executes(ctx -> {
+                                sendStatus(ctx.getSource());
                                 return 1;
                             }))
-                            .then(literal("save").executes(ctx -> {
-                                MetalRenderConfig cfg = MetalRenderClient.getConfig();
-                                if (cfg != null)
-                                    cfg.save();
-                                msg(ctx.getSource(), "§aConfig saved to disk");
-                                return 1;
-                            }))
+                            .then(literal("mark").then(RequiredArgumentBuilder
+                                    .<FabricClientCommandSource, String>argument("name", StringArgumentType.word())
+                                    .executes(ctx -> {
+                                        String name = StringArgumentType.getString(ctx, "name");
+                                        MetalRenderProfiler.getInstance().setScene(name);
+                                        msg(ctx.getSource(), "scene = " + name);
+                                        return 1;
+                                    })))
+                            .then(literal("cache")
+                                    .then(literal("clear").executes(ctx -> {
+                                        cacheClear(ctx.getSource());
+                                        return 1;
+                                    })))
                             .then(literal("reload").executes(ctx -> {
-                                msg(ctx.getSource(),
-                                        "§eRestart Minecraft to reload configuration from disk");
+                                reloadWorld(ctx.getSource());
                                 return 1;
                             }))
-                            .then(literal("reset").executes(ctx -> {
-                                resetConfig(ctx.getSource());
+                            .then(literal("restart").executes(ctx -> {
+                                restart(ctx.getSource());
                                 return 1;
-                            })))
-                    .then(literal("performance")
-                            .then(literal("reset").executes(ctx -> {
-                                MetalRenderConfig.setResolutionScale(1.0f);
-                                msg(ctx.getSource(),
-                                        "§eResolution scale reset to 1.0x");
+                            }))
+                            .then(literal("adaptive")
+                                    .then(literal("on").executes(ctx -> {
+                                        MetalRenderConfig.setAdaptiveResolutionEnabled(true);
+                                        msg(ctx.getSource(),
+                                                "§aAdaptive resolution enabled (auto-scales render resolution to keep GPU time in budget)");
+                                        return 1;
+                                    }))
+                                    .then(literal("off").executes(ctx -> {
+                                        MetalRenderConfig.setAdaptiveResolutionEnabled(false);
+                                        MetalRenderConfig.setResolutionScale(1.0f);
+                                        msg(ctx.getSource(), "§cAdaptive resolution disabled, scale reset to 1.0x");
+                                        return 1;
+                                    })))
+                            .then(literal("vanilla")
+                                    .then(literal("menu").executes(ctx -> toggleVanillaMenu(ctx.getSource()))))
+                            .then(literal("config")
+                                    .then(literal("open").executes(ctx -> {
+                                        openConfigScreen(ctx.getSource());
+                                        return 1;
+                                    }))
+                                    .then(literal("save").executes(ctx -> {
+                                        MetalRenderConfig cfg = MetalRenderClient.getConfig();
+                                        if (cfg != null)
+                                            cfg.save();
+                                        msg(ctx.getSource(), "§aConfig saved to disk");
+                                        return 1;
+                                    }))
+                                    .then(literal("reload").executes(ctx -> {
+                                        msg(ctx.getSource(),
+                                                "§eRestart Minecraft to reload configuration from disk");
+                                        return 1;
+                                    }))
+                                    .then(literal("reset").executes(ctx -> {
+                                        resetConfig(ctx.getSource());
+                                        return 1;
+                                    })))
+                            .then(literal("performance")
+                                    .then(literal("reset").executes(ctx -> {
+                                        MetalRenderConfig.setResolutionScale(1.0f);
+                                        msg(ctx.getSource(),
+                                                "§eResolution scale reset to 1.0x");
+                                        return 1;
+                                    })))
+                            .then(literal("profile").executes(ctx -> {
+                                MetalRenderProfiler.getInstance()
+                                        .toggleVisible();
+                                boolean nowVisible = MetalRenderProfiler
+                                        .getInstance().isVisible();
+                                String res = "";
+                                if (nowVisible == true) {
+                                    res = "§aMetalRender profiler enabled";
+                                } else if (nowVisible == false) {
+                                    res = "§eMetalRender profiler disabled";
+                                }
+                                msg(ctx.getSource(), res);
                                 return 1;
-                            })))
-                    .then(literal("profile").executes(ctx -> {
-                        MetalRenderProfiler.getInstance()
-                                .toggleVisible();
-                        boolean nowVisible = MetalRenderProfiler
-                                .getInstance().isVisible();
-                        String res = "";
-                        if (nowVisible == true) { res = "§aMetalRender profiler enabled"; }
-                        else if (nowVisible == false) { res = "§eMetalRender profiler disabled"; }
-                        msg(ctx.getSource(), res);
-                        return 1;
-                    }))
-                    .executes(ctx -> {
-                        sendHelp(ctx.getSource());
-                        return 1;
-                    }));
+                            }))
+                            .executes(ctx -> {
+                                sendHelp(ctx.getSource());
+                                return 1;
+                            }));
         });
         MetalLogger.info("MetalRender commands registered");
     }
@@ -180,7 +183,8 @@ public final class MetalRenderCommands {
         msg(src, "§7Hardware: "
                 + (available ? "§a" + MetalHardwareChecker.getDeviceName() : "§cUnavailable"));
         msg(src, "§7Resolution scale: §f" + String.format("%.2fx", MetalRenderConfig.resolutionScale())
-                //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+        // VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing).
+        // Saves you tokens!
                 + (MetalRenderConfig.isAdaptiveResolutionEnabled() ? " §7(§aadaptive§7)" : " §7(§cmanual§7)"));
 
         MetalWorldRenderer wr = MetalRenderClient.getWorldRenderer();

@@ -113,7 +113,8 @@ public final class MetalRenderConfig {
                     cfg.enableMetalRendering = obj.get("enableMetalRendering").getAsBoolean();
                 if (obj.has("useVanillaVideoSettings"))
                     cfg.useVanillaVideoSettings = obj.get("useVanillaVideoSettings").getAsBoolean();
-                //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+                // VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+                // seriously!
                 if (obj.has("enableDebugOverlay"))
                     cfg.enableDebugOverlay = obj.get("enableDebugOverlay").getAsBoolean();
                 if (obj.has("leafCullingMode"))
@@ -138,7 +139,8 @@ public final class MetalRenderConfig {
                     cfg.enableMemoryPressureFallback = obj.get("enableMemoryPressureFallback").getAsBoolean();
                 if (obj.has("enableBurstThreadMode"))
                     cfg.enableBurstThreadMode = obj.get("enableBurstThreadMode").getAsBoolean();
-                if (obj.has("terrainPath")) cfg.terrainPath = obj.get("terrainPath").getAsString();
+                if (obj.has("terrainPath"))
+                    cfg.terrainPath = obj.get("terrainPath").getAsString();
                 if (obj.has("enableMeshShaders"))
                     cfg.enableMeshShaders = obj.get("enableMeshShaders").getAsBoolean();
                 if (obj.has("enableArgumentBuffers"))
@@ -286,8 +288,10 @@ public final class MetalRenderConfig {
             off.append(" meshShaders");
         }
         if (!icb) {
-            if (enableIndirectCommandBuffers) off.append(" indirectCommandBuffers");
-            if (gpuDrivenTerrain) off.append(" gpuDrivenTerrain");
+            if (enableIndirectCommandBuffers)
+                off.append(" indirectCommandBuffers");
+            if (gpuDrivenTerrain)
+                off.append(" gpuDrivenTerrain");
             enableIndirectCommandBuffers = false;
             gpuDrivenTerrain = false;
         }

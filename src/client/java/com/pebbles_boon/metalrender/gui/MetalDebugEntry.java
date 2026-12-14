@@ -37,7 +37,8 @@ public final class MetalDebugEntry implements DebugScreenEntry {
             "MetalRender is fighting the furries" };
 
     private static boolean wasOn = true;
-    //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+    // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+    // tokens!
     private static int deathIx = -1;
     private static String deathPlyr = "Player";
 
@@ -70,8 +71,9 @@ public final class MetalDebugEntry implements DebugScreenEntry {
         var far = com.pebbles_boon.metalrender.render.far.FarTerrainManager.get();
         if (far.active()) {
             int rd = net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance();
-            dsp.addToGroup(DBG_GRP, java.util.List.of(line(), String.format(Locale.ROOT, "Render distance: %d + %d far = %d chunks",
-                    rd, far.farChunks(), rd + far.farChunks()), far.describe(), gpuLine()));
+            dsp.addToGroup(DBG_GRP,
+                    java.util.List.of(line(), String.format(Locale.ROOT, "Render distance: %d + %d far = %d chunks",
+                            rd, far.farChunks(), rd + far.farChunks()), far.describe(), gpuLine()));
             return;
         }
         dsp.addToGroup(DBG_GRP, java.util.List.of(line(), gpuLine()));

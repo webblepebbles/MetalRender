@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(ParticleGroup.class)
 public interface ParticleGroupAccessor {
     @Accessor("particles")
-    //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+    // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
     Queue<? extends Particle> metalrender$getParticles();
 }

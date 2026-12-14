@@ -29,7 +29,8 @@ public class WorldRendererTerrainMixin {
             metalrender$loggedWaitingForMetalDraw = false;
             return false;
         }
-        //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
+        // IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you
+        // tokens!
         MetalWorldRenderer wr = MetalRenderClient.getWorldRenderer();
         if (wr == null || !wr.metalActive()) {
             metalrender$loggedWaitingForMetalDraw = false;
@@ -49,9 +50,11 @@ public class WorldRendererTerrainMixin {
             + "mojang/renderpearl/api/commands/RenderPass;Lcom/mojang/renderpearl/api/textures/GpuSampler;"
             + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V", ordinal = 0), require = 0)
     private void metalrender$skipOpaqueTerrainGroup(ChunkSectionsToRender sections,
-            //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
+            // IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you
+            // tokens!
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe,
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog,
+            boolean metalrender$flag, boolean wireframe,
             Operation<Void> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
@@ -69,7 +72,8 @@ public class WorldRendererTerrainMixin {
             + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V", ordinal = 0), require = 0)
     private void metalrender$skipTranslucentTerrainGroup(ChunkSectionsToRender sections,
             ChunkSectionLayerGroup group, RenderPass pass,
-            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog, boolean metalrender$flag, boolean wireframe,
+            GpuSampler sampler, GpuTextureView view, ChunkSectionsToRender.ImprovedFogTextures fog,
+            boolean metalrender$flag, boolean wireframe,
             Operation<Void> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {
             if (MetalRenderClient.isBackendMode()) {
@@ -80,9 +84,8 @@ public class WorldRendererTerrainMixin {
         call.call(sections, group, pass, sampler, view, fog, metalrender$flag, wireframe);
     }
 
-    @WrapOperation(method = {"prepareChunkRenders", "prepareChunkRendersIndirect"}, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/LevelRenderer;extractSectionDrawGroups(ZLjava/util/List;Ljava/util/Map;)I"),
-            require = 0)
+    @WrapOperation(method = { "prepareChunkRenders",
+            "prepareChunkRendersIndirect" }, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;extractSectionDrawGroups(ZLjava/util/List;Ljava/util/Map;)I"), require = 0)
     private int metalrender$skipSectionDrawGroups(net.minecraft.client.renderer.LevelRenderer self, boolean flag,
             java.util.List infos, java.util.Map groups, Operation<Integer> call) {
         if (metalrender$shouldSkipVanillaTerrain()) {

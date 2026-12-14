@@ -293,7 +293,7 @@ public final class SeedColumns {
                 sp.clear();
                 int runStart = Integer.MIN_VALUE;
                 int prev = minY;
-                for (int y = minY; ; y += step) {
+                for (int y = minY;; y += step) {
                     int sy = Math.min(y, top);
                     boolean solid = src.density(sx, sy, sz) > 0;
                     if (solid && runStart == Integer.MIN_VALUE) {
@@ -822,7 +822,7 @@ public final class SeedColumns {
         int[] out = new int[maxCell * 3];
         int n = 0;
         int c = 0;
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+        // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         while (c < maxCell) {
             if (st[c] == null) {
                 c++;

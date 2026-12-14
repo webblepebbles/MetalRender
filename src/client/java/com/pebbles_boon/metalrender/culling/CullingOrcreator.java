@@ -27,23 +27,31 @@ public class CullingOrcreator {
     private long[] sectionReached = new long[0];
     private int sectionToken;
     private long[] sectionMasks = new long[0];
-    //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
-    private static final int[] SECTION_DX = {0, 0, 0, 0, -1, 1};
-    private static final int[] SECTION_DY = {-1, 1, 0, 0, 0, 0};
-    private static final int[] SECTION_DZ = {0, 0, -1, 1, 0, 0};
+    // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+    // Saves you tokens!
+    private static final int[] SECTION_DX = { 0, 0, 0, 0, -1, 1 };
+    private static final int[] SECTION_DY = { -1, 1, 0, 0, 0, 0 };
+    private static final int[] SECTION_DZ = { 0, 0, -1, 1, 0, 0 };
 
-    private static final boolean DIRECTIONAL_WALK =
-            com.pebbles_boon.metalrender.config.MetalRenderConfig.getBool("metalrender.directionalCaveWalk", true);
+    private static final boolean DIRECTIONAL_WALK = com.pebbles_boon.metalrender.config.MetalRenderConfig
+            .getBool("metalrender.directionalCaveWalk", true);
 
     private static int outwardExits(int x, int y, int z, int camX, int camY, int camZ) {
-        if (!DIRECTIONAL_WALK) return 63;
+        if (!DIRECTIONAL_WALK)
+            return 63;
         int m = 0;
-        if (y <= camY) m |= 1;
-        if (y >= camY) m |= 2;
-        if (z <= camZ) m |= 4;
-        if (z >= camZ) m |= 8;
-        if (x <= camX) m |= 16;
-        if (x >= camX) m |= 32;
+        if (y <= camY)
+            m |= 1;
+        if (y >= camY)
+            m |= 2;
+        if (z <= camZ)
+            m |= 4;
+        if (z >= camZ)
+            m |= 8;
+        if (x <= camX)
+            m |= 16;
+        if (x >= camX)
+            m |= 32;
         return m;
     }
 
@@ -58,7 +66,8 @@ public class CullingOrcreator {
 
     public long[] computeVisibleLoadedSections(int camSecX, int camSecY, int camSecZ, int radiusChunks,
             int minSecY, int maxSecY, it.unimi.dsi.fastutil.longs.Long2LongMap masks) {
-        if (camSecY < minSecY || camSecY > maxSecY || radiusChunks < 0) return new long[0];
+        if (camSecY < minSecY || camSecY > maxSecY || radiusChunks < 0)
+            return new long[0];
         int low = camSecY, high = camSecY;
         boolean loaded = false;
         var entries = it.unimi.dsi.fastutil.longs.Long2LongMaps.fastIterator(masks);
@@ -72,17 +81,20 @@ public class CullingOrcreator {
                 loaded = true;
             }
         }
-        if (!loaded) return new long[0];
+        if (!loaded)
+            return new long[0];
         return walkSections(camSecX, camSecY, camSecZ, radiusChunks,
                 Math.max(minSecY, low - 1), Math.min(maxSecY, high + 1), masks, true);
     }
 
     private long[] walkSections(int camSecX, int camSecY, int camSecZ, int radiusChunks,
             int minSecY, int maxSecY, it.unimi.dsi.fastutil.longs.Long2LongMap masks, boolean loadedOnly) {
-        if (radiusChunks < 0 || camSecY < minSecY || camSecY > maxSecY) return new long[0];
+        if (radiusChunks < 0 || camSecY < minSecY || camSecY > maxSecY)
+            return new long[0];
         long width = 2L * radiusChunks + 1;
         long height = (long) maxSecY - minSecY + 1;
-        if (height <= 0 || width > 46340 || height > Integer.MAX_VALUE / (width * width)) return new long[0];
+        if (height <= 0 || width > 46340 || height > Integer.MAX_VALUE / (width * width))
+            return new long[0];
         int w = (int) width, h = (int) height, size = w * w * h;
         if (sectionVisits.length < size) {
             sectionVisits = new int[size];
@@ -118,12 +130,15 @@ public class CullingOrcreator {
         sectionQueued[startIndex] = 1;
         sectionQueue[0] = cameraKey;
         int reached = 0;
-        if (!loadedOnly || sectionMasks[startIndex] < 0) sectionReached[reached++] = cameraKey;
+        if (!loadedOnly || sectionMasks[startIndex] < 0)
+            sectionReached[reached++] = cameraKey;
         int head = 0, tail = size == 1 ? 0 : 1, queued = 1;
         while (queued > 0) {
-            if ((head & 1023) == 0 && Thread.currentThread().isInterrupted()) return new long[0];
+            if ((head & 1023) == 0 && Thread.currentThread().isInterrupted())
+                return new long[0];
             long key = sectionQueue[head];
-            if (++head == size) head = 0;
+            if (++head == size)
+                head = 0;
             queued--;
             int x = (int) (key >> 42), y = (int) (key << 22 >> 44), z = (int) (key << 42 >> 42);
             int index = ((x - x0) * h + y - minSecY) * w + z - z0;
@@ -132,9 +147,11 @@ public class CullingOrcreator {
                     & outwardExits(x, y, z, camSecX, camSecY, camSecZ);
             sectionExpanded[index] |= (byte) freshExits;
             for (int direction = 0; direction < 6; direction++) {
-                if ((freshExits & (1 << direction)) == 0) continue;
+                if ((freshExits & (1 << direction)) == 0)
+                    continue;
                 int nx = x + SECTION_DX[direction], ny = y + SECTION_DY[direction], nz = z + SECTION_DZ[direction];
-                if (nx < x0 || nx >= x0 + w || nz < z0 || nz >= z0 + w || ny < minSecY || ny > maxSecY) continue;
+                if (nx < x0 || nx >= x0 + w || nz < z0 || nz >= z0 + w || ny < minSecY || ny > maxSecY)
+                    continue;
                 int nextIndex = ((nx - x0) * h + ny - minSecY) * w + nz - z0;
                 int nextIncoming = 1 << (direction ^ 1);
                 boolean first = (sectionVisits[nextIndex] >>> 6) != sectionToken;
@@ -143,15 +160,18 @@ public class CullingOrcreator {
                     sectionExpanded[nextIndex] = 0;
                     sectionPendExits[nextIndex] = 0;
                     sectionQueued[nextIndex] = 0;
-                    if (!loadedOnly || sectionMasks[nextIndex] < 0) sectionReached[reached++] = sectionKey(nx, ny, nz);
-                } else if ((sectionVisits[nextIndex] & nextIncoming) != 0) continue;
+                    if (!loadedOnly || sectionMasks[nextIndex] < 0)
+                        sectionReached[reached++] = sectionKey(nx, ny, nz);
+                } else if ((sectionVisits[nextIndex] & nextIncoming) != 0)
+                    continue;
                 sectionVisits[nextIndex] |= nextIncoming;
                 int nextExits = (int) (sectionMasks[nextIndex] >>> ((direction ^ 1) * 6)) & 63;
                 sectionPendExits[nextIndex] |= (byte) nextExits;
                 if (sectionQueued[nextIndex] == 0 && (nextExits & ~sectionExpanded[nextIndex]
                         & outwardExits(nx, ny, nz, camSecX, camSecY, camSecZ)) != 0) {
                     sectionQueue[tail] = sectionKey(nx, ny, nz);
-                    if (++tail == size) tail = 0;
+                    if (++tail == size)
+                        tail = 0;
                     queued++;
                     sectionQueued[nextIndex] = 1;
                 }

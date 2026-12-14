@@ -17,9 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "net.minecraft.client.renderer.GameRenderer", remap = false)
 public abstract class GameRendererMixin {
-    @Inject(method = "render", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"),
-            require = 0)
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render()V"), require = 0)
     private void metalrender$captureSettingsBackdrop(CallbackInfo ci) {
         if (Minecraft.getInstance().gui.screen() instanceof MetalRenderSettingsScreen settings)
             settings.captureGlassBackdrop();
@@ -39,10 +37,8 @@ public abstract class GameRendererMixin {
         worldRenderer.forceBlitNow();
     }
 
-    @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)"
-                    + "Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"),
-            index = 0, require = 0)
+    @ModifyArg(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)"
+            + "Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"), index = 0, require = 0)
     private Matrix4f metalrender$captureLevelProjection(Matrix4f projection) {
         CapturedMatrices.captureLevelProjection(projection);
         return projection;

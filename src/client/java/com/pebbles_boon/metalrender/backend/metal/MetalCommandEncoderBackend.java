@@ -355,7 +355,8 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
             if (attachment != null && attachment.textureView() != null) {
                 color = (MetalTexture.View) attachment.textureView();
                 clearColor = attachment.clearValue() != null && attachment.clearValue().color() != null
-                        ? Optional.of(attachment.clearValue().color()) : Optional.empty();
+                        ? Optional.of(attachment.clearValue().color())
+                        : Optional.empty();
                 break;
             }
         }
@@ -367,7 +368,8 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
             if (attachment != null && attachment.textureView() != null) {
                 depth = (MetalTexture.View) attachment.textureView();
                 clearDepth = attachment.clearValue() != null
-                        ? OptionalDouble.of(attachment.clearValue().depth()) : OptionalDouble.empty();
+                        ? OptionalDouble.of(attachment.clearValue().depth())
+                        : OptionalDouble.empty();
             }
         }
         String label = descriptor.label() != null ? descriptor.label().get() : null;
@@ -606,7 +608,8 @@ public final class MetalCommandEncoderBackend implements CommandEncoderBackend {
         flushPendingClears((MetalTexture) target);
         endRenderForBlit();
         MetalNative.nCtxCopyTextureToTexture(ctx, ((MetalTexture) source).handle(), 0, mipLevel, srcX, srcY,
-                //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+                // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+                // Saves you tokens!
                 ((MetalTexture) target).handle(), 0, mipLevel, dstX, dstY, width, height);
     }
 

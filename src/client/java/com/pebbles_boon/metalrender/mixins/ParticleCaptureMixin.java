@@ -44,12 +44,15 @@ public class ParticleCaptureMixin {
                 for (Map.Entry<ParticleRenderType, ParticleGroup<?>> entry : particlesMap.entrySet()) {
                     ParticleGroup<?> group = entry.getValue();
                     if (group != null && !group.isEmpty()) {
-                        particleRenderer.captureParticleList(((com.pebbles_boon.metalrender.mixins.accessor.ParticleGroupAccessor) (Object) group)
-                                .metalrender$getParticles(), camera,
+                        particleRenderer.captureParticleList(
+                                ((com.pebbles_boon.metalrender.mixins.accessor.ParticleGroupAccessor) (Object) group)
+                                        .metalrender$getParticles(),
+                                camera,
                                 tickDelta);
                     }
                 }
-            //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+                // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+                // Saves you tokens!
             }
         } catch (Exception e) {
             if (metalrender$captureFrameCount < 5) {

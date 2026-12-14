@@ -148,7 +148,8 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
             uniforms.put(name, slice);
             samplers.remove(name);
         } else if (value instanceof TextureViewAndSampler binding) {
-            samplers.put(name, new Binding((MetalTexture.View) binding.view(), (MetalTexture.Sampler) binding.sampler()));
+            samplers.put(name,
+                    new Binding((MetalTexture.View) binding.view(), (MetalTexture.Sampler) binding.sampler()));
             uniforms.remove(name);
         } else {
             uniforms.remove(name);
@@ -362,7 +363,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
             IndexType type, int instances) {
         if (count < 3) {
             return;
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+            // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         }
         int triangles = count - 2;
         MetalBuffer.StagingRing.Allocation alloc = encoder.stage((long) triangles * 3 * 4, 4);
@@ -496,7 +497,7 @@ public final class MetalRenderPassBackend implements RenderPassBackend {
             TEXTURE_SLOTS.put("ParticlesDepthSampler", 7);
             TEXTURE_SLOTS.put("WeatherSampler", 8);
             TEXTURE_SLOTS.put("WeatherDepthSampler", 9);
-            //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+            // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
             TEXTURE_SLOTS.put("CloudsSampler", 10);
             TEXTURE_SLOTS.put("CloudsDepthSampler", 11);
         }

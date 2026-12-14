@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(com.mojang.renderpearl.frontend.FrontendRenderPass.class)
 public interface RenderPassAccessor {
     @Accessor("backend")
-    //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+    // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+    // Saves you tokens!
     RenderPassBackend metalrender$getBackend();
 }

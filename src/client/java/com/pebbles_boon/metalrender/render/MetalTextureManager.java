@@ -39,8 +39,10 @@ public class MetalTextureManager {
     private ByteBuffer lightmapPixelBuf = null;
     private static final boolean ATLAS_RECTS = MetalRenderConfig.getBool("metalrender.atlasRects", true);
     private static final boolean ATLAS_BATCH_UPLOAD = MetalRenderConfig.getBool("metalrender.atlasBatchUpload", true);
-    private static final boolean ATLAS_TIME_HEARTBEAT = MetalRenderConfig.getBool("metalrender.atlasTimeHeartbeat", true);
-    private static final boolean ATLAS_RELEASE_BUFFERS = MetalRenderConfig.getBool("metalrender.atlasReleaseBuffers", true);
+    private static final boolean ATLAS_TIME_HEARTBEAT = MetalRenderConfig.getBool("metalrender.atlasTimeHeartbeat",
+            true);
+    private static final boolean ATLAS_RELEASE_BUFFERS = MetalRenderConfig.getBool("metalrender.atlasReleaseBuffers",
+            true);
     private static final int RECT_BUFFER_BYTES = 4 * 1024 * 1024;
     private int[] animatedRects = new int[0];
     private int readFbo;
@@ -221,20 +223,25 @@ public class MetalTextureManager {
             }
             return;
         }
-        if (blockAtlasTex == 0 || fallbackAtlas) return;
+        if (blockAtlasTex == 0 || fallbackAtlas)
+            return;
         long t0 = System.nanoTime();
         try {
             atlasFramesSinceUpload++;
             boolean dirty = atlasDirty;
             long now = System.currentTimeMillis();
             if (dirty) {
-                if (atlasFramesSinceUpload < ATLAS_MIN_UPLOAD_INTERVAL) return;
+                if (atlasFramesSinceUpload < ATLAS_MIN_UPLOAD_INTERVAL)
+                    return;
             } else if (ATLAS_TIME_HEARTBEAT) {
-                if (now - lastFullReadMs < 60000L) return;
+                if (now - lastFullReadMs < 60000L)
+                    return;
             } else {
-                if (atlasFramesSinceUpload < ATLAS_HEARTBEAT_FRAMES) return;
+                if (atlasFramesSinceUpload < ATLAS_HEARTBEAT_FRAMES)
+                    return;
                 long minIntervalMs = atlasBackoffActive ? ATLAS_BACKOFF_INTERVAL_MS : ATLAS_MIN_UPLOAD_INTERVAL_MS;
-                if (now - lastAtlasUpMs < minIntervalMs + atlasExtraDelayMs) return;
+                if (now - lastAtlasUpMs < minIntervalMs + atlasExtraDelayMs)
+                    return;
             }
             int mipLevels = currentMipmapLevels();
             if (mipLevels != blockAtlasMipLevels) {
@@ -242,9 +249,14 @@ public class MetalTextureManager {
                 return;
             }
             Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.getTextureManager() == null) return;
+            if (mc == null || mc.getTextureManager() == null)
+                return;
             TextureHandle atlasTexture = GlTextureAccess.handle(BLOCKS_ATLAS_ID);
-            if (atlasTexture == null || !(GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTex) || glTex.glId() == 0) return;
+            if (atlasTexture == null
+                    || !(GlTextureAccess
+                            .gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTex)
+                    || glTex.glId() == 0)
+                return;
             if (ATLAS_RECTS && glTex.texture() != blockAtlasSource) {
                 loadBlockAtlas();
                 return;
@@ -292,7 +304,8 @@ public class MetalTextureManager {
         } finally {
             long atlasNs = System.nanoTime() - t0;
             lastAtlasMs = atlasNs / 1_000_000.0;
-            if (atlasNs > 50_000) MetalRenderProfiler.getInstance().recordAtlasTime(atlasNs);
+            if (atlasNs > 50_000)
+                MetalRenderProfiler.getInstance().recordAtlasTime(atlasNs);
         }
     }
 
@@ -308,12 +321,16 @@ public class MetalTextureManager {
         long total = 0;
         for (int i = 0; i < animatedRects.length; i += 4) {
             int x = animatedRects[i], y = animatedRects[i + 1], w = animatedRects[i + 2], h = animatedRects[i + 3];
-            if (x < 0 || y < 0 || w <= 0 || h <= 0 || (long) x + w > blockAtlasWidth || (long) y + h > blockAtlasHeight) return false;
+            if (x < 0 || y < 0 || w <= 0 || h <= 0 || (long) x + w > blockAtlasWidth || (long) y + h > blockAtlasHeight)
+                return false;
             total += (long) w * h * 4;
-            if (total > RECT_BUFFER_BYTES) return false;
+            if (total > RECT_BUFFER_BYTES)
+                return false;
         }
-        if (readFbo == 0) readFbo = GL30.glGenFramebuffers();
-        if (rectBytes == null) rectBytes = BufferUtils.createByteBuffer(RECT_BUFFER_BYTES);
+        if (readFbo == 0)
+            readFbo = GL30.glGenFramebuffers();
+        if (rectBytes == null)
+            rectBytes = BufferUtils.createByteBuffer(RECT_BUFFER_BYTES);
         int prevRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         int prevPackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
         int prevAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
@@ -323,8 +340,10 @@ public class MetalTextureManager {
         long readStartNs = System.nanoTime();
         try {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
-            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, glTexId, 0);
-            if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) return false;
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D,
+                    glTexId, 0);
+            if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE)
+                return false;
             GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
             GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
@@ -335,7 +354,8 @@ public class MetalTextureManager {
             for (int i = 0; i < animatedRects.length; i += 4) {
                 int w = animatedRects[i + 2], h = animatedRects[i + 3];
                 rectBytes.limit(offset + w * h * 4).position(offset);
-                GL11.glReadPixels(animatedRects[i], animatedRects[i + 1], w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, rectBytes);
+                GL11.glReadPixels(animatedRects[i], animatedRects[i + 1], w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE,
+                        rectBytes);
                 offset += w * h * 4;
             }
         } finally {
@@ -439,7 +459,8 @@ public class MetalTextureManager {
             return;
         }
         for (int[] span : dirtySpans) {
-            //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+            // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile
+            // of tokens!
             int y0 = span[0];
             int y1 = span[1];
             long uploadStartNs = System.nanoTime();

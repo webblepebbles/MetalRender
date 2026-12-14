@@ -351,7 +351,8 @@ public final class FarLooks {
                                 base = q;
                             }
                         }
-                    //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
+                        // IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you
+                        // tokens!
                     }
                 }
                 if (base == null) {
@@ -437,7 +438,8 @@ public final class FarLooks {
             cls = Math.max(cls, CLS_CUTOUT);
         }
         rec[0] = (cls & 3) | ((shape & 15) << 2) | ((nvar & 7) << 6) | ((occluder ? 1 : 0) << 9)
-                | ((tintMask & 0x3F) << 10) | ((ovTintMask & 0x3F) << 16) | ((leaf ? 1 : 0) << 22) | ((block == Blocks.ICE || block == Blocks.FROSTED_ICE ? 1 : 0) << 23);
+                | ((tintMask & 0x3F) << 10) | ((ovTintMask & 0x3F) << 16) | ((leaf ? 1 : 0) << 22)
+                | ((block == Blocks.ICE || block == Blocks.FROSTED_ICE ? 1 : 0) << 23);
         rec[1] = cumWord == 0 ? 1 : cumWord;
         return tintIdx;
     }
@@ -453,7 +455,7 @@ public final class FarLooks {
             org.joml.Vector3fc p = q.position(i);
             float v = face < 2 ? p.y() : (face < 4 ? p.z() : p.x());
             float a = face < 2 ? p.x() : p.y();
-            //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+            // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
             float b = face < 4 && face >= 2 ? p.x() : p.z();
             if (Float.isNaN(first)) {
                 first = v;

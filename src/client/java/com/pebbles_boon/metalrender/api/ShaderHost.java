@@ -1,4 +1,5 @@
 package com.pebbles_boon.metalrender.api;
+
 public interface ShaderHost {
     int PASS_OPAQUE = 0;
     int PASS_CUTOUT = 1;
@@ -26,6 +27,7 @@ public interface ShaderHost {
 
     default void onFrameEnd() {
     }
+
     default long terrainPipelineOverride(int pass) {
         return 0L;
     }

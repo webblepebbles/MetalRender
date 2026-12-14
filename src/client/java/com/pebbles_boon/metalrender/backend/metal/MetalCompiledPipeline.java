@@ -93,7 +93,8 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         this.translation = info != null && drawable ? null : SpirvTranslation.create(device, create, snapshot);
         this.vertexLayout = translation != null ? translation.vertexLayout()
                 : buildVertLayout(create, format);
-        if (System.getenv("METALRENDER_LAYOUT_LOG") != null && format != null && family != FamilyTable.Family.UNMAPPED) {
+        if (System.getenv("METALRENDER_LAYOUT_LOG") != null && format != null
+                && family != FamilyTable.Family.UNMAPPED) {
             StringBuilder sb = new StringBuilder();
             for (VertexFormatElement e : format.getElements()) {
                 sb.append(e.name()).append('@').append(e.offset()).append(':').append(e.format()).append(' ');
@@ -126,10 +127,10 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
         Optional<BlendFunction> blendFunction = color.blendFunction();
         if (blendFunction.isPresent()) {
             BlendFunction b = blendFunction.get();
-            this.blend = new int[] {1, factor(b.color().sourceFactor()), factor(b.color().destFactor()),
-                    factor(b.alpha().sourceFactor()), factor(b.alpha().destFactor())};
+            this.blend = new int[] { 1, factor(b.color().sourceFactor()), factor(b.color().destFactor()),
+                    factor(b.alpha().sourceFactor()), factor(b.alpha().destFactor()) };
         } else {
-            this.blend = new int[] {0, 0, 0, 0, 0};
+            this.blend = new int[] { 0, 0, 0, 0, 0 };
         }
         int mask = 0;
         if (color.writeRed()) {
@@ -267,7 +268,8 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
             lastKey = key;
             lastState = cached;
             return cached;
-        //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+            // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+            // tokens!
         }
         if (failed) {
             return 0;
@@ -618,7 +620,7 @@ public final class MetalCompiledPipeline implements BackendRenderPipeline {
     }
 
     static final class SpirvTranslation {
-        private static final int[] FREE_BUFFER_SLOTS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31};
+        private static final int[] FREE_BUFFER_SLOTS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30, 31 };
         private static final int MAX_TEXTURE_SLOT = 14;
         private static final int EXTENDED_MAX_TEXTURE_SLOT = 30;
         private static final int EXTENDED_MAX_BUFFER_SLOT = 30;

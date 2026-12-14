@@ -26,7 +26,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LevelRenderer.class)
 public class WorldRendererBlitMixin {
-    @Shadow @Final private LevelRenderState levelRenderState;
+    @Shadow
+    @Final
+    private LevelRenderState levelRenderState;
     @Unique
     private final Matrix4f metalrender$projection = new Matrix4f();
     @Unique
@@ -99,7 +101,8 @@ public class WorldRendererBlitMixin {
             worldRenderer.beginFrame(camera, tickDelta, metalrender$projection,
                     metalrender$modelView, camPos.x, camPos.y, camPos.z);
             com.pebbles_boon.metalrender.performance.MetalRenderProfiler.getInstance().startRender();
-            //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+            // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+            // tokens!
             metalrender$frameActive = true;
             metalrender$activeRenderer = worldRenderer;
             metalrender$beginFrameCount++;

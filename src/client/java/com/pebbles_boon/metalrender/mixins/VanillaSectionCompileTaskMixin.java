@@ -19,7 +19,7 @@ public abstract class VanillaSectionCompileTaskMixin {
     @Unique
     private long metalrender$compileStartNs;
 
-    @Inject(method = {"compileAsync", "compileSync"}, at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = { "compileAsync", "compileSync" }, at = @At("HEAD"), cancellable = true, require = 0)
     private void metalrender$startCompile(RenderSectionRegion region, CallbackInfo ci) {
         metalrender$compileStartNs = System.nanoTime();
         if (metalrender$skipScheduling()) {
@@ -28,7 +28,7 @@ public abstract class VanillaSectionCompileTaskMixin {
         }
     }
 
-    @Inject(method = {"compileAsync", "compileSync"}, at = @At("RETURN"), require = 0)
+    @Inject(method = { "compileAsync", "compileSync" }, at = @At("RETURN"), require = 0)
     private void metalrender$endCompile(RenderSectionRegion region, CallbackInfo ci) {
         MetalRenderProfiler.getInstance().recordVanillaCompile(System.nanoTime() - metalrender$compileStartNs);
     }
@@ -40,10 +40,11 @@ public abstract class VanillaSectionCompileTaskMixin {
                 && MetalRenderClient.isEnabled() && renderer != null && renderer.metalActive();
     }
 
-//READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+    // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
 
     @Inject(method = "resortTransparency", at = @At("HEAD"), cancellable = true, require = 0)
     private void metalrender$skipResort(CallbackInfo ci) {
-        if (metalrender$skipScheduling()) ci.cancel();
+        if (metalrender$skipScheduling())
+            ci.cancel();
     }
 }

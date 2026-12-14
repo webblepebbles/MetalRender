@@ -1,4 +1,5 @@
 package com.pebbles_boon.metalrender.render.chunk;
+
 import com.pebbles_boon.metalrender.render.GlTextureAccess;
 import com.pebbles_boon.metalrender.MetalRenderClient;
 import com.pebbles_boon.metalrender.config.MetalRenderConfig;
@@ -82,6 +83,7 @@ final class MeshBuilder {
             opaqueMeta[n] = curMeta;
         }
     }
+
     long[] fluidTops;
     int fluidTopCount;
     final float[] cornerHeights = new float[4];
@@ -253,8 +255,8 @@ final class MeshBuilder {
         greedyCovered = new boolean[SECTION_SIZE * SECTION_SIZE * SECTION_SIZE * 6];
         greedyMergedQuads = 0;
         greedyCoveredFaces = 0;
-        it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<GreedyStateInfo> stateCache =
-                new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>(128);
+        it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<GreedyStateInfo> stateCache = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>(
+                128);
         for (Direction dir : ALL_DIRECTIONS) {
             try {
                 greedyForDirection(dir, stateCache);
@@ -263,8 +265,7 @@ final class MeshBuilder {
         }
     }
 
-    static final boolean GREEDY_IGNORE_ROTATION =
-            MetalRenderConfig.getBool("metalrender.greedyIgnoreRotation", true);
+    static final boolean GREEDY_IGNORE_ROTATION = MetalRenderConfig.getBool("metalrender.greedyIgnoreRotation", true);
     static final int GREEDY_TINT_STEP_MID = Integer.getInteger("metalrender.greedyTintStepMid", 8);
     static final int GREEDY_TINT_STEP_FAR = Integer.getInteger("metalrender.greedyTintStepFar", 16);
 
@@ -1150,8 +1151,7 @@ final class MeshBuilder {
                         w++;
                     }
                     int d = 1;
-                    grow:
-                    while (z + d < 16) {
+                    grow: while (z + d < 16) {
                         int row = (y * 16 + z + d) * 16 + x;
                         for (int k = 0; k < w; k++) {
                             if (grid[row + k] != key) {
@@ -1459,12 +1459,14 @@ final class MeshBuilder {
             computeGlassInset(quad, lx, ly, lz, state, face, glassDu, glassDv);
         }
         byte normalIndex = (byte) (face != null && state.isSolidRender()
-                ? face.get3DDataValue() : 6);
+                ? face.get3DDataValue()
+                : 6);
         if (translucentLayer && face != null) {
             normalIndex = (byte) (8 | face.get3DDataValue());
         }
         Direction shadeFace = quad.materialInfo().shadeDirectionOverride() != null
-                ? quad.materialInfo().shadeDirectionOverride() : face;
+                ? quad.materialInfo().shadeDirectionOverride()
+                : face;
         float shade = !crossLike && shadeFace != null
                 && shadeFace.get3DDataValue() < context.faceShade.length
                         ? context.faceShade[shadeFace.get3DDataValue()]
@@ -1784,7 +1786,8 @@ final class MeshBuilder {
             cornerShade = shade1;
         }
 
-        //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+        // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+        // tokens!
         BlockState front = getPaddedBlockState(lx + stepX, ly + stepY, lz + stepZ);
         byte centerLight;
         if (faceCubic || front == null || !front.isSolidRender()) {

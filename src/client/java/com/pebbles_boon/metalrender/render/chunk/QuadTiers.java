@@ -581,7 +581,6 @@ public final class QuadTiers {
         return true;
     }
 
-
     private static boolean closeColor(Quad q, int j, int tr, int tg, int tb, int shade) {
         return Math.abs(tr * shade / 255f - q.r[j]) <= COLOR_TOLERANCE + 0.01f
                 && Math.abs(tg * shade / 255f - q.g[j]) <= COLOR_TOLERANCE + 0.01f
@@ -954,7 +953,8 @@ public final class QuadTiers {
             int cx = Math.max(0, Math.min(15, Math.floorDiv(q.minX, 256)));
             int cy = Math.max(0, Math.min(15, Math.floorDiv(q.minY, 256)));
             int cz = Math.max(0, Math.min(15, Math.floorDiv(q.minZ, 256)));
-            s.keys[i] = ((long) bucket << 40) | ((long) layer << 38) | ((long) tier << 36) | ((long) tiledFlag << 35) | ((long) morton(cx >> 1, cy >> 1, cz >> 1) << 24)
+            s.keys[i] = ((long) bucket << 40) | ((long) layer << 38) | ((long) tier << 36) | ((long) tiledFlag << 35)
+                    | ((long) morton(cx >> 1, cy >> 1, cz >> 1) << 24)
                     | i;
             s.boxes[i] = packQuadBox(q);
         }
@@ -986,7 +986,8 @@ public final class QuadTiers {
             int unitTiled = s.qTiled[idx0];
             int count = 0;
             int j = i;
-            //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+            // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile
+            // of tokens!
             int stride = unitTier == TIER_A ? TIER_A_BYTES : unitTier == TIER_B ? TIER_B_BYTES : TIER_C_BYTES;
             int planeBound = 0;
             int bx0 = 31;

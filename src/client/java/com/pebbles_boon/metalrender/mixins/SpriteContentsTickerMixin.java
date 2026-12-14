@@ -13,7 +13,8 @@ public class SpriteContentsTickerMixin {
     @Shadow
     private boolean isDirty;
 
-//VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+    // VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+    // seriously!
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void metalrender$onAnimationTick(CallbackInfo ci) {

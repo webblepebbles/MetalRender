@@ -170,6 +170,7 @@ public class MetalWorldRenderer {
     private boolean warnedChkDrop;
     private boolean warnedBDrop;
     private boolean whoopsNoRend;
+
     public MetalWorldRenderer() {
         this.frustumCuller = new FrustumCuller();
         this.entityRenderer = new MetalEntityRenderer();
@@ -451,7 +452,9 @@ public class MetalWorldRenderer {
             vanillaAOTracked = true;
         } catch (Exception ignored) {
         }
-        if (mc.player != null) chunkMesher.updateBuildRange(mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get());
+        if (mc.player != null)
+            chunkMesher.updateBuildRange(mc.player.chunkPosition().x(), mc.player.chunkPosition().z(),
+                    mc.options.renderDistance().get());
         int w = mc.getWindow().getWidth();
         int h = mc.getWindow().getHeight();
         int refreshRate = (int) Math.round(mc.getWindow().findBestMonitor().currentMode().getRefreshRate());
@@ -520,7 +523,8 @@ public class MetalWorldRenderer {
             MetalRenderProfiler.getInstance().recordLodTime(lodNs);
 
             if (mc.player != null && (frameCount % 120 == 60 || (CIRCULAR_DISTANCE
-                    && (mc.player.chunkPosition().x() != lastPruneChunkX || mc.player.chunkPosition().z() != lastPruneChunkZ)))) {
+                    && (mc.player.chunkPosition().x() != lastPruneChunkX
+                            || mc.player.chunkPosition().z() != lastPruneChunkZ)))) {
                 try {
                     org.joml.Vector3f pruneCam = new org.joml.Vector3f(
                             (float) mc.player.getX(), (float) mc.player.getY(), (float) mc.player.getZ());
@@ -831,7 +835,8 @@ public class MetalWorldRenderer {
         }
     }
 
-    public void endFrame(java.util.List<net.minecraft.client.renderer.state.level.BlockBreakingRenderState> breakingStates,
+    public void endFrame(
+            java.util.List<net.minecraft.client.renderer.state.level.BlockBreakingRenderState> breakingStates,
             java.util.List<net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState> blockEntityStates) {
         MetalRenderer renderer = MetalRenderClient.getRenderer();
         if (renderer == null || !renderer.isAvailable())
@@ -888,7 +893,9 @@ public class MetalWorldRenderer {
         }
         drawInBackendPass("metalrender_terrain", existing, (encoder, width, height) -> {
             long drawPrepStart = System.nanoTime();
-            long pso = host != null ? host.terrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE) : 0L;
+            long pso = host != null
+                    ? host.terrainPipelineOverride(com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE)
+                    : 0L;
             if (host != null) {
                 host.onTerrainEncoder(encoder, com.pebbles_boon.metalrender.api.ShaderHost.PASS_OPAQUE, width, height);
             }
@@ -971,7 +978,8 @@ public class MetalWorldRenderer {
             return;
         }
         try (com.mojang.renderpearl.api.commands.RenderPass pass = RenderSystem.getDevice().createCommandEncoder()
-                .createRenderPass(() -> label, PassLayouts.of("metalrender_draw", target), target.getColorTextureView(), java.util.Optional.empty(),
+                .createRenderPass(() -> label, PassLayouts.of("metalrender_draw", target), target.getColorTextureView(),
+                        java.util.Optional.empty(),
                         target.getDepthTextureView(), java.util.OptionalDouble.empty())) {
             runBackendDraw(pass, label, draw);
         }
@@ -1197,6 +1205,7 @@ public class MetalWorldRenderer {
 
     int scanFrameCounter = 0;
     int scanFrontierRing = 0;
+
     public MetalEntityRenderer getEntityRenderer() {
         return entityRenderer;
     }
@@ -1255,6 +1264,7 @@ public class MetalWorldRenderer {
 
     private static final long LOD_TIER_MIN_INTERVAL_NS = 33_000_000L;
     private long lastLodTierNs;
+
     public static boolean shouldBlitAt(String timingPoint) {
         return "flip_head".equals(timingPoint) || "before_hand".equals(timingPoint);
     }
@@ -1283,7 +1293,8 @@ public class MetalWorldRenderer {
             CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
             try (RenderPass pass = encoder.createRenderPass(
                     () -> "metalrender_terrain_blit",
-                    PassLayouts.of("metalrender_terrain_blit", mc.gameRenderer.mainRenderTarget().getColorTextureView(), null),
+                    PassLayouts.of("metalrender_terrain_blit", mc.gameRenderer.mainRenderTarget().getColorTextureView(),
+                            null),
                     mc.gameRenderer.mainRenderTarget().getColorTextureView(),
                     java.util.Optional.empty())) {
                 ioSurfaceBlitter.blit(handle);
@@ -1611,9 +1622,11 @@ public class MetalWorldRenderer {
 
     void drainLightSectionRebuilds() {
         for (long key : lightUpdates) {
-            if (!lightUpdates.remove(key)) continue;
+            if (!lightUpdates.remove(key))
+                continue;
             int cx = unpackChunkX(key), cy = unpackChunkY(key), cz = unpackChunkZ(key);
-            if (!chunkMesher.hasMeshIgnoreDirty(cx, cy, cz) && !chunkMesher.isBuildPending(cx, cy, cz)) continue;
+            if (!chunkMesher.hasMeshIgnoreDirty(cx, cy, cz) && !chunkMesher.isBuildPending(cx, cy, cz))
+                continue;
             chunkMesher.contentChanged(cx, cy, cz, "light_update");
             queueUrgentEdit(cx, cy, cz);
         }
@@ -1684,7 +1697,9 @@ public class MetalWorldRenderer {
     private void enqueueSecBuild(int chunkX, int worldY, int chunkZ) {
         var mc = Minecraft.getInstance();
         if (CIRCULAR_DISTANCE && mc.player != null && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get(), chunkX, chunkZ)) return;
+                mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get(), chunkX,
+                chunkZ))
+            return;
         if (pendingBuildSet.add(packChunkKey(chunkX, worldY, chunkZ))) {
             sortedListDirty = true;
             scanDirty = true;

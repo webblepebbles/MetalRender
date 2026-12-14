@@ -24,7 +24,8 @@ public final class MetalGpuBackend implements GpuBackend {
         } catch (Throwable t) {
             throw new BackendCreationException("MetalRender native library unavailable: " + t.getMessage(),
                     BackendCreationException.Reason.OTHER);
-        //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
+            // IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you
+            // tokens!
         }
     }
 
@@ -38,7 +39,8 @@ public final class MetalGpuBackend implements GpuBackend {
     }
 
     @Override
-    public GpuDevice createDevice(String gameVersion, int dataVersion, GpuDebugOptions debugOptions) throws BackendCreationException {
+    public GpuDevice createDevice(String gameVersion, int dataVersion, GpuDebugOptions debugOptions)
+            throws BackendCreationException {
         try {
             if (MetalRenderConfig.getBool("metalrender.backend.failInit", false)) {
                 throw new BackendCreationException("Metal backend disabled by metalrender.backend.failInit",

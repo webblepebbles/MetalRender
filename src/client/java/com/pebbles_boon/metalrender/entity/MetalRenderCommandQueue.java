@@ -116,7 +116,8 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             int start = currentVertCnt();
             VertexConsumer target = sprite != null ? sprite.wrap(vertexConsumer) : vertexConsumer;
             part.render(matrices, target, light, overlay, color);
-            //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
+            // READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile
+            // of tokens!
             int end = currentVertCnt();
             if (start >= 0 && end > start) {
                 int glId = probablySpriteTex(sprite, layer);
@@ -302,7 +303,8 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 return 0;
             }
             TextureHandle texture = GlTextureAccess.handle(textureId);
-            if (texture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
+            if (texture != null && GlTextureAccess
+                    .gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
                 return glTexture.glId();
             }
         } catch (Exception ignored) {
@@ -529,8 +531,10 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
                 !(vertexConsumer instanceof MetalVertexConsumer mvc)) {
             return;
         }
-        TextureHandle texture = GlTextureAccess.handle((net.minecraft.resources.Identifier) breakingLocations().get(progress));
-        if (!(GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl gl)) return;
+        TextureHandle texture = GlTextureAccess
+                .handle((net.minecraft.resources.Identifier) breakingLocations().get(progress));
+        if (!(GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl gl))
+            return;
         int start = mvc.getVertexCount();
         for (BlockStateModelPart part : parts) {
             for (Direction face : Direction.values()) {
@@ -924,7 +928,8 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             return 0;
         }
         TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
-        if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
+        if (atlasTexture != null && GlTextureAccess
+                .gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
         return 0;
@@ -936,7 +941,8 @@ public class MetalRenderCommandQueue implements SubmitNodeCollector {
             return 0;
         }
         TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_ITEMS);
-        if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
+        if (atlasTexture != null && GlTextureAccess
+                .gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
         return 0;

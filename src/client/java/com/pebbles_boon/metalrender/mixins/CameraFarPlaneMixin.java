@@ -10,8 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 //READ AGENTS.MD (or git history) BEFORE TOUCHING THIS FILE - saves you a pile of tokens!
 @Mixin(Camera.class)
 public class CameraFarPlaneMixin {
-    @ModifyArg(method = "update", at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(FF)F", ordinal = 0),
-            index = 0, require = 0)
+    @ModifyArg(method = "update", at = @At(value = "INVOKE", target = "Ljava/lang/Math;max(FF)F", ordinal = 0), index = 0, require = 0)
     private float metalrender$extendDepthFar(float vanilla) {
         FarTerrainManager far = FarTerrainManager.get();
         if (!far.active()) {

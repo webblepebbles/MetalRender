@@ -13,8 +13,7 @@ public class PipelineBuilderMixin {
     @Inject(method = "compilePipeline(Lcom/mojang/blaze3d/pipeline/RenderPipeline;"
             + "Lcom/mojang/renderpearl/api/pipeline/RenderPassLayout$Subpass;"
             + "Lcom/mojang/blaze3d/pipeline/ShaderSource;)"
-            + "Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline$Pending;",
-            at = @At("HEAD"), require = 0)
+            + "Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline$Pending;", at = @At("HEAD"), require = 0)
     private void metalrender$recordPipeline(RenderPipeline pipeline,
             com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass,
             com.mojang.blaze3d.pipeline.ShaderSource source,
@@ -25,8 +24,7 @@ public class PipelineBuilderMixin {
     @Inject(method = "compilePipeline(Lcom/mojang/blaze3d/pipeline/RenderPipeline;"
             + "Lcom/mojang/renderpearl/api/pipeline/RenderPassLayout$Subpass;"
             + "Lcom/mojang/blaze3d/pipeline/ShaderSource;Ljava/util/concurrent/Executor;)"
-            + "Ljava/util/concurrent/CompletableFuture;",
-            at = @At("HEAD"), require = 0)
+            + "Ljava/util/concurrent/CompletableFuture;", at = @At("HEAD"), require = 0)
     private void metalrender$recordPipelineAsync(RenderPipeline pipeline,
             com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass,
             com.mojang.blaze3d.pipeline.ShaderSource source, java.util.concurrent.Executor executor,

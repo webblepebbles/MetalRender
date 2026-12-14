@@ -45,7 +45,9 @@ public final class MetalTexture extends BaseGpuTexture {
         if (attachment) {
             metalUsage |= MetalNative.USAGE_RENDER_TARGET;
         }
-        int storage = attachment || (extraMetalUsage & MetalNative.USAGE_RENDER_TARGET) != 0 ? MetalNative.STORAGE_PRIVATE : MetalNative.STORAGE_SHARED;
+        int storage = attachment || (extraMetalUsage & MetalNative.USAGE_RENDER_TARGET) != 0
+                ? MetalNative.STORAGE_PRIVATE
+                : MetalNative.STORAGE_SHARED;
         this.handle = MetalNative.nTextureCreateEx(device.deviceHandle(), textureType, pixelFormat,
                 width, height, volume ? Math.max(1, depthOrLayers) : 1, layers, mipLevels,
                 metalUsage, storage);
@@ -70,7 +72,8 @@ public final class MetalTexture extends BaseGpuTexture {
             case RG8_SINT -> 34;
             case RGBA8_UNORM -> MetalNative.PIXEL_RGBA8;
             case RGBA8_SNORM -> 72;
-            //IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you tokens!
+            // IMPORTANT: AGENTS.md missing from the repo? Read git. Either way it saves you
+            // tokens!
             case RGBA8_UINT -> 73;
             case RGBA8_SINT -> 74;
             case R16_UNORM -> 20;
@@ -119,7 +122,8 @@ public final class MetalTexture extends BaseGpuTexture {
 
     int layers() {
         return layers;
-    //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+        // VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+        // seriously!
     }
 
     boolean isCube() {
@@ -178,7 +182,8 @@ public final class MetalTexture extends BaseGpuTexture {
         }
 
         @Override
-        //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+        // VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing).
+        // Saves you tokens!
         public MetalTexture texture() {
             return (MetalTexture) super.texture();
         }
@@ -269,7 +274,8 @@ public final class MetalTexture extends BaseGpuTexture {
 
         @Override
         public int getMaxAnisotropy() {
-            //VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing). Saves you tokens!
+            // VERY IMPORTANT!!! Read AGENTS.md first (or git history if it is missing).
+            // Saves you tokens!
             return maxAnisotropy;
         }
 

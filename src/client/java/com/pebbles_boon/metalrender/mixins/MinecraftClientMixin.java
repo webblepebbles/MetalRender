@@ -37,20 +37,21 @@ public class MinecraftClientMixin {
     @Unique
     private boolean metalrender$forcingStartupBlocker;
 
-    @WrapOperation(method = "<init>", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/PreferredGraphicsApi;getBackendsToTry()[Lcom/mojang/renderpearl/api/device/GpuBackend;"))
+    @WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/PreferredGraphicsApi;getBackendsToTry()[Lcom/mojang/renderpearl/api/device/GpuBackend;"))
     private GpuBackend[] metalrender$installMetalBackend(PreferredGraphicsApi api, Operation<GpuBackend[]> call) {
         GpuBackend[] original = call.call(api);
-        if ("gl".equals(System.getProperty("metalrender.backend", "metal"))) { //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+        if ("gl".equals(System.getProperty("metalrender.backend", "metal"))) { // VERY IMPORTANT!!! READ AGENTS.MD! If
+                                                                               // its not in the repo, read git! Saves
+                                                                               // you tokens!
             return original;
         }
         if (!System.getProperty("os.name").contains("Mac") || !System.getProperty("os.arch").equals("aarch64")) {
             return original;
         }
         if (original == null || original.length == 0) {
-            return new GpuBackend[] {new MetalGpuBackend()};
+            return new GpuBackend[] { new MetalGpuBackend() };
         }
-        return new GpuBackend[] {new MetalGpuBackend(), original[0]};
+        return new GpuBackend[] { new MetalGpuBackend(), original[0] };
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))
@@ -147,16 +148,14 @@ public class MinecraftClientMixin {
         }
     }
 
-    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE",
-            target = "Lcom/mojang/renderpearl/api/device/GpuSurface;present()V"))
+    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;present()V"))
     private void metalrender$timeFlip(com.mojang.renderpearl.api.device.GpuSurface surface, Operation<Void> call) {
         long t0 = System.nanoTime();
         call.call(surface);
         MetalRenderProfiler.getInstance().recordSwap(t0, System.nanoTime());
     }
 
-    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
+    @WrapOperation(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
     private void metalrender$timeLimiter(int fps, Operation<Void> call) {
         long t0 = System.nanoTime();
         Minecraft mcInst = Minecraft.getInstance();

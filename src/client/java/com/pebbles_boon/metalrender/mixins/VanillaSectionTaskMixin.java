@@ -11,8 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(targets = { "net.minecraft.client.renderer.chunk.SectionRenderDispatcher$RenderSection$CompileTask",
-        "net.minecraft.client.renderer.chunk.SectionRenderDispatcher$RenderSection$ResortTransparencyTask" },
-        remap = false)
+        "net.minecraft.client.renderer.chunk.SectionRenderDispatcher$RenderSection$ResortTransparencyTask" }, remap = false)
 public abstract class VanillaSectionTaskMixin {
     @Inject(method = "doTask", at = @At("HEAD"), cancellable = true, require = 0)
     private void metalrender$cancelVanillaSectionCompile(

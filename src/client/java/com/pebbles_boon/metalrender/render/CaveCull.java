@@ -64,11 +64,15 @@ final class CaveCull {
     private volatile long caveWalkReuseCount;
     private boolean caveNatActive;
 
-    private record CaveRequest(int x, int y, int z, int radius, int minY, int maxY, long generation) {}
-    private record CaveResult(CaveRequest request, long[] keys, double millis) {}
+    private record CaveRequest(int x, int y, int z, int radius, int minY, int maxY, long generation) {
+    }
+
+    private record CaveResult(CaveRequest request, long[] keys, double millis) {
+    }
 
     void start() {
-        if (!CAVE_CULLING || caveWorker != null) return;
+        if (!CAVE_CULLING || caveWorker != null)
+            return;
         caveResult = null;
         caveRequest = null;
         caveWalkCount = 0;
@@ -90,10 +94,14 @@ final class CaveCull {
                 CaveRequest request;
                 synchronized (caveLock) {
                     while (true) {
-                        if (caveWorker != worker) return;
+                        if (caveWorker != worker)
+                            return;
                         long remaining = 100_000_000L - (System.nanoTime() - lastStart);
-                        if (caveRequest != null && caveRequest != caveHandledRequest && remaining <= 0) break;
-                        caveLock.wait(caveRequest != null && caveRequest != caveHandledRequest ? Math.max(1, (remaining + 999999) / 1000000) : 0);
+                        if (caveRequest != null && caveRequest != caveHandledRequest && remaining <= 0)
+                            break;
+                        caveLock.wait(caveRequest != null && caveRequest != caveHandledRequest
+                                ? Math.max(1, (remaining + 999999) / 1000000)
+                                : 0);
                     }
                     request = caveRequest;
                     caveHandledRequest = request;
@@ -106,25 +114,32 @@ final class CaveCull {
                         var dirty = chunkMesher.getConnectivityDirtySnapshot();
                         var freshMasks = new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap(snapshot.length);
                         for (int i = 0; i < snapshot.length; i++) {
-                            if ((i & 255) == 0 && worker.isInterrupted()) return;
+                            if ((i & 255) == 0 && worker.isInterrupted())
+                                return;
                             var mesh = snapshot[i];
                             long key = packChunkKey(mesh.chunkX, mesh.chunkY, mesh.chunkZ);
                             freshMasks.put(key, dirty.contains(key) ? (1L << 36) - 1 : mesh.visibilityMask);
                         }
-                        if (caveWorker != worker || chunkMesher.getConnectivityGeneration() != request.generation) continue;
+                        if (caveWorker != worker || chunkMesher.getConnectivityGeneration() != request.generation)
+                            continue;
                         connectivityChanged = masks == null || !masks.equals(freshMasks);
-                        if (connectivityChanged) masks = freshMasks;
+                        if (connectivityChanged)
+                            masks = freshMasks;
                         masksGeneration = request.generation;
                         synchronized (caveLock) {
-                            if (caveWorker != worker) return;
+                            if (caveWorker != worker)
+                                return;
                             sectionConn = freshMasks;
                         }
                     }
                     if (!connectivityChanged && lastComputed != null
-                            && lastComputed.request.x == request.x && lastComputed.request.y == request.y && lastComputed.request.z == request.z
-                            && lastComputed.request.radius == request.radius && lastComputed.request.minY == request.minY && lastComputed.request.maxY == request.maxY) {
+                            && lastComputed.request.x == request.x && lastComputed.request.y == request.y
+                            && lastComputed.request.z == request.z
+                            && lastComputed.request.radius == request.radius
+                            && lastComputed.request.minY == request.minY && lastComputed.request.maxY == request.maxY) {
                         caveWalkReuseCount++;
-                        if (caveWorker == worker && caveRequest == request) caveResult = new CaveResult(request, lastComputed.keys, lastComputed.millis);
+                        if (caveWorker == worker && caveRequest == request)
+                            caveResult = new CaveResult(request, lastComputed.keys, lastComputed.millis);
                         continue;
                     }
                     long[] visible = cullingOrcreator.computeVisibleLoadedSections(request.x, request.y, request.z,
@@ -134,7 +149,8 @@ final class CaveCull {
                     lastComputed = result;
                     if (caveWorker == worker) {
                         caveLastWalkMs = result.millis;
-                        if (caveRequest == request) caveResult = result;
+                        if (caveRequest == request)
+                            caveResult = result;
                     }
                 } catch (RuntimeException e) {
                     caveResult = null;
@@ -168,27 +184,33 @@ final class CaveCull {
         uploadedCaveRes = null;
         caveLastWalkMs = 0;
         caveNatActive = false;
-        if (NativeBridge.isLibLoaded()) NativeBridge.nSetVisibleSections(null, 0);
+        if (NativeBridge.isLibLoaded())
+            NativeBridge.nSetVisibleSections(null, 0);
         MetalRenderProfiler.getInstance().setCaveVisibility(0, 0);
     }
 
     void update(double cameraX, double cameraY, double cameraZ) {
         var mc = Minecraft.getInstance();
-        if (!CAVE_CULLING || caveWorker == null || mc.level == null || !NativeBridge.isLibLoaded()) return;
+        if (!CAVE_CULLING || caveWorker == null || mc.level == null || !NativeBridge.isLibLoaded())
+            return;
         int x = (int) Math.floor(cameraX / 16), y = (int) Math.floor(cameraY / 16), z = (int) Math.floor(cameraZ / 16);
-        int radius = mc.options.renderDistance().get(), minY = mc.level.getMinSectionY(), maxY = mc.level.getMaxSectionY();
+        int radius = mc.options.renderDistance().get(), minY = mc.level.getMinSectionY(),
+                maxY = mc.level.getMaxSectionY();
         long generation = chunkMesher.getConnectivityGeneration();
         synchronized (caveLock) {
             if (caveRequest == null || caveRequest.x != x || caveRequest.y != y
-                    || caveRequest.z != z || caveRequest.radius != radius || caveRequest.minY != minY || caveRequest.maxY != maxY
+                    || caveRequest.z != z || caveRequest.radius != radius || caveRequest.minY != minY
+                    || caveRequest.maxY != maxY
                     || caveRequest.generation != generation) {
                 boolean pending = caveRequest != null && caveRequest != caveHandledRequest;
                 caveRequest = new CaveRequest(x, y, z, radius, minY, maxY, generation);
-                if (!pending) caveLock.notifyAll();
+                if (!pending)
+                    caveLock.notifyAll();
             }
         }
         CaveResult result = caveResult;
-        boolean fresh = result != null && result.request == caveRequest && result.request.generation == chunkMesher.getConnectivityGeneration();
+        boolean fresh = result != null && result.request == caveRequest
+                && result.request.generation == chunkMesher.getConnectivityGeneration();
         if (fresh) {
             if (uploadedCaveRes != result || (!caveNatActive && result.keys.length > 0)) {
                 NativeBridge.nSetVisibleSections(result.keys, result.keys.length);
@@ -200,7 +222,8 @@ final class CaveCull {
             caveNatActive = false;
             uploadedCaveRes = null;
         }
-        MetalRenderProfiler.getInstance().setCaveVisibility(fresh && caveNatActive ? result.keys.length : chunkMesher.getMeshCount(),
+        MetalRenderProfiler.getInstance().setCaveVisibility(
+                fresh && caveNatActive ? result.keys.length : chunkMesher.getMeshCount(),
                 caveLastWalkMs);
         MetalRenderProfiler.getInstance().setCaveWorkCounts(caveWalkCount, caveWalkReuseCount);
     }

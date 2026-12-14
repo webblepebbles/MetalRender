@@ -27,7 +27,8 @@ public class ChunkCacheMixin {
         if (wr == null || !wr.isReady()) {
             MetalLogger.debug(
                     "chunk [%d,%d] skip; wendewer not weady",
-                    //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+                    // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+                    // tokens!
                     x, z);
             return;
         }
@@ -44,7 +45,8 @@ public class ChunkCacheMixin {
         if (MetalRenderClient.isEnabled()) {
             FarTerrainManager.get().onLightChanged(pos.x(), pos.z());
         }
-        if (!MetalWorldRenderer.legacyTerrainEnabled()) return;
+        if (!MetalWorldRenderer.legacyTerrainEnabled())
+            return;
         MetalWorldRenderer renderer = MetalRenderClient.getWorldRenderer();
         if (renderer != null) {
             renderer.queueLightSectionRebuild(pos.x(), pos.y(), pos.z());

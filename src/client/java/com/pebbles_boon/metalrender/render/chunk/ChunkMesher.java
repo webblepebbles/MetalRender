@@ -362,7 +362,10 @@ public class ChunkMesher {
     static final java.util.concurrent.atomic.AtomicInteger COMPRESS_SUCCESS = new java.util.concurrent.atomic.AtomicInteger(
             0);
     static final boolean CIRCULAR_BUILD_RANGE = MetalRenderConfig.getBool("metalrender.circularDistance", true);
-    record BuildRange(int x, int z, int distance) {}
+
+    record BuildRange(int x, int z, int distance) {
+    }
+
     volatile BuildRange buildRange;
 
     public void updateBuildRange(int x, int z, int distance) {
@@ -392,10 +395,12 @@ public class ChunkMesher {
 
     static final boolean COMPRESS_BYTE_ORDER = MetalRenderConfig.getBool("metalrender.compressByteOrder", true);
     static final boolean VERIFY_COMPRESS = MetalRenderConfig.getBool("metalrender.verifyCompress", false);
+
     static boolean quadTiersWanted() {
         MetalRenderConfig cfg = MetalRenderClient.getConfig();
         return MetalRenderConfig.getBool("metalrender.quadTiers", cfg == null || cfg.gpuDrivenTerrain);
     }
+
     static final boolean QUAD_CENSUS = MetalRenderConfig.getBool("metalrender.quadCensus", false);
     static final ThreadLocal<QuadTiers.Section> TIER_SECTION = ThreadLocal.withInitial(QuadTiers.Section::new);
     static final boolean ARENA_WATER = MetalRenderConfig.getBool("metalrender.arenaWater", true);
@@ -447,8 +452,10 @@ public class ChunkMesher {
             boolean oracle = MetalRenderConfig.getBool("metalrender.cullOracle", false);
             arenaReady = NativeBridge.nArenaConfigure(renderDistanceChunks, capMb, gpuCull, oracle);
             MetalRenderConfig cfg = MetalRenderClient.getConfig();
-            NativeBridge.nSetArenaHizCull(MetalRenderConfig.getBool("metalrender.hizCull", cfg == null || cfg.hizCulling));
-            MetalLogger.info("terrain arena %s (cap %d MB, gpuCull=%s, oracle=%s)", arenaReady ? "ready" : "unavailable",
+            NativeBridge
+                    .nSetArenaHizCull(MetalRenderConfig.getBool("metalrender.hizCull", cfg == null || cfg.hizCulling));
+            MetalLogger.info("terrain arena %s (cap %d MB, gpuCull=%s, oracle=%s)",
+                    arenaReady ? "ready" : "unavailable",
                     capMb, gpuCull, oracle);
         } catch (Throwable t) {
             MetalLogger.warn("terrain arena configure failed: %s", t.toString());
@@ -456,7 +463,8 @@ public class ChunkMesher {
         }
     }
 
-    public static void setAtlasSprites(java.util.List<net.minecraft.client.renderer.texture.TextureAtlasSprite> sprites) {
+    public static void setAtlasSprites(
+            java.util.List<net.minecraft.client.renderer.texture.TextureAtlasSprite> sprites) {
         try {
             QuadTiers.SpriteTable table = QuadTiers.SpriteTable.fromAtlas(sprites);
             QuadTiers.setSpriteTable(table);
@@ -467,6 +475,7 @@ public class ChunkMesher {
             MetalLogger.warn("sprite table build failed: %s", t.toString());
         }
     }
+
     static final java.util.concurrent.atomic.AtomicInteger COMPRESS_VERIFIED = new java.util.concurrent.atomic.AtomicInteger();
     static final java.util.concurrent.atomic.AtomicLong COMPRESS_VERIFY_BAD = new java.util.concurrent.atomic.AtomicLong();
 
@@ -530,7 +539,8 @@ public class ChunkMesher {
     public static void noteRebuild(String reason) {
         REBUILD_COUNT.incrementAndGet();
         if (reason != null) {
-            REBUILD_REASONS.computeIfAbsent(reason, k -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+            REBUILD_REASONS.computeIfAbsent(reason, k -> new java.util.concurrent.atomic.AtomicInteger())
+                    .incrementAndGet();
         }
     }
 
@@ -615,11 +625,13 @@ public class ChunkMesher {
 
         int processors = Runtime.getRuntime().availableProcessors();
         int perf = NativeBridge.isLibLoaded() ? NativeBridge.nGetPerfCoreCount() : -1;
-        if (perf <= 0) perf = Math.max(2, processors / 2);
+        if (perf <= 0)
+            perf = Math.max(2, processors / 2);
         boolean sizedPools = MetalRenderConfig.getBool("metalrender.pool", true);
         this.immediateThreadCount = sizedPools ? Math.max(1, perf / 2) : Math.max(3, Math.min(6, processors / 3 + 1));
         this.backgroundThreadCount = sizedPools ? Math.max(1, perf - 1) : Math.max(4, Math.min(8, processors - 2));
-        MetalLogger.info("builder pools: perf=%d immediate=%d background=%d", perf, immediateThreadCount, backgroundThreadCount);
+        MetalLogger.info("builder pools: perf=%d immediate=%d background=%d", perf, immediateThreadCount,
+                backgroundThreadCount);
 
         final java.util.concurrent.ThreadFactory immediateFactory = r -> {
             Thread t = new Thread(() -> {
@@ -712,8 +724,11 @@ public class ChunkMesher {
         if (world == null)
             return false;
 
-        if (mc.player != null) updateBuildRange(mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get());
-        if (!isInBuildRange(chunkX, chunkZ)) return false;
+        if (mc.player != null)
+            updateBuildRange(mc.player.chunkPosition().x(), mc.player.chunkPosition().z(),
+                    mc.options.renderDistance().get());
+        if (!isInBuildRange(chunkX, chunkZ))
+            return false;
         long key = packChunkKey(chunkX, chunkY, chunkZ);
         final long genAtSubmit;
         final long globalGenAtSubmit;
@@ -894,7 +909,8 @@ public class ChunkMesher {
                 pendingKeys.remove(key);
             }
         }
-        if (newlyDirty) connectivityDirtyGeneration.incrementAndGet();
+        if (newlyDirty)
+            connectivityDirtyGeneration.incrementAndGet();
         noteRebuild(reason);
     }
 
@@ -1191,7 +1207,8 @@ public class ChunkMesher {
                 pendingKeys.remove(key);
             }
             synchronized (dirtyKeys) {
-                if (dirtyKeys.remove(key)) connectivityDirtyGeneration.incrementAndGet();
+                if (dirtyKeys.remove(key))
+                    connectivityDirtyGeneration.incrementAndGet();
             }
         }
     }
@@ -1579,7 +1596,8 @@ public class ChunkMesher {
                 emptyKeys.add(key);
             }
             synchronized (dirtyKeys) {
-                if (dirtyKeys.remove(key)) connectivityDirtyGeneration.incrementAndGet();
+                if (dirtyKeys.remove(key))
+                    connectivityDirtyGeneration.incrementAndGet();
             }
             recordVisibleLatency(key);
         }
@@ -2254,11 +2272,11 @@ public class ChunkMesher {
                 }
             }
         }
-        
+
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
-        
+
         if (!hasAnyBlock) {
             return new SectionSnapshot(true, true, null, null, null, null, null, null);
         }
@@ -2568,8 +2586,10 @@ public class ChunkMesher {
 
     static boolean shouldMerge(int lodTier) {
         MetalRenderConfig cfg = MetalRenderClient.getConfig();
-        if (lodTier == 0) return true;
-        if (cfg == null) return false;
+        if (lodTier == 0)
+            return true;
+        if (cfg == null)
+            return false;
         return lodTier == 1 ? cfg.enableGreedyMid : cfg.enableGreedyFar;
     }
 
@@ -2622,7 +2642,8 @@ public class ChunkMesher {
             int opaqueBytesUncompressed = opaqueQuadCount * 4 * VERTEX_STRIDE;
             ByteBuffer vertexBuffer = vertexHolder.buf;
             vertexBuffer.flip();
-            int[] facingQuadCounts = bucketQuadsByFacing(vertexHolder, opaqueQuadCount, waterQuadCount, builder.opaqueMeta);
+            int[] facingQuadCounts = bucketQuadsByFacing(vertexHolder, opaqueQuadCount, waterQuadCount,
+                    builder.opaqueMeta);
 
             boolean tiered = false;
             int tierPayloadBytes = 0;
@@ -2664,7 +2685,8 @@ public class ChunkMesher {
                 COMPRESS_ATTEMPTS.incrementAndGet();
                 try {
                     ByteBuffer srcDup = vertexHolder.buf.duplicate();
-                    if (COMPRESS_BYTE_ORDER) srcDup.order(ByteOrder.nativeOrder());
+                    if (COMPRESS_BYTE_ORDER)
+                        srcDup.order(ByteOrder.nativeOrder());
                     srcDup.position(0);
                     srcDup.limit(opaqueBytesUncompressed);
                     compressedOpaque = tryCompressOpaqueQuads(srcDup, opaqueQuadCount);
@@ -2728,7 +2750,8 @@ public class ChunkMesher {
             if (dataLen > 0) {
                 UPLOAD_SEMAPHORE.acquireUninterruptibly();
                 try {
-                    bufferHandle = NativeBridge.nCreateBuffer(deviceHandle, roundedSize, NativeMemory.STORAGE_MODE_SHARED);
+                    bufferHandle = NativeBridge.nCreateBuffer(deviceHandle, roundedSize,
+                            NativeMemory.STORAGE_MODE_SHARED);
                     if (bufferHandle == 0) {
                         return;
                     }
@@ -2760,7 +2783,8 @@ public class ChunkMesher {
                 if (tiered) {
                     boolean published = tierSection != null
                             ? NativeBridge.nArenaPublish(chunkX, chunkY, chunkZ, lodTier, tierSection.quads,
-                                    tierSection.quadBytes, tierSection.units, tierSection.unitCount, opaqueQuadCount + arenaWaterQuads)
+                                    tierSection.quadBytes, tierSection.units, tierSection.unitCount,
+                                    opaqueQuadCount + arenaWaterQuads)
                             : NativeBridge.nArenaPublish(chunkX, chunkY, chunkZ, lodTier, null, 0, null, 0, 0);
                     if (published && hostExt != null && !NativeBridge.nArenaPublishExt(chunkX, chunkY, chunkZ, hostExt,
                             hostExt.remaining())) {
@@ -2815,7 +2839,8 @@ public class ChunkMesher {
                 recordVisibleLatency(key);
                 MetalRenderProfiler.getInstance().incrementMeshesBuilt(1);
                 synchronized (dirtyKeys) {
-                    if (dirtyKeys.remove(key)) connectivityDirtyGeneration.incrementAndGet();
+                    if (dirtyKeys.remove(key))
+                        connectivityDirtyGeneration.incrementAndGet();
                 }
             }
         } catch (Exception e) {
@@ -3175,9 +3200,11 @@ public class ChunkMesher {
                 long decoded1 = v | ((word1 & 0xffffffL) << 16) | ((long) alpha << 40)
                         | ((long) (word0 >>> 24) << 48) | ((long) normal << 56);
                 int vertex = q * 4 * VERTEX_STRIDE + corner * VERTEX_STRIDE;
-                if (source.getLong(vertex) != decoded0 || source.getLong(vertex + 8) != decoded1) mismatch = true;
+                if (source.getLong(vertex) != decoded0 || source.getLong(vertex + 8) != decoded1)
+                    mismatch = true;
             }
-            if (mismatch) bad++;
+            if (mismatch)
+                bad++;
         }
         return bad;
     }
@@ -3226,18 +3253,22 @@ public class ChunkMesher {
         final int[] stack = new int[4096];
     }
 
-    static final ThreadLocal<ConnectivityScratch> CONNECTIVITY_SCRATCH = ThreadLocal.withInitial(ConnectivityScratch::new);
+    static final ThreadLocal<ConnectivityScratch> CONNECTIVITY_SCRATCH = ThreadLocal
+            .withInitial(ConnectivityScratch::new);
 
     static long computeVisibilityMask(int[] paddedBlockStates) {
-        if (paddedBlockStates == null) return (1L << 36) - 1;
+        if (paddedBlockStates == null)
+            return (1L << 36) - 1;
         long[] opaque = CONNECTIVITY_SCRATCH.get().opaque;
         Arrays.fill(opaque, 0);
         int count = 0;
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
-                    int padded = ((y + PADDED_RADIUS) * PADDED_SIZE + z + PADDED_RADIUS) * PADDED_SIZE + x + PADDED_RADIUS;
-                    if (padded >= paddedBlockStates.length) continue;
+                    int padded = ((y + PADDED_RADIUS) * PADDED_SIZE + z + PADDED_RADIUS) * PADDED_SIZE + x
+                            + PADDED_RADIUS;
+                    if (padded >= paddedBlockStates.length)
+                        continue;
                     int state = paddedBlockStates[padded];
                     if (state != 0 && isOpaqueState(state)) {
                         int cell = y * 256 + z * 16 + x;
@@ -3251,15 +3282,18 @@ public class ChunkMesher {
     }
 
     static long connectOpenCells(long[] opaque, int count) {
-        if (count == 4096) return 0;
-        if (count < 256) return (1L << 36) - 1;
+        if (count == 4096)
+            return 0;
+        if (count < 256)
+            return (1L << 36) - 1;
         ConnectivityScratch scratch = CONNECTIVITY_SCRATCH.get();
         long[] visited = scratch.visited;
         int[] stack = scratch.stack;
         Arrays.fill(visited, 0);
         long result = 0;
         for (int start = 0; start < 4096; start++) {
-            if (((opaque[start >>> 6] | visited[start >>> 6]) & (1L << start)) != 0) continue;
+            if (((opaque[start >>> 6] | visited[start >>> 6]) & (1L << start)) != 0)
+                continue;
             int top = 0;
             stack[top++] = start;
             visited[start >>> 6] |= 1L << start;
@@ -3267,12 +3301,18 @@ public class ChunkMesher {
             while (top > 0) {
                 int cell = stack[--top];
                 int x = cell & 15, z = (cell >>> 4) & 15, y = cell >>> 8;
-                if (y == 0) faces |= 1;
-                if (y == 15) faces |= 2;
-                if (z == 0) faces |= 4;
-                if (z == 15) faces |= 8;
-                if (x == 0) faces |= 16;
-                if (x == 15) faces |= 32;
+                if (y == 0)
+                    faces |= 1;
+                if (y == 15)
+                    faces |= 2;
+                if (z == 0)
+                    faces |= 4;
+                if (z == 15)
+                    faces |= 8;
+                if (x == 0)
+                    faces |= 16;
+                if (x == 15)
+                    faces |= 32;
                 for (int direction = 0; direction < 6; direction++) {
                     int next = switch (direction) {
                         case 0 -> y > 0 ? cell - 256 : -1;
@@ -3282,12 +3322,15 @@ public class ChunkMesher {
                         case 4 -> x > 0 ? cell - 1 : -1;
                         default -> x < 15 ? cell + 1 : -1;
                     };
-                    if (next < 0 || ((opaque[next >>> 6] | visited[next >>> 6]) & (1L << next)) != 0) continue;
+                    if (next < 0 || ((opaque[next >>> 6] | visited[next >>> 6]) & (1L << next)) != 0)
+                        continue;
                     visited[next >>> 6] |= 1L << next;
                     stack[top++] = next;
                 }
             }
-            for (int face = 0; face < 6; face++) if ((faces & (1 << face)) != 0) result |= (long) faces << (face * 6);
+            for (int face = 0; face < 6; face++)
+                if ((faces & (1 << face)) != 0)
+                    result |= (long) faces << (face * 6);
         }
         return result;
     }

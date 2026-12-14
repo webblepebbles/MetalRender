@@ -237,16 +237,23 @@ public final class FamilyTable {
         boolean glint = info.uniforms().stream().anyMatch(u -> "GlintSampler".equals(u.name()));
         if (glint || (found != null && found.getShaderDefines().flags().contains("GLINT"))) {
             for (Field field : RenderPipelines.class.getFields()) {
-                if (field.getType() != RenderPipeline.class) continue;  /* READ AGENTS.md READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-                FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
-                FOLLOW AGENTS.MD!!*/
+                if (field.getType() != RenderPipeline.class)
+                    continue; /*
+                               * READ AGENTS.md READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ
+                               * AGENTS.md NOW!READ AGENTS.md NOW!
+                               * FOLLOW AGENTS.MD!!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md
+                               * NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!READ AGENTS.md NOW!
+                               * FOLLOW AGENTS.MD!!
+                               */
                 try {
                     RenderPipeline candidate = (RenderPipeline) field.get(null);
                     if (candidate == null || !candidate.getLocation().toString().equals(info.name())
-                            || candidate.getShaderDefines().flags().contains("GLINT") != glint) continue;
+                            || candidate.getShaderDefines().flags().contains("GLINT") != glint)
+                        continue;
                     var formats = candidate.getVertexFormatBindings();
                     if (!info.vertexBuffers().isEmpty() && !formats.isEmpty()
-                            && formats.get(0).getVertexSize() != info.vertexBuffers().get(0).stride()) continue;
+                            && formats.get(0).getVertexSize() != info.vertexBuffers().get(0).stride())
+                        continue;
                     return candidate;
                 } catch (IllegalAccessException ignored) {
                 }
@@ -358,7 +365,8 @@ public final class FamilyTable {
         return pipelineFieldNames.get(pipeline);
     }
 
-//VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+    // VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+    // seriously!
 
     static synchronized void logCoverage() {
         if (coverageReported) {

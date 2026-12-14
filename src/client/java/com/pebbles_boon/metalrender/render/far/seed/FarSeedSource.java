@@ -78,6 +78,7 @@ public final class FarSeedSource {
         }
         current.put(heightKey(x, z), y);
     }
+
     private final DensitySampler density;
     private final DensitySampler surface;
     private final ThreadLocal<NoiseBiomeResolver> resolvers;

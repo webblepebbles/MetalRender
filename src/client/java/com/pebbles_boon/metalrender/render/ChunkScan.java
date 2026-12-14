@@ -273,8 +273,11 @@ final class ChunkScan {
                         continue;
                     int cx = playerChunkX + dx;
                     int cz = playerChunkZ + dz;
-                    if (MetalWorldRenderer.CIRCULAR_DISTANCE && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                            playerChunkX, playerChunkZ, Minecraft.getInstance().options.renderDistance().get(), cx, cz)) continue;
+                    if (MetalWorldRenderer.CIRCULAR_DISTANCE
+                            && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
+                                    playerChunkX, playerChunkZ, Minecraft.getInstance().options.renderDistance().get(),
+                                    cx, cz))
+                        continue;
                     maybeQueueSecs(world, cx, cz, playerSectionY,
                             Math.max(Math.abs(dx), Math.abs(dz)));
                 }
@@ -293,7 +296,8 @@ final class ChunkScan {
     void scanForwardSector(ClientLevel world, int playerChunkX,
             int playerChunkZ, int playerSectionY,
             int startRing, int endRing) {
-        float minForwardDotSq = MetalWorldRenderer.TURN_PRIORITY_SCAN_COS_THRESHOLD * MetalWorldRenderer.TURN_PRIORITY_SCAN_COS_THRESHOLD;
+        float minForwardDotSq = MetalWorldRenderer.TURN_PRIORITY_SCAN_COS_THRESHOLD
+                * MetalWorldRenderer.TURN_PRIORITY_SCAN_COS_THRESHOLD;
         for (int ring = startRing; ring <= endRing; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
                 for (int dz = -ring; dz <= ring; dz++) {
@@ -303,9 +307,11 @@ final class ChunkScan {
                     if (dx == 0 && dz == 0) {
                         continue;
                     }
-                    if (MetalWorldRenderer.CIRCULAR_DISTANCE && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                            playerChunkX, playerChunkZ, Minecraft.getInstance().options.renderDistance().get(),
-                            playerChunkX + dx, playerChunkZ + dz)) continue;
+                    if (MetalWorldRenderer.CIRCULAR_DISTANCE
+                            && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
+                                    playerChunkX, playerChunkZ, Minecraft.getInstance().options.renderDistance().get(),
+                                    playerChunkX + dx, playerChunkZ + dz))
+                        continue;
                     float forwardDot = dx * r.cachedForwardX + dz * r.cachedForwardZ;
                     if (forwardDot <= 0.0f) {
                         continue;
@@ -371,8 +377,11 @@ final class ChunkScan {
             int chunkZ, int playerSectionY,
             int chunkDistance) {
         var mc = Minecraft.getInstance();
-        if (MetalWorldRenderer.CIRCULAR_DISTANCE && mc.player != null && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get(), chunkX, chunkZ)) return;
+        if (MetalWorldRenderer.CIRCULAR_DISTANCE && mc.player != null
+                && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
+                        mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), mc.options.renderDistance().get(),
+                        chunkX, chunkZ))
+            return;
         LevelChunk chunk = world.getChunkSource().getChunkNow(chunkX, chunkZ);
         if (chunk == null) {
             if (MetalRenderConfig.isDeepDebugActive()) {
@@ -554,8 +563,9 @@ final class ChunkScan {
                     int cx = unpackChunkX(key);
                     int cy = unpackChunkY(key);
                     int cz = unpackChunkZ(key);
-                    if (MetalWorldRenderer.CIRCULAR_DISTANCE && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                            playerChunkX, playerChunkZ, mc.options.renderDistance().get(), cx, cz)) {
+                    if (MetalWorldRenderer.CIRCULAR_DISTANCE
+                            && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
+                                    playerChunkX, playerChunkZ, mc.options.renderDistance().get(), cx, cz)) {
                         r.pendingBuildSet.remove(key);
                         r.sortedBuildList.remove(index);
                         scanLimit = Math.min(baseScanLimit, r.sortedBuildList.size());

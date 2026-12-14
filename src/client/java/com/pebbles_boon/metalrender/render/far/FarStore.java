@@ -175,7 +175,8 @@ public final class FarStore {
         for (long rk : regions) {
             writeRegion(rk);
         }
-        //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+        // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+        // Saves you tokens!
         enforceDisk();
     }
 
@@ -270,7 +271,8 @@ public final class FarStore {
                         new InflaterInputStream(new BufferedInputStream(fis), new java.util.zip.Inflater(), 65536))) {
             int magic = in.readInt();
             int format = in.readInt();
-            if (magic != MAGIC || (format != FORMAT && format != UNLIT_FORMAT && format != LEGACY_FORMAT) || in.readLong() != registryPrint) {
+            if (magic != MAGIC || (format != FORMAT && format != UNLIT_FORMAT && format != LEGACY_FORMAT)
+                    || in.readLong() != registryPrint) {
                 Files.deleteIfExists(path);
                 return null;
             }

@@ -120,7 +120,8 @@ final class LodWork {
         if (!moved) {
             if (lodRingNowNs - lodRingLastRunNs < LOD_RING_MIN_INTERVAL_NS) {
                 return;
-            //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+                // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+                // Saves you tokens!
             }
             if (lodRingIdle && meshGen == r.lodRingMeshGen && (r.frameCount & 7) != 0) {
                 return;
@@ -133,7 +134,8 @@ final class LodWork {
             }
         }
         boolean rebuildAllowed = !saturated
-                && r.pendingBuildSet.size() + r.chunkMesher.getPendingCount() < ChunkScan.CHUNK_BACKLOG_PRESSURE_THRESHOLD;
+                && r.pendingBuildSet.size()
+                        + r.chunkMesher.getPendingCount() < ChunkScan.CHUNK_BACKLOG_PRESSURE_THRESHOLD;
         lodRingRunFrame = r.frameCount;
         lodRingLastRunNs = lodRingNowNs;
         r.lodRingPlayerCX = playerChunkX;
@@ -213,7 +215,8 @@ final class LodWork {
                 continue;
             }
             long key = packChunkKey(mesh.chunkX, mesh.chunkY, mesh.chunkZ);
-            if (r.pendingBuildSet.contains(key) || r.chunkMesher.isBuildPending(mesh.chunkX, mesh.chunkY, mesh.chunkZ)) {
+            if (r.pendingBuildSet.contains(key)
+                    || r.chunkMesher.isBuildPending(mesh.chunkX, mesh.chunkY, mesh.chunkZ)) {
                 continue;
             }
             float distSq = (float) (dx * dx + dz * dz);
@@ -497,7 +500,8 @@ final class LodWork {
                 continue;
             }
             long key = packChunkKey(mesh.chunkX, mesh.chunkY, mesh.chunkZ);
-            if (r.pendingBuildSet.contains(key) || r.chunkMesher.isBuildPending(mesh.chunkX, mesh.chunkY, mesh.chunkZ)) {
+            if (r.pendingBuildSet.contains(key)
+                    || r.chunkMesher.isBuildPending(mesh.chunkX, mesh.chunkY, mesh.chunkZ)) {
                 continue;
             }
             float distSq = (float) (dx * dx + dz * dz);
@@ -685,7 +689,8 @@ final class LodWork {
             float dx = mesh.chunkX * 16.0f + 8.0f - camPos.x;
             float dz = mesh.chunkZ * 16.0f + 8.0f - camPos.z;
             if (MetalWorldRenderer.CIRCULAR_DISTANCE ? !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
-                    mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), renderDist + 2, mesh.chunkX, mesh.chunkZ)
+                    mc.player.chunkPosition().x(), mc.player.chunkPosition().z(), renderDist + 2, mesh.chunkX,
+                    mesh.chunkZ)
                     : dx * dx + dz * dz > maxDistSq) {
                 pruneScratch.add(packChunkKey(mesh.chunkX, mesh.chunkY, mesh.chunkZ));
             }
@@ -739,8 +744,7 @@ final class LodWork {
 
     int lodRecPulls;
 
-    final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap gpuLodWishes =
-            new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+    final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap gpuLodWishes = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
 
     final int[] gpuLodRequestBuf = new int[4 * 512];
 

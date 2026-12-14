@@ -11,12 +11,14 @@ public final class PerformanceLogger {
     private long lastFrameStartTime;
     private double lastFrameTime;
     private double avgFrameTime;
-    //NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent. Saves you tokens!
+    // NOTE TO FUTURE READERS (human or AI): read AGENTS.md, or git if it is absent.
+    // Saves you tokens!
     private double currentFPS;
     private long lastLogTime = System.currentTimeMillis();
 
     public void startFrame() {
-        if (!MetalRenderConfig.isDeepDebugActive()) return;
+        if (!MetalRenderConfig.isDeepDebugActive())
+            return;
         frameStartTime = System.nanoTime();
         if (lastFrameStartTime != 0) {
             lastFrameTime = (frameStartTime - lastFrameStartTime) / 1_000_000.0;
@@ -25,7 +27,8 @@ public final class PerformanceLogger {
     }
 
     public void endFrame() {
-        if (!MetalRenderConfig.isDeepDebugActive()) return;
+        if (!MetalRenderConfig.isDeepDebugActive())
+            return;
         long frameEndTime = System.nanoTime();
         double frameTime = lastFrameTime > 0.0
                 ? lastFrameTime

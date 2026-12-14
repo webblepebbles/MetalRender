@@ -35,7 +35,8 @@ public final class MetalBuffer extends BaseGpuBuffer {
         this.contents = MetalNative.nBufferContents(handle);
         if (label != null) {
             MetalNative.nSetLabel(handle, label);
-        //VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens, seriously!
+            // VERY IMPORTANT!!! READ AGENTS.MD! Not there? Read git! Saves you tokens,
+            // seriously!
         }
     }
 
@@ -78,7 +79,7 @@ public final class MetalBuffer extends BaseGpuBuffer {
             if (h == 0) {
                 return false;
             }
-            next = new long[] {h, MetalNative.nBufferContents(h), 0};
+            next = new long[] { h, MetalNative.nBufferContents(h), 0 };
         }
         if (keepContents) {
             MemoryUtil.memCopy(contents, next[1], byteSize);
@@ -86,7 +87,7 @@ public final class MetalBuffer extends BaseGpuBuffer {
         if (retired == null) {
             retired = new ArrayList<>(RENAME_MAX_BACKINGS);
         }
-        retired.add(new long[] {handle, contents, lastUseFrame});
+        retired.add(new long[] { handle, contents, lastUseFrame });
         handle = next[0];
         contents = next[1];
         lastUseFrame = 0;
@@ -146,7 +147,7 @@ public final class MetalBuffer extends BaseGpuBuffer {
             Block(long handle, long contents, long capacity) {
                 this.handle = handle;
                 this.contents = contents;
-                this.capacity = capacity; 
+                this.capacity = capacity;
             }
         }
 
@@ -203,7 +204,7 @@ public final class MetalBuffer extends BaseGpuBuffer {
             return new Allocation(chosen.handle, 0, chosen.contents, chosen);
         }
 
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+        // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         void trim(long completedSerial) {
             for (int i = blocks.size() - 1; i >= 0; i--) {
                 Block block = blocks.get(i);
@@ -322,7 +323,8 @@ public final class MetalBuffer extends BaseGpuBuffer {
         }
 
         void trim(long completedSerial) {
-            //VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git!  Saves you tokens!
+            // VERY IMPORTANT!!! READ AGENTS.MD! If its not in the repo, read git! Saves you
+            // tokens!
             ring.trim(completedSerial);
         }
 

@@ -493,7 +493,8 @@ public class MetalEntityRenderer {
                 if (textureId != null) {
                     TextureHandle mcTexture = GlTextureAccess.handle(
                             textureId);
-                    if (mcTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(mcTexture)) instanceof GlTextureAccess.Gl glTexture) {
+                    if (mcTexture != null && GlTextureAccess
+                            .gl(GlTextureAccess.gpuTexture(mcTexture)) instanceof GlTextureAccess.Gl glTexture) {
                         captured.glTextureId = glTexture.glId();
                     }
                 }
@@ -537,7 +538,8 @@ public class MetalEntityRenderer {
             return 0;
         }
         TextureHandle texture = GlTextureAccess.handle(textureId);
-        if (texture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
+        if (texture != null
+                && GlTextureAccess.gl(GlTextureAccess.gpuTexture(texture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
         return 0;
@@ -666,7 +668,8 @@ public class MetalEntityRenderer {
             return 0;
         }
         TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
-        if (atlasTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
+        if (atlasTexture != null && GlTextureAccess
+                .gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture) {
             return glTexture.glId();
         }
         return 0;
@@ -714,7 +717,7 @@ public class MetalEntityRenderer {
         int light = captured.light != 0 ? captured.light : 0x00F000F0;
 
         net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create();
-        //READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
+        // READ AGENTS.MD BEFORE EDITING THIS FILE - it saves you a lot of tokens!
         try {
             net.minecraft.core.BlockPos seedPos = entity.blockPosition();
             random.setSeed(blockState.getSeed(seedPos));
@@ -993,7 +996,8 @@ public class MetalEntityRenderer {
                         itemId.getNamespace(), "item/" + itemId.getPath()));
             }
 
-            if (itemsTexture != null && GlTextureAccess.gl(GlTextureAccess.gpuTexture(itemsTexture)) instanceof GlTextureAccess.Gl glTexture) {
+            if (itemsTexture != null && GlTextureAccess
+                    .gl(GlTextureAccess.gpuTexture(itemsTexture)) instanceof GlTextureAccess.Gl glTexture) {
                 captured.glTextureId = glTexture.glId();
             }
 
@@ -1294,7 +1298,8 @@ public class MetalEntityRenderer {
             }
             TextureHandle atlasTexture = GlTextureAccess.handle(TextureAtlas.LOCATION_BLOCKS);
             if (!(atlasTexture != null
-                    && GlTextureAccess.gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture)
+                    && GlTextureAccess
+                            .gl(GlTextureAccess.gpuTexture(atlasTexture)) instanceof GlTextureAccess.Gl glTexture)
                     || glTexture.glId() != glTextureId) {
                 return 0;
             }
