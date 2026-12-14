@@ -373,6 +373,27 @@ final class ChunkScan {
         return EXTREME_DISTANCE_SCAN_VERTICAL_RANGE;
     }
 
+    static int lowestSurfaceSectionAround(ClientLevel world, int chunkX, int chunkZ) {
+        int lowest = Integer.MAX_VALUE;
+        var source = world.getChunkSource();
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                LevelChunk c = source.getChunkNow(chunkX + dx, chunkZ + dz);
+                if (c == null)
+                    continue;
+                for (int z = 0; z < 16; z += 2) {
+                    for (int x = 0; x < 16; x += 2) {
+                        int h = c.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z);
+                        int sy = Math.floorDiv(h, 16);
+                        if (sy < lowest)
+                            lowest = sy;
+                    }
+                }
+            }
+        }
+        return lowest;
+    }
+
     void maybeQueueSecs(ClientLevel world, int chunkX,
             int chunkZ, int playerSectionY,
             int chunkDistance) {
@@ -399,6 +420,7 @@ final class ChunkScan {
             return;
         boolean allMeshed = true;
         int highestNonAirSection = Integer.MIN_VALUE;
+        int lowestSurfaceSection = Integer.MAX_VALUE;
         if (maxVerticalRange != Integer.MAX_VALUE) {
             for (int sy = sections.length - 1; sy >= 0; sy--) {
                 LevelChunkSection section = sections[sy];
@@ -407,6 +429,7 @@ final class ChunkScan {
                     break;
                 }
             }
+            lowestSurfaceSection = lowestSurfaceSectionAround(world, chunkX, chunkZ);
         }
         for (int sy = 0; sy < sections.length; sy++) {
             LevelChunkSection section = sections[sy];
@@ -416,7 +439,8 @@ final class ChunkScan {
             if (maxVerticalRange != Integer.MAX_VALUE) {
                 boolean withinVerticalWindow = Math.abs(worldY - playerSectionY) <= maxVerticalRange;
                 boolean withinSurfaceBand = highestNonAirSection != Integer.MIN_VALUE &&
-                        worldY >= highestNonAirSection - SURFACE_SECTION_EXTRA_DEPTH;
+                        (worldY >= highestNonAirSection - SURFACE_SECTION_EXTRA_DEPTH
+                                || worldY >= lowestSurfaceSection - 1);
                 if (!withinVerticalWindow && !withinSurfaceBand) {
                     continue;
                 }
