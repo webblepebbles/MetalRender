@@ -1,5 +1,7 @@
 package com.pebbles_boon.metalrender.render.far.seed;
 
+import com.pebbles_boon.metalrender.util.MetalLogger;
+
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -33,6 +35,22 @@ public final class FarBiomeStyle {
     public static final Species MANGROVE = new Species(st(Blocks.MANGROVE_LOG), st(Blocks.MANGROVE_LEAVES), 6, 9, 3,
             Canopy.BLOB);
     public static final Species PALE_OAK = new Species(st(Blocks.PALE_OAK_LOG), st(Blocks.PALE_OAK_LEAVES), 6, 8, 3,
+            Canopy.BLOB);
+    public static final Species RED_POPLAR = new Species(st(Blocks.POPLAR_LOG), st(Blocks.RED_POPLAR_LEAVES), 11, 15,
+            3, Canopy.TALL);
+    public static final Species ORANGE_POPLAR = new Species(st(Blocks.POPLAR_LOG), st(Blocks.ORANGE_POPLAR_LEAVES), 11,
+            15, 3, Canopy.TALL);
+    public static final Species YELLOW_POPLAR = new Species(st(Blocks.POPLAR_LOG), st(Blocks.YELLOW_POPLAR_LEAVES), 11,
+            15, 3, Canopy.TALL);
+    public static final Species SUPER_BIRCH = new Species(st(Blocks.BIRCH_LOG), st(Blocks.BIRCH_LEAVES), 10, 14, 2,
+            Canopy.TALL);
+    public static final Species MEGA_PINE = new Species(st(Blocks.SPRUCE_LOG), st(Blocks.SPRUCE_LEAVES), 13, 28, 2,
+            Canopy.CONE);
+    public static final Species MEGA_SPRUCE = new Species(st(Blocks.SPRUCE_LOG), st(Blocks.SPRUCE_LEAVES), 13, 28, 4,
+            Canopy.CONE);
+    public static final Species MEGA_JUNGLE = new Species(st(Blocks.JUNGLE_LOG), st(Blocks.JUNGLE_LEAVES), 10, 30, 4,
+            Canopy.TALL);
+    public static final Species FANCY_OAK = new Species(st(Blocks.OAK_LOG), st(Blocks.OAK_LEAVES), 6, 12, 3,
             Canopy.BLOB);
 
     public final BlockState top;
@@ -139,8 +157,9 @@ public final class FarBiomeStyle {
                     true, 0.1f, false);
         }
         if (p.contains("old_growth") && p.contains("taiga")) {
-            return new FarBiomeStyle(st(Blocks.PODZOL), dirt, 3, gravel, 5, 0.8f, new Species[] { SPRUCE }, false,
-                    false, 0.2f, false);
+            Species[] mix = p.contains("pine") ? new Species[] { MEGA_PINE, SPRUCE, SPRUCE }
+                    : new Species[] { MEGA_SPRUCE, SPRUCE };
+            return new FarBiomeStyle(st(Blocks.PODZOL), dirt, 3, gravel, 5, 0.8f, mix, false, false, 0.2f, false);
         }
         if (p.contains("taiga")) {
             return grassy(5, 0.75f, new Species[] { SPRUCE }, 0.25f);
@@ -151,18 +170,27 @@ public final class FarBiomeStyle {
         }
         if (p.startsWith("windswept")) {
             if (p.contains("savanna")) {
-                return grassy(14, 0.4f, new Species[] { ACACIA }, 0.4f);
+                return grassy(14, 0.4f, new Species[] { ACACIA, ACACIA, ACACIA, OAK }, 0.4f);
             }
             return grassy(10, 0.45f, new Species[] { SPRUCE, OAK }, 0.25f);
         }
         if (p.contains("savanna")) {
-            return grassy(12, 0.45f, new Species[] { ACACIA }, 0.6f);
+            return grassy(12, 0.45f, new Species[] { ACACIA, ACACIA, ACACIA, OAK }, 0.6f);
         }
         if (p.equals("sparse_jungle")) {
             return grassy(8, 0.6f, new Species[] { JUNGLE, OAK }, 0.6f);
         }
+        if (p.equals("bamboo_jungle")) {
+            return grassy(10, 0.4f, new Species[] { MEGA_JUNGLE, FANCY_OAK }, 0.7f);
+        }
         if (p.contains("jungle")) {
-            return grassy(4, 0.8f, new Species[] { JUNGLE, JUNGLE, OAK }, 0.6f);
+            return grassy(4, 0.8f, new Species[] { JUNGLE, JUNGLE, MEGA_JUNGLE, FANCY_OAK }, 0.6f);
+        }
+        if (p.equals("dappled_forest")) {
+            return grassy(6, 0.85f, new Species[] { YELLOW_POPLAR, ORANGE_POPLAR, RED_POPLAR }, 0.35f);
+        }
+        if (p.equals("old_growth_birch_forest")) {
+            return grassy(5, 0.75f, new Species[] { SUPER_BIRCH, SUPER_BIRCH, BIRCH }, 0.4f);
         }
         if (p.equals("dark_forest")) {
             return grassy(4, 0.85f, new Species[] { DARK_OAK, DARK_OAK, OAK }, 0.2f);
@@ -196,6 +224,7 @@ public final class FarBiomeStyle {
         if (p.contains("plains")) {
             return grassy(24, 0.25f, new Species[] { OAK }, 0.5f);
         }
+        MetalLogger.info("far: no tree style for biome %s", p);
         return grassy(16, 0.3f, new Species[] { OAK }, 0.35f);
     }
 }
