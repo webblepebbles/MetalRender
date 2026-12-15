@@ -68,7 +68,38 @@ public final class FarTreeTemplates {
         return (e >>> 16) != 0;
     }
 
+    private static final Map<FarBiomeStyle.Species, net.minecraft.resources.ResourceKey<net.minecraft.world.level.levelgen.feature.Feature>> REGISTERED = Map
+            .of(FarBiomeStyle.RED_POPLAR, net.minecraft.data.worldgen.features.TreeFeatures.RED_POPLAR,
+                    FarBiomeStyle.ORANGE_POPLAR, net.minecraft.data.worldgen.features.TreeFeatures.ORANGE_POPLAR,
+                    FarBiomeStyle.YELLOW_POPLAR, net.minecraft.data.worldgen.features.TreeFeatures.YELLOW_POPLAR,
+                    FarBiomeStyle.SUPER_BIRCH, net.minecraft.data.worldgen.features.TreeFeatures.SUPER_BIRCH_BEES,
+                    FarBiomeStyle.MEGA_PINE, net.minecraft.data.worldgen.features.TreeFeatures.MEGA_PINE,
+                    FarBiomeStyle.MEGA_SPRUCE, net.minecraft.data.worldgen.features.TreeFeatures.MEGA_SPRUCE,
+                    FarBiomeStyle.MEGA_JUNGLE, net.minecraft.data.worldgen.features.TreeFeatures.MEGA_JUNGLE_TREE,
+                    FarBiomeStyle.FANCY_OAK, net.minecraft.data.worldgen.features.TreeFeatures.FANCY_OAK);
+
+    private static volatile net.minecraft.core.HolderLookup.Provider vanilla;
+
+    private static TreeFeature registered(FarBiomeStyle.Species sp) {
+        var key = REGISTERED.get(sp);
+        if (key == null) {
+            return null;
+        }
+        if (vanilla == null) {
+            synchronized (FarTreeTemplates.class) {
+                if (vanilla == null) {
+                    vanilla = net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+                }
+            }
+        }
+        var f = vanilla.lookupOrThrow(net.minecraft.core.registries.Registries.FEATURE).getOrThrow(key).value();
+        return f instanceof TreeFeature tf ? tf : null;
+    }
+
     private static TreeFeature feature(FarBiomeStyle.Species sp) {
+        if (REGISTERED.containsKey(sp)) {
+            return registered(sp);
+        }
         TrunkPlacer trunk;
         FoliagePlacer foliage;
         if (sp == FarBiomeStyle.ACACIA) {
