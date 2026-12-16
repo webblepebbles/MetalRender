@@ -534,6 +534,10 @@ final class ChunkScan {
             }
             r.sortedListDirty = false;
         }
+        if (goneCount > 0) {
+            r.sortedBuildList.removeIf((it.unimi.dsi.fastutil.longs.LongPredicate) k -> k == GONE);
+            goneCount = 0;
+        }
         Minecraft mc = Minecraft.getInstance();
         ClientLevel world = mc != null ? mc.level : null;
         if (world == null) {
@@ -583,7 +587,11 @@ final class ChunkScan {
             int scanLimit = Math.min(baseScanLimit, r.sortedBuildList.size());
             while (true) {
                 while (index < scanLimit) {
-                    long key = r.sortedBuildList.get(index);
+                    long key = r.sortedBuildList.getLong(index);
+                    if (key == GONE) {
+                        index++;
+                        continue;
+                    }
                     int cx = unpackChunkX(key);
                     int cy = unpackChunkY(key);
                     int cz = unpackChunkZ(key);
@@ -591,14 +599,14 @@ final class ChunkScan {
                             && !net.minecraft.server.level.ChunkTrackingView.isInViewDistance(
                                     playerChunkX, playerChunkZ, mc.options.renderDistance().get(), cx, cz)) {
                         r.pendingBuildSet.remove(key);
-                        r.sortedBuildList.remove(index);
-                        scanLimit = Math.min(baseScanLimit, r.sortedBuildList.size());
+                        r.sortedBuildList.set(index++, GONE);
+                        goneCount++;
                         continue;
                     }
                     if (r.chunkMesher.hasMesh(cx, cy, cz)) {
                         r.pendingBuildSet.remove(key);
-                        r.sortedBuildList.remove(index);
-                        scanLimit = Math.min(baseScanLimit, r.sortedBuildList.size());
+                        r.sortedBuildList.set(index++, GONE);
+                        goneCount++;
                         continue;
                     }
                     if (currentMeshCount >= r.maxMeshes && r.chunkMesher.getMesh(cx, cy, cz) == null) {
@@ -676,7 +684,8 @@ final class ChunkScan {
             }
 
             r.pendingBuildSet.remove(candidate.key);
-            r.sortedBuildList.remove(candidate.index);
+            r.sortedBuildList.set(candidate.index, GONE);
+            goneCount++;
             r.lodRingBoostKeys.remove(candidate.key);
 
             boolean interactivePriority = highPriority &&
@@ -734,7 +743,7 @@ final class ChunkScan {
         return built;
     }
 
-    static final long CHUNK_BUILD_BUDGET_NS = 4_500_000L;
+    static final long CHUNK_BUILD_BUDGET_NS = 2_500_000L;
 
     static final int MIN_CHUNK_BUILDS_PER_FRAME = 10;
 
@@ -746,13 +755,13 @@ final class ChunkScan {
 
     static final int CHUNK_SCAN_SATURATED_THRESHOLD = 12288;
 
-    static final long CHUNK_BACKLOG_BUILD_BURST_NS = 8_000_000L;
+    static final long CHUNK_BACKLOG_BUILD_BURST_NS = 2_500_000L;
 
-    static final int MIN_CHUNK_BACKLOG_BUILDS_PER_FRAME = 24;
+    static final int MIN_CHUNK_BACKLOG_BUILDS_PER_FRAME = 12;
 
-    static final long CHUNK_HEAVY_BACKLOG_BUILD_BURST_NS = 12_000_000L;
+    static final long CHUNK_HEAVY_BACKLOG_BUILD_BURST_NS = 3_000_000L;
 
-    static final int MIN_CHUNK_HEAVY_BACKLOG_BUILDS_PER_FRAME = 40;
+    static final int MIN_CHUNK_HEAVY_BACKLOG_BUILDS_PER_FRAME = 12;
 
     static final long CHUNK_SATURATED_BUILD_BUDGET_NS = 1_500_000L;
 
@@ -813,6 +822,10 @@ final class ChunkScan {
     long lastQLogMs;
 
     long[] sortKeyScratch = new long[1024];
+
+    private static final long GONE = Long.MIN_VALUE;
+
+    private int goneCount;
 
     final it.unimi.dsi.fastutil.longs.LongArrayList sortReorderScratch = new it.unimi.dsi.fastutil.longs.LongArrayList();
 
