@@ -55,9 +55,9 @@ public final class MetalRenderConfig {
     public String customHexText = "E8F0FF";
 
     public int farDistanceChunks = 0;
-    public int farQuality = 768;
+    public int farQuality = 1024;
     public int farThreads = 0;
-    public int farGpuBudgetMb = 512;
+    public int farGpuBudgetMb = 1024;
     public int farMemoryMb = 192;
     public int farDiskMb = 4096;
     public boolean farSeedGen = true;
