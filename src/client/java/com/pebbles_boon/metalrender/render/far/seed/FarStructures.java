@@ -40,7 +40,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 public final class FarStructures {
     public static final int MAX_LEVEL = 4;
     private static final int MARGIN = 160;
-    private static final int CACHE_CAP = 4096;
+    private static final int CACHE_CAP = 32768;
 
     public static final class Placed {
         public final int[] x;
@@ -77,7 +77,9 @@ public final class FarStructures {
     private final StructureTemplateManager templates;
     private final List<Holder<StructureSet>> sets;
     private final long seed;
-    private final ConcurrentHashMap<Long, Placed> cache = new ConcurrentHashMap<>();
+    private volatile ConcurrentHashMap<Long, Placed> cache = new ConcurrentHashMap<>();
+    private volatile ConcurrentHashMap<Long, Placed> cacheOld = new ConcurrentHashMap<>();
+    private final ThreadLocal<net.minecraft.world.level.biome.NoiseBiomeResolver> resolvers;
 
     private FarStructures(ServerLevel level) {
         this.level = level;
@@ -87,6 +89,7 @@ public final class FarStructures {
         this.templates = level.getServer().getStructureTemplateManager();
         this.sets = new ArrayList<>(state.possibleStructureSets());
         this.seed = level.getSeed();
+        this.resolvers = ThreadLocal.withInitial(() -> generator.getBiomeSource().createUncachedResolver(random));
     }
 
     public static FarStructures create(ServerLevel level) {
@@ -126,11 +129,21 @@ public final class FarStructures {
                     long key = ((long) si << 48) ^ (((long) cp.x() & 0xFFFFFFL) << 24) ^ ((long) cp.z() & 0xFFFFFFL);
                     Placed p = cache.get(key);
                     if (p == null) {
+                        p = cacheOld.get(key);
+                    }
+                    if (p == null) {
                         p = build(set, placement, cp);
-                        if (cache.size() > CACHE_CAP) {
-                            cache.clear();
+                        var current = cache;
+                        if (current.size() > CACHE_CAP) {
+                            synchronized (this) {
+                                if (cache == current) {
+                                    cacheOld = current;
+                                    cache = new ConcurrentHashMap<>();
+                                }
+                            }
+                            current = cache;
                         }
-                        cache.put(key, p);
+                        current.put(key, p);
                     }
                     if (p != NONE && p.box != null && p.box.maxX() >= x0 && p.box.minX() < x0 + size
                             && p.box.maxZ() >= z0 && p.box.minZ() < z0 + size) {
@@ -155,6 +168,9 @@ public final class FarStructures {
                 if (step != GenerationStep.Decoration.SURFACE_STRUCTURES) {
                     continue;
                 }
+                if (!biomeFits(structure, cp)) {
+                    continue;
+                }
                 StructureStart start = structure.generate(holder, level.dimension(), level.registryAccess(),
                         generator, generator.getBiomeSource(), climate, random, templates, seed, cp, level,
                         b -> structure.biomes().contains(b));
@@ -167,6 +183,15 @@ public final class FarStructures {
             MetalLogger.debug("far structure skipped: %s", t.toString());
         }
         return NONE;
+    }
+
+    private boolean biomeFits(Structure structure, ChunkPos cp) {
+        var resolver = resolvers.get();
+        int qx = cp.getMiddleBlockX() >> 2;
+        int qz = cp.getMiddleBlockZ() >> 2;
+        int sea = generator.getSeaLevel();
+        return structure.biomes().contains(resolver.getNoiseBiome(qx, sea >> 2, qz))
+                || structure.biomes().contains(resolver.getNoiseBiome(qx, (sea + 48) >> 2, qz));
     }
 
     private Placed place(StructureStart start) {
