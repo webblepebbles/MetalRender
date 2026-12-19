@@ -23,13 +23,68 @@ public final class FarTileBuilder {
         public int plane;
     }
 
+    private static final class Scratch {
+        final int[][] grid = new int[COLS * COLS][];
+        final int[] palette = new int[256];
+        final int[] palSlot = new int[512];
+        final int[] palKey = new int[512];
+        final int[] offsets = new int[OFFSETS];
+        final int[] colTop = new int[1024];
+        final int[] pal = new int[256];
+        final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap votes = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+        final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap local = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+        int[] spanPairs = new int[4096];
+        int[] remap = new int[2048];
+    }
+
+    @SuppressWarnings("unchecked")
+    private static final java.util.concurrent.ConcurrentLinkedQueue<ByteBuffer>[] POOL = new java.util.concurrent.ConcurrentLinkedQueue[32];
+    private static final java.util.concurrent.atomic.AtomicIntegerArray POOLED = new java.util.concurrent.atomic.AtomicIntegerArray(32);
+
+    static {
+        for (int i = 0; i < POOL.length; i++) {
+            POOL[i] = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        }
+    }
+
+    private static int bucket(int bytes) {
+        return 32 - Integer.numberOfLeadingZeros(Math.max(1, bytes) - 1);
+    }
+
+    static ByteBuffer take(int bytes) {
+        int b = bucket(bytes);
+        ByteBuffer buf = POOL[b].poll();
+        if (buf == null) {
+            return ByteBuffer.allocateDirect(1 << b).order(ByteOrder.nativeOrder());
+        }
+        POOLED.decrementAndGet(b);
+        buf.clear();
+        return buf;
+    }
+
+    static void give(ByteBuffer buf) {
+        if (buf == null || !buf.isDirect()) {
+            return;
+        }
+        int b = bucket(buf.capacity());
+        if ((1 << b) != buf.capacity() || POOLED.get(b) >= 48) {
+            return;
+        }
+        POOLED.incrementAndGet(b);
+        POOL[b].offer(buf);
+    }
+
+    private static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(Scratch::new);
+
     private FarTileBuilder() {
     }
 
     public static Blob build(FarTileData tile, FarTileData[] neighbors, FarLooks looks, int minY, boolean compact,
             boolean waterPlane) {
         int level = tile.level;
-        int[][] grid = new int[COLS * COLS][];
+        Scratch sc = SCRATCH.get();
+        int[][] grid = sc.grid;
+        java.util.Arrays.fill(grid, null);
         for (int z = 0; z < 32; z++) {
             for (int x = 0; x < 32; x++) {
                 grid[(z + 1) * COLS + (x + 1)] = tile.column(z * 32 + x);
@@ -74,21 +129,25 @@ public final class FarTileBuilder {
             }
         }
         int uints = OFFSETS + total * 2;
-        ByteBuffer blob = ByteBuffer.allocateDirect(uints * 4).order(ByteOrder.nativeOrder());
+        ByteBuffer blob = take(uints * 4);
         IntBuffer ib = blob.asIntBuffer();
-        int[] palette = new int[256];
+        int[] palette = sc.palette;
         int paletteSize = 0;
-        int[] palSlot = new int[512];
-        int[] palKey = new int[512];
+        int[] palSlot = sc.palSlot;
+        int[] palKey = sc.palKey;
         java.util.Arrays.fill(palSlot, -1);
         int cursor = 0;
         int bound = 0;
         int unit = FarKeys.vunit(level);
         int yLo = Integer.MAX_VALUE;
         int yHi = Integer.MIN_VALUE;
-        int[] spanPairs = new int[total * 2];
-        int[] offsets = new int[OFFSETS];
-        int[] colTop = new int[1024];
+        if (sc.spanPairs.length < total * 2) {
+            sc.spanPairs = new int[Math.max(total * 2, sc.spanPairs.length * 2)];
+        }
+        int[] spanPairs = sc.spanPairs;
+        int[] offsets = sc.offsets;
+        int[] colTop = sc.colTop;
+        java.util.Arrays.fill(colTop, 0);
         for (int c = 0; c < COLS * COLS; c++) {
             offsets[c] = cursor;
             int[] col = grid[c];
@@ -166,23 +225,24 @@ public final class FarTileBuilder {
         int planeLook = 0;
         int waterLook = looks.waterLook();
         if (waterPlane && waterLook != 0) {
-            java.util.HashMap<Integer, Integer> votes = new java.util.HashMap<>();
+            it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap votes = sc.votes;
+            votes.clear();
             for (int z = 0; z < 32; z++) {
                 for (int x = 0; x < 32; x++) {
                     int c = (z + 1) * COLS + (x + 1);
                     for (int j = offsets[c]; j < offsets[c + 1]; j++) {
                         if ((spanPairs[j * 2 + 1] & 0xFFFF) == waterLook) {
-                            votes.merge(waterKey(spanPairs[j * 2], spanPairs[j * 2 + 1]), 1, Integer::sum);
+                            votes.addTo(waterKey(spanPairs[j * 2], spanPairs[j * 2 + 1]), 1);
                         }
                     }
                 }
             }
             int best = 0;
             int bestN = 0;
-            for (var e : votes.entrySet()) {
-                if (e.getValue() > bestN) {
-                    bestN = e.getValue();
-                    best = e.getKey();
+            for (var e : votes.int2IntEntrySet()) {
+                if (e.getIntValue() > bestN) {
+                    bestN = e.getIntValue();
+                    best = e.getIntKey();
                 }
             }
             int planeTop = best & 1023;
@@ -223,14 +283,19 @@ public final class FarTileBuilder {
         int[] lookPalette = null;
         int lookCount = 0;
         if (compact) {
-            java.util.HashMap<Integer, Integer> local = new java.util.HashMap<>();
-            int[] pal = new int[256];
+            it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap local = sc.local;
+            local.clear();
+            local.defaultReturnValue(-1);
+            int[] pal = sc.pal;
             boolean fits = true;
-            int[] remap = new int[cursor];
+            if (sc.remap.length < cursor) {
+                sc.remap = new int[Math.max(cursor, sc.remap.length * 2)];
+            }
+            int[] remap = sc.remap;
             for (int j = 0; j < cursor && fits; j++) {
                 int lk = spanPairs[j * 2 + 1] & 0xFFFF;
-                Integer li = local.get(lk);
-                if (li == null) {
+                int li = local.get(lk);
+                if (li < 0) {
                     if (local.size() >= 256) {
                         fits = false;
                         break;
@@ -271,7 +336,7 @@ public final class FarTileBuilder {
         out.blob = blob;
         out.blobUints = OFFSETS + cursor * 2;
         int tintSlots = Math.max(1, paletteSize);
-        ByteBuffer tints = ByteBuffer.allocateDirect((tintSlots + lookCount) * 4).order(ByteOrder.nativeOrder());
+        ByteBuffer tints = take((tintSlots + lookCount) * 4);
         for (int i = 0; i < paletteSize; i++) {
             int rgb = palette[i];
             int r = (rgb >> 16) & 255;
