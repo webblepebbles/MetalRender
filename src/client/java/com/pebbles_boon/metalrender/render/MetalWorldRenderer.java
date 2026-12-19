@@ -347,6 +347,9 @@ public class MetalWorldRenderer {
         delayedBlockRebuildFrames.clear();
         urgentEditSet.clear();
         lightUpdates.clear();
+        synchronized (darkBuilt) {
+            darkBuilt.clear();
+        }
         frameCount = 0;
         lastDrawnChkCnt = 0;
         if (meshShaderBackend != null) {
@@ -495,7 +498,7 @@ public class MetalWorldRenderer {
             } else {
                 lightmapInterval = 1;
             }
-            if (frameCount % lightmapInterval == 0) {
+            if (frameCount % lightmapInterval == 0 || textureManager.isLightmapFailing()) {
                 textureManager.updateLightmap();
             }
         }
@@ -681,11 +684,9 @@ public class MetalWorldRenderer {
         NativeBridge.nSetReuseTerrainFrame(false);
         try {
             net.minecraft.client.Minecraft fmc = net.minecraft.client.Minecraft.getInstance();
-            net.minecraft.world.entity.Entity fce = fmc.getCameraEntity();
-            net.minecraft.world.phys.Vec3 look = fce != null ? fce.getViewVector(1.0f) : null;
+            org.joml.Vector3fc look = fmc.gameRenderer.mainCamera().forwardVector();
             com.pebbles_boon.metalrender.render.far.FarTerrainManager.get().setView(projectionMatrix.m11(),
-                    projectionMatrix.m00(), fmc.getWindow().getHeight(), look != null ? (float) look.x : 0.0f,
-                    look != null ? (float) look.z : 1.0f);
+                    projectionMatrix.m00(), fmc.getWindow().getHeight(), look.x(), look.z());
             com.pebbles_boon.metalrender.render.far.FarTerrainManager.get().frame(cameraX, cameraY, cameraZ);
         } catch (Throwable t) {
             MetalLogger.warn("far terrain frame failed: %s", t.toString());
@@ -1379,6 +1380,9 @@ public class MetalWorldRenderer {
         if (!keepMeshes) {
             urgentEditSet.clear();
             lightUpdates.clear();
+            synchronized (darkBuilt) {
+                darkBuilt.clear();
+            }
         }
         sortedListDirty = true;
         scanFrameCounter = 0;
@@ -1508,10 +1512,9 @@ public class MetalWorldRenderer {
             }
             MetalRenderProfiler.getInstance().incrementChunksScanned(1);
             int worldY = chunk.getSectionYFromSectionIndex(sy);
+            chunkMesher.noteSectionAvailable(chunkX, worldY, chunkZ);
             if (!chunkMesher.hasMesh(chunkX, worldY, chunkZ) &&
-                    isSectionBuildReady(mc.level, chunkX, worldY, chunkZ) &&
-                    isSectionLightReady(mc.level, chunkX, worldY, chunkZ)) {
-                chunkMesher.noteSectionAvailable(chunkX, worldY, chunkZ);
+                    isSectionBuildReady(mc.level, chunkX, worldY, chunkZ)) {
                 if (pendingBuildSet.add(packChunkKey(chunkX, worldY, chunkZ))) {
                     sortedListDirty = true;
                     queued++;
@@ -1597,19 +1600,52 @@ public class MetalWorldRenderer {
             if (!world.dimensionType().hasSkyLight()) {
                 return true;
             }
-            var skyListener = world.getChunkSource().getLightEngine()
-                    .getLayerListener(LightLayer.SKY);
-            if (skyListener == null) {
-                return true;
-            }
-            if (skyListener.getDataLayerData(SectionPos.of(chunkX, chunkY, chunkZ)) != null) {
+            if (world.getChunkSource().getLightEngine().lightOnInColumn(SectionPos.getZeroNode(chunkX, chunkZ))) {
                 return true;
             }
         } catch (Exception ignored) {
             return true;
         }
         long firstSeen = chunkMesher.getSectionAvailableNanos(chunkX, chunkY, chunkZ);
-        return firstSeen == 0L || System.nanoTime() - firstSeen >= LIGHT_GRACE_NANOS;
+        if (firstSeen == 0L) {
+            chunkMesher.noteSectionAvailable(chunkX, chunkY, chunkZ);
+            return false;
+        }
+        if (System.nanoTime() - firstSeen < LIGHT_GRACE_NANOS) {
+            return false;
+        }
+        synchronized (darkBuilt) {
+            darkBuilt.add(packChunkKey(chunkX, chunkY, chunkZ));
+        }
+        return true;
+    }
+
+    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet darkBuilt = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
+    private void recheckDarkBuilt(ClientLevel world) {
+        if (world == null || (frameCount % 20) != 0) {
+            return;
+        }
+        synchronized (darkBuilt) {
+            if (darkBuilt.isEmpty()) {
+                return;
+            }
+            var engine = world.getChunkSource().getLightEngine();
+            var it = darkBuilt.iterator();
+            int checked = 0;
+            while (it.hasNext() && checked++ < 64) {
+                long key = it.nextLong();
+                int cx = unpackChunkX(key), cy = unpackChunkY(key), cz = unpackChunkZ(key);
+                if (!engine.lightOnInColumn(SectionPos.getZeroNode(cx, cz))) {
+                    continue;
+                }
+                it.remove();
+                if (chunkMesher.hasMeshIgnoreDirty(cx, cy, cz) || chunkMesher.isBuildPending(cx, cy, cz)) {
+                    chunkMesher.contentChanged(cx, cy, cz, "light_late");
+                    queueUrgentEdit(cx, cy, cz);
+                }
+            }
+        }
     }
 
     public void onLightDataApplied(int chunkX, int chunkY, int chunkZ) {
@@ -1621,6 +1657,7 @@ public class MetalWorldRenderer {
     }
 
     void drainLightSectionRebuilds() {
+        recheckDarkBuilt(Minecraft.getInstance().level);
         for (long key : lightUpdates) {
             if (!lightUpdates.remove(key))
                 continue;
