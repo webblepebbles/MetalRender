@@ -13,6 +13,8 @@ public final class FarTileData {
     public final int[][] cols = new int[COLS][];
     public final byte[] state = new byte[COLS];
     public long fingerprint;
+    private int missingCount = COLS;
+    private int realCount;
     public volatile boolean dirty;
     public volatile long version;
 
@@ -44,6 +46,9 @@ public final class FarTileData {
 
     public synchronized void set(int index, int[] spans, byte kind) {
         cols[index] = spans == null ? EMPTY : spans;
+        byte was = state[index];
+        missingCount += (kind == MISSING ? 1 : 0) - (was == MISSING ? 1 : 0);
+        realCount += (kind == REAL ? 1 : 0) - (was == REAL ? 1 : 0);
         state[index] = kind;
         dirty = true;
         version++;
@@ -59,22 +64,21 @@ public final class FarTileData {
         return state[index];
     }
 
-    public synchronized boolean hasMissing() {
+    public synchronized void recount() {
+        missingCount = 0;
+        realCount = 0;
         for (byte b : state) {
-            if (b == MISSING) {
-                return true;
-            }
+            missingCount += b == MISSING ? 1 : 0;
+            realCount += b == REAL ? 1 : 0;
         }
-        return false;
+    }
+
+    public synchronized boolean hasMissing() {
+        return missingCount > 0;
     }
 
     public synchronized boolean hasReal() {
-        for (byte b : state) {
-            if (b == REAL) {
-                return true;
-            }
-        }
-        return false;
+        return realCount > 0;
     }
 
     public synchronized long bytes() {
