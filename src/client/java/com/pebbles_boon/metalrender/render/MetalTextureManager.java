@@ -72,6 +72,7 @@ public class MetalTextureManager {
     private int lightmapRetryDelay = 1;
     private int lightmapRetryCountdown = 0;
     private int lightmapGeneration = 0;
+    private boolean lightmapFailing;
     private int atlasFramesSinceUpload = 0;
     private int lightmapFramesSinceUpload = 0;
     private volatile double lastAtlasMs;
@@ -492,7 +493,13 @@ public class MetalTextureManager {
     }
 
     public void updateLightmap() {
-        if (lightmapTexture == 0 || !lightmapDirty)
+        if (lightmapTexture == 0)
+            return;
+        if (lightmapBorrowed && MetalRenderClient.isBackendMode()) {
+            uploadLightmap();
+            return;
+        }
+        if (!lightmapDirty)
             return;
         lightmapFramesSinceUpload++;
         if (lightmapFramesSinceUpload < LIGHTMAP_MIN_UPLOAD_INTERVAL)
@@ -526,9 +533,15 @@ public class MetalTextureManager {
         lightmapDirty = false;
         if (uploadLightmap()) {
             lightmapRetryDelay = 1;
+            lightmapFailing = false;
             return;
         }
         lightmapDirty = true;
+        lightmapFailing = true;
+        if (lightmapLoaded) {
+            lightmapRetryDelay = 1;
+            return;
+        }
         lightmapRetryCountdown = lightmapRetryDelay;
         lightmapRetryDelay = Math.min(lightmapRetryDelay * 2, LIGHTMAP_MAX_RETRY_DELAY);
     }
@@ -551,6 +564,10 @@ public class MetalTextureManager {
 
     public long getLightmapTexture() {
         return lightmapTexture;
+    }
+
+    public boolean isLightmapFailing() {
+        return lightmapFailing;
     }
 
     public int getLightmapGeneration() {
@@ -635,7 +652,10 @@ public class MetalTextureManager {
                 lightmapUpData = new byte[dataSize];
             }
             lightmapPixelBuf.get(lightmapUpData, 0, dataSize);
-            boolean lit = hasLight(lightmapUpData, dataSize);
+            if (!hasLight(lightmapUpData, dataSize)) {
+                MetalLogger.info("lightmap blank, retrying in %d frames", lightmapRetryDelay);
+                return false;
+            }
             if (lightmapTexture == 0 || width != lightmapWidth ||
                     height != lightmapHeight) {
                 long newTexture = NativeBridge.nCreateTexture2D(
@@ -654,10 +674,6 @@ public class MetalTextureManager {
             } else {
                 NativeBridge.nUpdateTexture2D(lightmapTexture, width, height,
                         lightmapUpData);
-            }
-            if (!lit) {
-                MetalLogger.info("lightmap blank, retrying in %d frames", lightmapRetryDelay);
-                return false;
             }
             lightmapLoaded = true;
             return true;
