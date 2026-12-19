@@ -67,7 +67,7 @@ public class MetalTextureManager {
     private long lastAtlasUpMs = 0L;
     private boolean atlasBackoffActive;
     private long atlasExtraDelayMs;
-    private static final int LIGHTMAP_MIN_UPLOAD_INTERVAL = 2;
+    private static final int LIGHTMAP_MIN_UPLOAD_INTERVAL = 1;
     private static final int LIGHTMAP_MAX_RETRY_DELAY = 64;
     private int lightmapRetryDelay = 1;
     private int lightmapRetryCountdown = 0;
@@ -526,7 +526,7 @@ public class MetalTextureManager {
     }
 
     private void tryUpLitmap() {
-        if (lightmapRetryCountdown > 0) {
+        if (lightmapLoaded && lightmapRetryCountdown > 0) {
             lightmapRetryCountdown--;
             return;
         }
@@ -540,10 +540,11 @@ public class MetalTextureManager {
         lightmapFailing = true;
         if (lightmapLoaded) {
             lightmapRetryDelay = 1;
+            lightmapRetryCountdown = 0;
             return;
         }
-        lightmapRetryCountdown = lightmapRetryDelay;
-        lightmapRetryDelay = Math.min(lightmapRetryDelay * 2, LIGHTMAP_MAX_RETRY_DELAY);
+        lightmapRetryCountdown = 0;
+        lightmapRetryDelay = 1;
     }
 
     public boolean isBlockAtlasLoaded() {
