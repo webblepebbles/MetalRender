@@ -316,6 +316,7 @@ public final class FarStore {
                     t.cols[c] = spans == 0 ? FarTileData.EMPTY : col;
                 }
                 t.fingerprint = seedPrint;
+                t.recount();
                 out.put(key, t);
             }
         } catch (IOException | RuntimeException e) {
