@@ -1,3 +1,4 @@
+
 package com.pebbles_boon.metalrender.render.chunk;
 
 import com.pebbles_boon.metalrender.render.GlTextureAccess;
@@ -629,7 +630,8 @@ public class ChunkMesher {
             perf = Math.max(2, processors / 2);
         boolean sizedPools = MetalRenderConfig.getBool("metalrender.pool", true);
         this.immediateThreadCount = sizedPools ? Math.max(1, perf / 2) : Math.max(3, Math.min(6, processors / 3 + 1));
-        this.backgroundThreadCount = sizedPools ? Math.max(2, perf - immediateThreadCount - 1) : Math.max(4, Math.min(8, processors - 2));
+        this.backgroundThreadCount = sizedPools ? Math.max(2, perf - immediateThreadCount - 1)
+                : Math.max(4, Math.min(8, processors - 2));
         MetalLogger.info("builder pools: perf=%d immediate=%d background=%d", perf, immediateThreadCount,
                 backgroundThreadCount);
 
