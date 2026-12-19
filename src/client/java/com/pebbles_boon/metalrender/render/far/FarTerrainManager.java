@@ -161,6 +161,8 @@ public final class FarTerrainManager {
     private volatile double zoomK = 2.0;
     private static final long NO_TARGET = Long.MIN_VALUE;
     private volatile long zoomTarget = NO_TARGET;
+    private volatile double zoomDist;
+    private volatile double zoomReach = 24.0;
     private long lastSelTarget = NO_TARGET;
     private volatile double zoomCap = ZOOM_CAP_FULL;
     private float basePixelScale = 700.0f;
@@ -803,7 +805,7 @@ public final class FarTerrainManager {
         for (int i = 0; i < polled; i++) {
             uploaded.remove(pollScratch[i]);
             if (desired.contains(pollScratch[i]) || live.contains(pollScratch[i])
-                    || scaffold.contains(pollScratch[i])) {
+                    || scaffold.contains(pollScratch[i]) || ahead.contains(pollScratch[i])) {
                 built.add(pollScratch[i]);
                 swapDirty = true;
             }
@@ -816,13 +818,15 @@ public final class FarTerrainManager {
         double dx = camX - lastSelX;
         double dz = camZ - lastSelZ;
         boolean zoomed = lastPixelScale > 0.0f && pixelScale != lastPixelScale;
-        boolean retarget = zoomTarget != lastSelTarget;
+        boolean retarget = zoomTarget != lastSelTarget && (zoomTarget == NO_TARGET || lastSelTarget == NO_TARGET
+                || Math.abs((int) (zoomTarget >> 32) - (int) (lastSelTarget >> 32)) > zoomReach * 0.25
+                || Math.abs((int) zoomTarget - (int) lastSelTarget) > zoomReach * 0.25);
         boolean turned = viewX * lastViewX
                 + viewZ * lastViewZ < (zoomedView ? Math.max(0.85f, viewCos + (1.0f - viewCos) * 0.6f) : 0.85f);
         boolean selectDue = Double.isNaN(lastSelX) || rd != lastSelRd || zoomed
-                || ((dx * dx + dz * dz > 32 * 32 || turned || retarget || ((int) Math.floor(camX) >> 4) != lastSelChunkX
+                || ((dx * dx + dz * dz > 16 * 16 || turned || retarget || ((int) Math.floor(camX) >> 4) != lastSelChunkX
                         || ((int) Math.floor(camZ) >> 4) != lastSelChunkZ)
-                        && System.nanoTime() - lastSelectNs >= 80_000_000L)
+                        && (System.nanoTime() - lastSelectNs >= 80_000_000L || dx * dx + dz * dz > 48 * 48))
                 || frame % 600 == 0;
         if (selectDue) {
             lastSelectNs = System.nanoTime();
@@ -843,7 +847,7 @@ public final class FarTerrainManager {
         if (zoomedView) {
             zoomHoldUntil = nowMs + ZOOM_HOLD_MS;
         }
-        if ((swapDirty && nowNs - lastSwapNs >= (zoomedView ? 8_000_000L : 33_000_000L)) || frame % 30 == 0) {
+        if ((swapDirty && nowNs - lastSwapNs >= (zoomedView ? 8_000_000L : 33_000_000L)) || nowNs - lastSwapNs >= 500_000_000L) {
             swapDirty = false;
             lastSwapNs = nowNs;
             swap();
@@ -854,6 +858,9 @@ public final class FarTerrainManager {
         }
         if (frame % 120 == 0) {
             reconcile();
+        }
+        if (frame % 600 == 0) {
+            thermal = NativeBridge.nGetThermalState();
         }
         if (frame % 30 == 0) {
             tunePool();
@@ -873,7 +880,7 @@ public final class FarTerrainManager {
             fr = Math.min(coverage, fr + Math.max(2.0f, fr * 0.01f));
         }
         fogReach = fr;
-        if (zoomedView || nowNs - lastRequestNs >= REQUEST_INTERVAL_NS) {
+        if (zoomedView || coverage < farRadius || nowNs - lastRequestNs >= REQUEST_INTERVAL_NS) {
             lastRequestNs = nowNs;
             request(camX, camZ);
         }
@@ -904,12 +911,16 @@ public final class FarTerrainManager {
         if (p == null || boostThreads <= baseThreads) {
             return;
         }
-        boolean loading = coverage < farRadius * 0.99f || zoomedView;
+        com.pebbles_boon.metalrender.render.MetalWorldRenderer wr = com.pebbles_boon.metalrender.render.MetalWorldRenderer
+                .getInstance();
+        ChunkMesher mesher = wr != null ? wr.getChunkMesher() : null;
+        boolean nearBusy = mesher != null && mesher.getPendingCount() >= 16;
+        boolean loading = (coverage < farRadius * 0.99f && !nearBusy && thermal < 1) || zoomedView;
         if (loading && !poolBoosted) {
             p.setMaximumPoolSize(boostThreads);
             p.setCorePoolSize(boostThreads);
             poolBoosted = true;
-        } else if (!loading && poolBoosted && inflight.size() < baseThreads
+        } else if (!loading && poolBoosted && (nearBusy || inflight.size() < baseThreads)
                 && System.currentTimeMillis() >= zoomHoldUntil) {
             p.setCorePoolSize(baseThreads);
             p.setMaximumPoolSize(baseThreads);
@@ -1095,7 +1106,10 @@ public final class FarTerrainManager {
         var zc = MetalRenderClient.getConfig();
         zoomK = zc != null && zc.farZoomSaver ? 1.0 : 2.0;
         zoomCap = zc != null && zc.farZoomSaver ? ZOOM_CAP : ZOOM_CAP_FULL;
-        LongOpenHashSet next = new LongOpenHashSet(desired.size() + 64);
+        LongOpenHashSet next = selNext;
+        next.clear();
+        ahead.clear();
+        underCache.clear();
         int top = FarKeys.MAX_LEVEL;
         int s = FarKeys.size(top);
         float r = farRadius;
@@ -1124,6 +1138,7 @@ public final class FarTerrainManager {
             }
         }
         scaffold.removeIf(k -> !desiredAnc.contains(k));
+        orderDirty = true;
         uncoveredSince.keySet().removeIf(k -> !desired.contains(k));
         long[] keys = next.toLongArray();
         long[] order = new long[keys.length];
@@ -1140,7 +1155,7 @@ public final class FarTerrainManager {
         var bit = built.iterator();
         while (bit.hasNext()) {
             long k = bit.nextLong();
-            if (!desired.contains(k) && !live.contains(k) && !scaffold.contains(k)) {
+            if (!desired.contains(k) && !live.contains(k) && !scaffold.contains(k) && !ahead.contains(k)) {
                 stale.add(k);
                 bit.remove();
             }
@@ -1148,7 +1163,7 @@ public final class FarTerrainManager {
         var uit = uploaded.iterator();
         while (uit.hasNext()) {
             long k = uit.nextLong();
-            if (!desired.contains(k) && !live.contains(k) && !scaffold.contains(k)) {
+            if (!desired.contains(k) && !live.contains(k) && !scaffold.contains(k) && !ahead.contains(k)) {
                 stale.add(k);
                 uit.remove();
             }
@@ -1165,12 +1180,17 @@ public final class FarTerrainManager {
         double mx = FarKeys.originX(key) + sz * 0.5 - cx;
         double mz = FarKeys.originZ(key) + sz * 0.5 - cz;
         double ml = Math.sqrt(mx * mx + mz * mz);
+        long t = zoomTarget;
+        double hd = t == NO_TARGET ? d : Math.hypot(mx + cx - (int) (t >> 32), mz + cz - (int) t);
         if (zoomedView
                 && (inTarget(key) || (FarKeys.level(key) < FarKeys.MAX_LEVEL && inTarget(FarKeys.parent(key))))) {
-            return 0.0f;
+            return (float) (hd * 1e-6);
         }
         if (zoomedView && FarKeys.level(key) <= 1 && inSpot(key, cx, cz)) {
-            return (float) (d * 0.0005);
+            return (float) ((hd + sz) * 0.0005);
+        }
+        if (!live.contains(key) && liveUnder.containsKey(key)) {
+            return (float) (d * 0.05);
         }
         if (ml > sz) {
             if (aimed(mx, mz, ml, sz)) {
@@ -1187,12 +1207,13 @@ public final class FarTerrainManager {
         if (t == NO_TARGET) {
             return false;
         }
-        int bx0 = ((int) (t >> 32) - 1) << 4;
-        int bz0 = ((int) t - 1) << 4;
+        double r = zoomReach;
+        int hx = (int) (t >> 32);
+        int hz = (int) t;
         int x0 = FarKeys.originX(key);
         int z0 = FarKeys.originZ(key);
         int s = FarKeys.size(FarKeys.level(key));
-        return x0 < bx0 + 48 && x0 + s > bx0 && z0 < bz0 + 48 && z0 + s > bz0;
+        return x0 < hx + r && x0 + s > hx - r && z0 < hz + r && z0 + s > hz - r;
     }
 
     private long findTarget(Minecraft mc, double camX, double camY, double camZ) {
@@ -1201,27 +1222,29 @@ public final class FarTerrainManager {
         if (s == null || ent == null) {
             return NO_TARGET;
         }
-        var look = ent.getViewVector(1.0f);
+        var look = mc.gameRenderer.mainCamera().forwardVector();
         double prev = 0.0;
         double t = 2.0;
         double limit = Math.max(64.0, farRadius);
         while (t < limit) {
-            double x = camX + look.x * t;
-            double z = camZ + look.z * t;
-            if (camY + look.y * t <= surfaceAt(s, (int) Math.floor(x), (int) Math.floor(z))) {
+            double x = camX + look.x() * t;
+            double z = camZ + look.z() * t;
+            if (camY + look.y() * t <= surfaceAt(s, (int) Math.floor(x), (int) Math.floor(z))) {
                 double lo = prev;
                 double hi = t;
                 for (int i = 0; i < 8; i++) {
                     double m = (lo + hi) * 0.5;
-                    if (camY + look.y * m <= surfaceAt(s, (int) Math.floor(camX + look.x * m),
-                            (int) Math.floor(camZ + look.z * m))) {
+                    if (camY + look.y() * m <= surfaceAt(s, (int) Math.floor(camX + look.x() * m),
+                            (int) Math.floor(camZ + look.z() * m))) {
                         hi = m;
                     } else {
                         lo = m;
                     }
                 }
-                int hx = (int) Math.floor(camX + look.x * hi) >> 4;
-                int hz = (int) Math.floor(camZ + look.z * hi) >> 4;
+                int hx = (int) Math.floor(camX + look.x() * hi) & ~15;
+                int hz = (int) Math.floor(camZ + look.z() * hi) & ~15;
+                zoomDist = hi;
+                zoomReach = Math.max(24.0, Math.min(256.0, hi * viewSin / Math.max(0.05, viewCos)));
                 return ((long) hx << 32) | (hz & 0xFFFFFFFFL);
             }
             prev = t;
@@ -1255,12 +1278,12 @@ public final class FarTerrainManager {
         double mx = FarKeys.originX(key) + sz * 0.5 - cx;
         double mz = FarKeys.originZ(key) + sz * 0.5 - cz;
         double along = mx * viewX + mz * viewZ;
-        double lateral = Math.abs(mx * viewZ - mz * viewX);
-        if (along < -sz) {
+        double ml = Math.sqrt(mx * mx + mz * mz);
+        double depth = zoomTarget == NO_TARGET ? farRadius : zoomDist + 2.0 * zoomReach;
+        if (along < -sz || along - sz * 0.71 > depth) {
             return false;
         }
-        double radius = sz * 0.5 + 24.0 + Math.min(Math.max(0.0, along) * 0.04, 160.0);
-        return lateral <= radius;
+        return ml <= sz || aimed(mx, mz, ml, sz);
     }
 
     private boolean aimed(double mx, double mz, double ml, int sz) {
@@ -1367,15 +1390,33 @@ public final class FarTerrainManager {
                 }
                 return;
             }
+            if (dm < t * 1.3) {
+                for (int i = 0; i < 4; i++) {
+                    long c = FarKeys.child(key, i);
+                    if (!underNear(c)) {
+                        ahead.add(c);
+                    }
+                }
+            }
         }
         out.add(key);
     }
 
+    private final LongOpenHashSet swapHandled = new LongOpenHashSet();
+    private final LongArrayList swapLive = new LongArrayList();
+    private final LongOpenHashSet selNext = new LongOpenHashSet();
+    private final LongOpenHashSet ahead = new LongOpenHashSet();
+    private volatile int thermal;
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<LongArrayList> underCache = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+
     private void swap() {
         LongArrayList show = new LongArrayList();
         LongArrayList hide = new LongArrayList();
-        LongOpenHashSet handled = new LongOpenHashSet();
-        LongArrayList liveList = new LongArrayList(live);
+        LongOpenHashSet handled = swapHandled;
+        handled.clear();
+        LongArrayList liveList = swapLive;
+        liveList.clear();
+        liveList.addAll(live);
         for (int li = 0; li < liveList.size(); li++) {
             long v = liveList.getLong(li);
             if (desired.contains(v) || handled.contains(v)) {
@@ -1417,8 +1458,12 @@ public final class FarTerrainManager {
                 handled.add(v);
                 continue;
             }
-            LongArrayList targets = new LongArrayList();
-            collectDesiredUnder(v, targets);
+            LongArrayList targets = underCache.get(v);
+            if (targets == null) {
+                targets = new LongArrayList();
+                collectDesiredUnder(v, targets);
+                underCache.put(v, targets);
+            }
             boolean ready = !targets.isEmpty();
             for (int i = 0; i < targets.size() && ready; i++) {
                 long c = targets.getLong(i);
@@ -1452,6 +1497,7 @@ public final class FarTerrainManager {
                 return false;
             });
             rootKeys = fresh;
+            orderDirty = true;
             rootsDirty = false;
         }
         LongOpenHashSet roots = rootKeys;
@@ -1466,6 +1512,7 @@ public final class FarTerrainManager {
                 handled.add(r);
             } else if (!desired.contains(r)) {
                 scaffold.add(r);
+                orderDirty = true;
             }
         }
         var it = built.iterator();
@@ -1556,6 +1603,13 @@ public final class FarTerrainManager {
 
     private void pace() {
         float f = frameMsAvg;
+        if (thermal >= 2 && !zoomedView) {
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         if (f > 10.0f && coverage >= farRadius && !zoomedView) {
             try {
                 Thread.sleep(Math.min(4, (int) ((f - 10.0f) * 0.5f) + 1));
@@ -1629,21 +1683,28 @@ public final class FarTerrainManager {
         }
         LongArrayList sc = requestScaffold;
         LongArrayList rc = requestRoots;
-        sc.clear();
-        rc.clear();
-        for (long key : scaffold) {
-            if (!live.contains(key) && !built.contains(key) && !inflight.contains(key) && !uploaded.contains(key)) {
-                (rootKeys.contains(key) ? rc : sc).add(key);
+        if (orderDirty || now - orderAtMs > 250L) {
+            orderDirty = false;
+            orderAtMs = now;
+            sc.clear();
+            rc.clear();
+            for (long key : scaffold) {
+                if (!live.contains(key) && !built.contains(key) && !inflight.contains(key)
+                        && !uploaded.contains(key)) {
+                    (rootKeys.contains(key) ? rc : sc).add(key);
+                }
             }
-        }
-        for (long key : rootKeys) {
-            if (desired.contains(key) && !live.contains(key) && !built.contains(key) && !inflight.contains(key)
-                    && !uploaded.contains(key)) {
-                rc.add(key);
+            for (long key : rootKeys) {
+                if (desired.contains(key) && !live.contains(key) && !built.contains(key) && !inflight.contains(key)
+                        && !uploaded.contains(key)) {
+                    rc.add(key);
+                }
             }
+            cachedOrder = sortedByPrio(sc, cx, cz);
+            cachedRorder = sortedByPrio(rc, cx, cz);
         }
-        long[] order = sortedByPrio(sc, cx, cz);
-        long[] rorder = sortedByPrio(rc, cx, cz);
+        long[] order = cachedOrder;
+        long[] rorder = cachedRorder;
         int si = 0;
         int ri = 0;
         int scanned = 0;
@@ -1653,7 +1714,7 @@ public final class FarTerrainManager {
         if (zoomedView && zoomTarget != NO_TARGET) {
             for (int i = 0; i < desiredOrder.size(); i++) {
                 long key = desiredOrder.getLong(i);
-                if (priority(key, cx, cz) != 0.0f) {
+                if (priority(key, cx, cz) > 0.001f) {
                     break;
                 }
                 if (!live.contains(key) && !built.contains(key) && !inflight.contains(key) && !uploaded.contains(key)) {
@@ -1675,8 +1736,14 @@ public final class FarTerrainManager {
             }
             if (ri < rorder.length) {
                 long key = rc.getLong((int) rorder[ri++]);
+                if (!stillWanted(key)) {
+                    continue;
+                }
                 submitBuild(key, Float.intBitsToFloat((int) (rorder[ri - 1] >>> 32)) * 0.05);
                 continue;
+            }
+            while (si < order.length && !stillWanted(sc.getLong((int) order[si]))) {
+                si++;
             }
             float sp = si < order.length ? Float.intBitsToFloat((int) (order[si] >>> 32)) : Float.MAX_VALUE;
             if (si < order.length && (!hasNext || sp <= nextPri)) {
@@ -1689,12 +1756,30 @@ public final class FarTerrainManager {
                 break;
             }
         }
+        if (inflight.size() < cap / 2 && !ahead.isEmpty() && coverage >= farRadius && thermal == 0) {
+            var ait = ahead.iterator();
+            while (ait.hasNext() && inflight.size() < cap / 2) {
+                long key = ait.nextLong();
+                if (stillWanted(key) && !desired.contains(key)) {
+                    submitBuild(key, tileDistance(key, cx, cz) + 512.0);
+                }
+            }
+        }
         if (hasNext) {
             requestCursor--;
         }
         if (requestCursor >= desiredOrder.size() && frame % 20 == 0) {
             requestCursor = 0;
         }
+    }
+
+    private boolean orderDirty = true;
+    private long orderAtMs;
+    private long[] cachedOrder = new long[0];
+    private long[] cachedRorder = new long[0];
+
+    private boolean stillWanted(long key) {
+        return !live.contains(key) && !built.contains(key) && !inflight.contains(key) && !uploaded.contains(key);
     }
 
     private long[] sortedByPrio(LongArrayList keys, double cx, double cz) {
@@ -1774,12 +1859,15 @@ public final class FarTerrainManager {
         long bytes = 0;
         int count = 0;
         int write = 0;
-        long deadline = System.nanoTime() + (zoomedView ? 5_000_000L : 1_500_000L);
+        long deadline = System.nanoTime() + (zoomedView || coverage < farRadius * 0.99f ? 5_000_000L : 1_500_000L);
         for (int i = 0; i < uploadQueue.size(); i++) {
             Built q = uploadQueue.get(i);
-            boolean wanted = desired.contains(q.key()) || live.contains(q.key()) || scaffold.contains(q.key());
+            boolean wanted = desired.contains(q.key()) || live.contains(q.key()) || scaffold.contains(q.key())
+                    || ahead.contains(q.key());
             if (!wanted) {
                 inflight.remove(q.key());
+                FarTileBuilder.give(q.blob().blob);
+                FarTileBuilder.give(q.blob().tints);
                 continue;
             }
             if (count >= UPLOADS_PER_FRAME || bytes >= UPLOAD_BYTES_PER_FRAME
@@ -1809,6 +1897,8 @@ public final class FarTerrainManager {
                 break;
             }
             inflight.remove(q.key());
+            FarTileBuilder.give(blob.blob);
+            FarTileBuilder.give(blob.tints);
             if (r >= 0) {
                 if (!live.contains(q.key())) {
                     uploaded.add(q.key());
