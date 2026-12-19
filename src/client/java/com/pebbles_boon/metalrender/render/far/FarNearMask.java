@@ -82,10 +82,6 @@ final class FarNearMask {
                     next[ix] = 1;
                     continue;
                 }
-                if (!wasOwned && nowMs - seen[ix] > 20000L) {
-                    next[ix] = 1;
-                    continue;
-                }
                 boolean ready = true;
                 for (int i = 0; i < sections && ready; i++) {
                     if (!chunk.getSection(i).hasOnlyAir() && !mesher.hasMeshIgnoreDirty(x, minSection + i, z)) {
