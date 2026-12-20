@@ -51,9 +51,15 @@ public class MetalTextureManager {
     private Object blockAtlasSource;
     public static volatile boolean atlasDirty = true;
     private static volatile boolean lightmapDirty = true;
+    private static volatile boolean lightmapRendered;
+    private static volatile int lightmapRenderCount;
 
     public static void markLightmapDirty() {
         lightmapDirty = true;
+        if (Minecraft.getInstance().level != null) {
+            lightmapRenderCount = Math.min(4, lightmapRenderCount + 1);
+            lightmapRendered = lightmapRenderCount >= 4;
+        }
     }
 
     private static final int ATLAS_MIN_UPLOAD_INTERVAL = 1;
@@ -607,6 +613,9 @@ public class MetalTextureManager {
             int glTexId = 0;
             var gpuTexture = lightmapView.texture();
             if (MetalRenderClient.isBackendMode()) {
+                if (!lightmapRendered) {
+                    return false;
+                }
                 if (gpuTexture instanceof MetalTexture metalTex && metalTex.handle() != 0) {
                     long handle = metalTex.handle();
                     if (handle != lightmapTexture) {
@@ -713,6 +722,8 @@ public class MetalTextureManager {
         lightmapWidth = 0;
         lightmapHeight = 0;
         lightmapDirty = true;
+        lightmapRendered = false;
+        lightmapRenderCount = 0;
         lightmapRetryDelay = 1;
         lightmapRetryCountdown = 0;
         lightmapFramesSinceUpload = 0;
